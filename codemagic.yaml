@@ -1,0 +1,125 @@
+# Codemagic: build Forgely for iOS and upload it to TestFlight, no Mac needed.
+#
+# Integration key placeholder: "forgely_app_store_connect"
+#   This must match the *App Store Connect API key name* you give the key when you add it in
+#   Codemagic: Team settings > Team integrations > Developer Portal > Manage keys.
+#   If you name the key differently there, change the value under "integrations:" below to match.
+#   The key itself (Issuer ID, Key ID, .p8 file) is never stored in this repo.
+#
+# Signing: automatic, via the App Store Connect API key.
+#   - "ios_signing" (distribution_type app_store) uses an App Store provisioning profile and a
+#     distribution certificate that Codemagic already holds under
+#     Team settings > codemagic.yaml settings > Code signing identities.
+#   - If none are stored there, the build falls back to Codemagic's CLI automatic signing
+#     ("app-store-connect fetch-signing-files --create"), which creates them through the API key.
+#     That fallback needs a CERTIFICATE_PRIVATE_KEY secret (see README).
+#
+# Docs used: https://docs.codemagic.io/yaml-quick-start/building-a-native-ios-app/
+#            https://docs.codemagic.io/yaml-code-signing/signing-ios/
+#            https://docs.codemagic.io/yaml-code-signing/alternative-code-signing-methods/
+#            https://docs.codemagic.io/yaml-publishing/app-store-connect/
+
+workflows:
+  ios-testflight:
+    name: Forgely iOS → TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: forgely_app_store_connect
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.forgely.app
+      # Optional: add a Codemagic variable group named "forgely_signing" that holds
+      # CERTIFICATE_PRIVATE_KEY, used only by the CLI signing fallback.
+      # groups:
+      #   - forgely_signing
+      vars:
+        BUNDLE_ID: "com.forgely.app"
+        XCODE_PROJECT: "Forgely.xcodeproj"
+        XCODE_SCHEME: "Forgely"
+        # Optional: the app's Apple ID from App Store Connect > Apps > Forgely > App Information.
+        # If set, the build number becomes the latest TestFlight build number + 1.
+        # If empty, Codemagic's incrementing $BUILD_NUMBER is used.
+        APP_STORE_APPLE_ID: ""
+      xcode: latest
+    scripts:
+      - name: Show Xcode version
+        script: xcodebuild -version
+
+      - name: Generate the Xcode project (XcodeGen)
+        script: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen generate
+          ls -la Forgely.xcodeproj
+
+      - name: Run unit tests (simulator, unsigned)
+        script: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)["devices"]
+          phones = [d for k, v in data.items() if "iOS" in k for d in v if d["name"].startswith("iPhone")]
+          print(phones[-1]["udid"] if phones else "")
+          ')
+          echo "Simulator: $UDID"
+          xcodebuild test \
+            -project "$XCODE_PROJECT" \
+            -scheme "$XCODE_SCHEME" \
+            -destination "id=$UDID" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Set up code signing
+        script: |
+          PROFILES_DIR="$HOME/Library/MobileDevice/Provisioning Profiles"
+          if ls "$PROFILES_DIR"/*.mobileprovision >/dev/null 2>&1; then
+            echo "Using signing files provided by Codemagic ios_signing."
+            xcode-project use-profiles
+          else
+            echo "No stored signing files; using CLI automatic signing through the App Store Connect API key."
+            if [ -z "${CERTIFICATE_PRIVATE_KEY:-}" ]; then
+              echo "CERTIFICATE_PRIVATE_KEY is not set. Either store an App Store profile and distribution"
+              echo "certificate in Codemagic Code signing identities, or add CERTIFICATE_PRIVATE_KEY"
+              echo "to a variable group named forgely_signing and uncomment the groups entry."
+              exit 1
+            fi
+            keychain initialize
+            app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE --create
+            keychain add-certificates
+            xcode-project use-profiles
+          fi
+
+      - name: Set build number
+        script: |
+          cd "$CM_BUILD_DIR"
+          LATEST=""
+          if [ -n "$APP_STORE_APPLE_ID" ]; then
+            LATEST=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" --all-versions || true)
+          fi
+          if [[ "$LATEST" =~ ^[0-9]+$ ]]; then
+            NEXT=$((LATEST + 1))
+          else
+            NEXT=$BUILD_NUMBER
+          fi
+          echo "Build number: $NEXT"
+          # MARKETING_VERSION stays at the value in project.yml (1.0).
+          sed -i '' -E "s/CURRENT_PROJECT_VERSION = [^;]+;/CURRENT_PROJECT_VERSION = ${NEXT};/g" "$XCODE_PROJECT/project.pbxproj"
+          grep -n "CURRENT_PROJECT_VERSION" "$XCODE_PROJECT/project.pbxproj"
+
+      - name: Build signed ipa
+        script: |
+          xcode-project build-ipa \
+            --project "$CM_BUILD_DIR/$XCODE_PROJECT" \
+            --scheme "$XCODE_SCHEME"
+
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+      - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.dSYM
+
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+        submit_to_app_store: false

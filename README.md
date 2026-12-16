@@ -31,6 +31,48 @@ After you enroll:
 2. In Xcode, choose **Product > Archive**, then **Distribute App > App Store Connect**.
 3. Add testers in TestFlight.
 
+## TestFlight via Codemagic (no Mac)
+
+Codemagic builds the app on a cloud Mac, signs it with your App Store Connect API key, and uploads it to TestFlight. You need an approved Apple Developer Program membership first. The workflow is in [`codemagic.yaml`](codemagic.yaml).
+
+> The app has **never been compiled for iOS** yet. GitHub didn't give this account a macOS runner, and only the model layer has been tested, on Linux. The first Codemagic build is the first real iOS compile, so it may stop on Swift compile errors. If it does, copy the errors from the build log.
+
+1. **Sign up for Codemagic with GitHub.** Go to [codemagic.io/signup](https://codemagic.io/signup) and choose **Sign up with GitHub**, using the `forgely-usa` account. Create a team when asked, because team integrations hold the API key.
+2. **Add the repository.** Click **Add application**, connect GitHub, pick `forgely-usa/forgely-ios`, and finish. Codemagic finds `codemagic.yaml` in the repo root. If it doesn't, choose the branch and click **Check for configuration file**.
+3. **Create an App Store Connect API key.** In [App Store Connect](https://appstoreconnect.apple.com/access/integrations/api), go to **Users and Access > Integrations > App Store Connect API**, click **+**, name the key (for example `Codemagic`), and give it the **App Manager** role. Click **Generate**, then **Download API Key**. The `.p8` file can only be downloaded once. Note the **Issuer ID** above the table and the key's **Key ID**.
+4. **Add the key to Codemagic as a team integration.** Go to **Team settings > Team integrations > Developer Portal > Manage keys > Add key**.
+   - Set **App Store Connect API key name** to `forgely_app_store_connect`. This is the placeholder name used in `codemagic.yaml` under `integrations: app_store_connect:`. If you pick another name, change it in `codemagic.yaml` to match.
+   - Enter the Issuer ID and Key ID, upload the `.p8` file, and save.
+5. **Register the bundle id and create the app record.**
+   - Codemagic or Xcode can register `com.forgely.app` automatically. You can also add it at [developer.apple.com](https://developer.apple.com/account/resources/identifiers/list) under **Certificates, Identifiers & Profiles > Identifiers**.
+   - In App Store Connect, go to **Apps > + > New App**. Choose iOS, name it **Forgely**, set the bundle ID to `com.forgely.app`, and set the SKU to something like `forgely-ios`. Apple requires this record before uploads work.
+6. **Signing files (only if the build asks for them).** `ios_signing` uses an App Store profile and distribution certificate stored in Codemagic.
+   - You can create them in **Team settings > codemagic.yaml settings > Code signing identities**. Use **Generate certificate** with the API key, choosing **Apple Distribution**. Then use **Fetch profiles**, or generate an App Store profile for `com.forgely.app`.
+   - If nothing is stored, the build tries Codemagic's CLI automatic signing instead. That needs a secret `CERTIFICATE_PRIVATE_KEY`, an RSA 2048-bit private key. Create one on any computer with `openssl genrsa -out ios_distribution_private_key 2048`. Add it in the app's **Environment variables** as a secret in a group named `forgely_signing`, then uncomment the `groups` lines in `codemagic.yaml`.
+7. **Optional: build numbers from TestFlight.** Put the app's Apple ID (App Store Connect > Apps > Forgely > **App Information**) into `APP_STORE_APPLE_ID` in `codemagic.yaml`. Each build then gets the latest TestFlight build number + 1. If it's left empty, Codemagic's increasing `$BUILD_NUMBER` is used.
+8. **Run the workflow.** Click **Start new build**, choose branch `main` and workflow **Forgely iOS → TestFlight**, and start it. When it finishes, the build appears in App Store Connect under **TestFlight** after Apple finishes processing, usually within 5–30 minutes. Add yourself as an internal tester, then install it with the TestFlight app on your iPhone.
+
+What the workflow does:
+
+1. Shows the Xcode version (latest).
+2. Runs `xcodegen generate`.
+3. Runs the unit tests on a simulator.
+4. Sets up App Store signing.
+5. Sets the build number.
+6. Runs `xcode-project build-ipa`.
+7. Uploads to App Store Connect with `submit_to_testflight: true`. It does not submit to App Store review.
+
+Upload requirements already in the project:
+
+- **App icon:** a single 1024×1024 icon with no alpha channel, in `AppIcon.appiconset`.
+- **Info.plist:**
+  - `CFBundleDisplayName` is `Forgely`.
+  - `ITSAppUsesNonExemptEncryption` is `NO`, so TestFlight won't ask about encryption.
+  - The launch screen uses `UILaunchScreen` with `LaunchBackground` and `LaunchLogo`.
+  - The app is portrait only.
+- **Version:** 1.0 (build 1 by default).
+- **Privacy strings:** none are needed, because the app doesn't use the camera, photo library, location, notifications, or HealthKit.
+
 Before a public release, replace the sample data and the placeholder payout and checkout screens with real services. You'll also need a privacy policy.
 
 ## What's in the app

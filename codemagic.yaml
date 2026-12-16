@@ -38,10 +38,10 @@ workflows:
         BUNDLE_ID: "com.forgely.app"
         XCODE_PROJECT: "Forgely.xcodeproj"
         XCODE_SCHEME: "Forgely"
-        # Optional: the app's Apple ID from App Store Connect > Apps > Forgely > App Information.
-        # If set, the build number becomes the latest TestFlight build number + 1.
-        # If empty, Codemagic's incrementing $BUILD_NUMBER is used.
-        APP_STORE_APPLE_ID: ""
+        # Optional: add APP_STORE_APPLE_ID: "<numeric Apple ID>" here (App Store Connect >
+        # Apps > Forgely > App Information). If set, the build number becomes the latest
+        # TestFlight build number + 1; otherwise Codemagic's $BUILD_NUMBER is used.
+        # (Codemagic rejects empty-string vars, so leave it out until you have the value.)
       xcode: latest
     scripts:
       - name: Show Xcode version
@@ -94,7 +94,7 @@ workflows:
         script: |
           cd "$CM_BUILD_DIR"
           LATEST=""
-          if [ -n "$APP_STORE_APPLE_ID" ]; then
+          if [ -n "${APP_STORE_APPLE_ID:-}" ]; then
             LATEST=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" --all-versions || true)
           fi
           if [[ "$LATEST" =~ ^[0-9]+$ ]]; then

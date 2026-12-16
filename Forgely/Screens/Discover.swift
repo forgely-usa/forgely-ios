@@ -145,13 +145,11 @@ struct CheckoutView: View {
     var body: some View {
         Screen {
             if let program = Logic.getProgram(store.state, programId) {
-                let split = Logic.payoutSplit(program.price)
                 Kicker("Checkout")
                 Headline(program.title, size: 28)
                 VStack(spacing: 10) {
                     row("Program", Logic.usd(program.price))
-                    row("Creator receives", Logic.usd(split.creator))
-                    row("Forgely fee (20%)", Logic.usd(split.fee))
+                    row("Total", Logic.usd(program.price))
                 }
                 .card()
                 Button("Confirm · \(Logic.usd(program.price))") {

@@ -1,16 +1,12 @@
 name: iOS build and tests
 
+# Manual for now: GitHub hasn't assigned a macOS runner to this account yet (jobs sit queued, then get
+# cancelled). Once macOS runners work, run this from the Actions tab, or add "push: branches: [main]" back.
 on:
-  push:
-    branches: [main]
   workflow_dispatch: {}
 
 permissions:
   contents: write
-
-concurrency:
-  group: ios-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   build:

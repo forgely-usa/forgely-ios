@@ -31,10 +31,13 @@ struct SampleData: Decodable {
     }
 
     static func loadBundled() -> SampleData {
-        let bundles = [Bundle.main] + Bundle.allBundles + Bundle.allFrameworks
-        for bundle in bundles {
-            if let url = bundle.url(forResource: "SampleData", withExtension: "json"), let data = try? load(from: url) {
-                return data
+        // Check the app bundle first; the other bundle lists are only consulted (lazily) as a fallback.
+        let candidates: [() -> [Bundle]] = [{ [Bundle.main] }, { Bundle.allBundles }, { Bundle.allFrameworks }]
+        for list in candidates {
+            for bundle in list() {
+                if let url = bundle.url(forResource: "SampleData", withExtension: "json"), let data = try? load(from: url) {
+                    return data
+                }
             }
         }
         fatalError("SampleData.json is missing from the app bundle")

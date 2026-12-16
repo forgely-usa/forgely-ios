@@ -111,6 +111,7 @@ struct ProgramDetailView: View {
                     }
                 }
                 .card(padding: 14)
+                Fine(program.price > 0 ? "One-time purchase." : "Free to follow.")
                 SectionHead("A week")
                 ForEach(0..<7, id: \.self) { index in
                     let day = program.days[index]

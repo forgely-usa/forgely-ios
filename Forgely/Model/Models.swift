@@ -1,0 +1,362 @@
+import Foundation
+
+// MARK: - Enums (raw values match the React prototype's persisted strings)
+
+enum Goal: String, Codable, CaseIterable, Identifiable { case muscle, strength, fat; var id: String { rawValue } }
+enum Level: String, Codable, CaseIterable, Identifiable { case beginner, intermediate, advanced; var id: String { rawValue } }
+enum Equipment: String, Codable, CaseIterable, Identifiable { case full, barbell, home; var id: String { rawValue } }
+enum Diet: String, Codable, CaseIterable, Identifiable {
+    case any
+    case highProtein = "high-protein"
+    case vegetarian, vegan
+    var id: String { rawValue }
+}
+enum Experience: String, Codable, CaseIterable, Identifiable { case new, some, advanced; var id: String { rawValue } }
+enum Role: String, Codable { case lifter, creator }
+enum Gender: String, Codable, CaseIterable, Identifiable { case male, female, nonbinary, na; var id: String { rawValue } }
+enum Units: String, Codable, CaseIterable { case imperial, metric }
+enum LiftId: String, Codable, CaseIterable, Identifiable { case bench, squat, deadlift, ohp; var id: String { rawValue } }
+enum PayoutCadence: String, Codable { case weekly, monthly }
+
+// MARK: - Sample catalog types
+
+struct Ingredient: Codable, Hashable { var id: String; var name: String; var amount: Double; var unit: String; var aisle: String }
+
+struct Recipe: Codable, Hashable, Identifiable {
+    var id: String
+    var name: String
+    var blurb: String
+    var minutes: Int
+    var servings: Int
+    var calories: Int
+    var protein: Int
+    var allergens: [String]
+    var plate: [String]
+    var ingredients: [Ingredient]
+    var steps: [String]
+}
+
+struct MealSwaps: Codable, Hashable { var vegetarian: String?; var vegan: String? }
+
+struct MealSlot: Codable, Hashable, Identifiable { var id: String; var slot: String; var recipeId: String; var swaps: MealSwaps? }
+
+struct LastSet: Codable, Hashable { var weight: Double; var reps: Int }
+
+struct Exercise: Codable, Hashable, Identifiable {
+    var id: String
+    var name: String
+    var cue: String
+    var sets: Int
+    var reps: String
+    var restSec: Int
+    var last: LastSet?
+}
+
+struct TrainingDay: Codable, Hashable {
+    var name: String
+    var focus: String
+    var minutes: Int
+    var rest: Bool?
+    var exercises: [Exercise]
+    var meals: [MealSlot]
+}
+
+struct CoverColors: Codable, Hashable { var from: String; var to: String }
+
+struct Program: Codable, Hashable, Identifiable {
+    var id: String
+    var title: String
+    var tagline: String
+    var description: String
+    var creatorId: String
+    var goal: Goal
+    var level: Level
+    var weeks: Int
+    var daysPerWeek: Int
+    var equipment: Equipment
+    var price: Double
+    var includes: [String]
+    var cover: CoverColors
+    var days: [TrainingDay]
+    var tags: [String]?
+    var mealPrep: String?
+    var freePreview: Bool?
+}
+
+struct Person: Codable, Hashable, Identifiable {
+    var id: String
+    var name: String
+    var handle: String
+    var hue: Double
+    var kind: String
+    var focus: String
+    var bio: String
+}
+
+struct Comment: Codable, Hashable, Identifiable { var id: String; var authorId: String; var text: String; var time: String; var replyTo: String? }
+
+struct StatPair: Codable, Hashable { var label: String; var value: String }
+
+struct FeedPost: Codable, Hashable, Identifiable {
+    var id: String
+    var programId: String
+    var authorId: String
+    var kind: String
+    var pinned: Bool?
+    var time: String
+    var text: String
+    var kudos: Int
+    var stats: [StatPair]?
+    var image: String?
+    var comments: [Comment]
+}
+
+struct DraftExercise: Codable, Hashable, Identifiable {
+    var id: String
+    var name: String
+    var cue: String
+    var sets: Int
+    var reps: String
+    var restSec: Int
+    var note: String?
+}
+
+struct LibraryExercise: Codable, Hashable { var name: String; var cue: String; var sets: Int; var reps: String; var restSec: Int; var note: String? }
+
+struct DraftSession: Codable, Hashable, Identifiable { var id: String; var name: String; var focus: String; var exercises: [DraftExercise] }
+
+struct Specialty: Codable, Hashable, Identifiable { var id: String; var label: String; var blurb: String }
+
+// MARK: - Persisted state
+
+struct CreatorDraft: Codable, Hashable {
+    var title = ""
+    var tagline = ""
+    var description = ""
+    var goal: Goal = .muscle
+    var tags: [String] = []
+    var level: Level = .beginner
+    var weeks = 8
+    var daysPerWeek = 3
+    var equipment: Equipment = .full
+    var price: Double = 0
+    var published = false
+    var freePreview = true
+    var discountCode = ""
+    var sessions: [DraftSession] = []
+    var mealPlan: [[String]] = []
+    var mealPrep = ""
+    var recipeName = ""
+    var recipeMinutes = 30
+    var recipeServings = 4
+    var recipeIngredients = ""
+    var recipeSteps = ""
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = CreatorDraft()
+        title = c.value(.title, d.title)
+        tagline = c.value(.tagline, d.tagline)
+        description = c.value(.description, d.description)
+        goal = c.value(.goal, d.goal)
+        tags = c.value(.tags, d.tags)
+        level = c.value(.level, d.level)
+        weeks = c.value(.weeks, d.weeks)
+        daysPerWeek = c.value(.daysPerWeek, d.daysPerWeek)
+        equipment = c.value(.equipment, d.equipment)
+        price = c.value(.price, d.price)
+        published = c.value(.published, d.published)
+        freePreview = c.value(.freePreview, d.freePreview)
+        discountCode = c.value(.discountCode, d.discountCode)
+        sessions = c.value(.sessions, d.sessions)
+        mealPlan = c.value(.mealPlan, d.mealPlan)
+        mealPrep = c.value(.mealPrep, d.mealPrep)
+        recipeName = c.value(.recipeName, d.recipeName)
+        recipeMinutes = c.value(.recipeMinutes, d.recipeMinutes)
+        recipeServings = c.value(.recipeServings, d.recipeServings)
+        recipeIngredients = c.value(.recipeIngredients, d.recipeIngredients)
+        recipeSteps = c.value(.recipeSteps, d.recipeSteps)
+    }
+}
+
+struct CreatorProfile: Codable, Hashable {
+    var setup = false
+    var displayName = ""
+    var handle = ""
+    var bio = ""
+    var goals: [String] = []
+    var styles: [String] = []
+    var equipment: [String] = []
+    var levels: [Level] = [.beginner, .intermediate]
+    var payoutName = ""
+    var payoutCadence: PayoutCadence = .monthly
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = CreatorProfile()
+        setup = c.value(.setup, d.setup)
+        displayName = c.value(.displayName, d.displayName)
+        handle = c.value(.handle, d.handle)
+        bio = c.value(.bio, d.bio)
+        goals = c.value(.goals, d.goals)
+        styles = c.value(.styles, d.styles)
+        equipment = c.value(.equipment, d.equipment)
+        levels = c.value(.levels, d.levels)
+        payoutName = c.value(.payoutName, d.payoutName)
+        payoutCadence = c.value(.payoutCadence, d.payoutCadence)
+    }
+}
+
+struct Profile: Codable, Hashable {
+    var name = ""
+    var role: Role = .lifter
+    var goal: Goal = .muscle
+    var experience: Experience = .some
+    var daysPerWeek = 4
+    var equipment: Equipment = .full
+    var diet: Diet = .any
+    var allergies: [String] = []
+    var bio = ""
+    var photosPrivate = true
+    var gender: Gender = BodyDefaults.gender
+    var units: Units = BodyDefaults.units
+    var heightCm: Double = BodyDefaults.heightCm
+    var weightKg: Double = BodyDefaults.weightKg
+    var bodyStatsSet = false
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = Profile()
+        name = c.value(.name, d.name)
+        role = c.value(.role, d.role)
+        goal = c.value(.goal, d.goal)
+        experience = c.value(.experience, d.experience)
+        daysPerWeek = c.value(.daysPerWeek, d.daysPerWeek)
+        equipment = c.value(.equipment, d.equipment)
+        diet = c.value(.diet, d.diet)
+        allergies = c.value(.allergies, d.allergies)
+        bio = c.value(.bio, d.bio)
+        photosPrivate = c.value(.photosPrivate, d.photosPrivate)
+        gender = c.value(.gender, d.gender)
+        units = c.value(.units, d.units)
+        heightCm = c.value(.heightCm, d.heightCm)
+        weightKg = c.value(.weightKg, d.weightKg)
+        bodyStatsSet = c.value(.bodyStatsSet, d.bodyStatsSet)
+    }
+}
+
+struct SetEntry: Codable, Hashable { var weight: Double; var reps: Int; var done: Bool }
+
+struct SessionLog: Codable, Hashable {
+    var sets: [String: [SetEntry]]
+    var completed: Bool
+    var seeded: Bool?
+    /// Milliseconds since 1970, like the web prototype.
+    var startedAt: Double?
+    var finishedAt: Double?
+}
+
+struct AddedGrocery: Codable, Hashable, Identifiable { var id: String; var weekKey: String; var name: String; var aisle: String }
+
+struct PR: Codable, Hashable, Identifiable { var id: String; var exercise: String; var weight: Double; var reps: Int; var detail: String }
+
+struct MealMark: Codable, Hashable { var eaten: Bool }
+
+struct Notifs: Codable, Hashable {
+    var plan = true
+    var social = true
+    var updates = true
+    var grocery = true
+}
+
+struct WeightEntry: Codable, Hashable, Identifiable { var id: String; var date: String; var kg: Double; var sample: Bool? }
+
+/// Lift weights are stored in pounds, the unit the workout logger uses.
+struct LiftEntry: Codable, Hashable, Identifiable { var id: String; var lift: LiftId; var date: String; var weight: Double; var reps: Int; var sample: Bool? }
+
+struct AppState: Codable, Hashable {
+    var version = 1
+    var onboarded = false
+    var profile = Profile()
+    var activeProgramId: String?
+    var ownedIds: [String] = []
+    var week = 4
+    var logs: [String: SessionLog] = [:]
+    var meals: [String: MealMark] = [:]
+    var servings: [String: Int] = [:]
+    var groceryChecked: [String: Bool] = [:]
+    var groceryRemoved: [String] = []
+    var groceryAdded: [AddedGrocery] = []
+    var kudos: [String: Bool] = [:]
+    var extraComments: [String: [Comment]] = [:]
+    var hiddenPostIds: [String] = []
+    var blockedAuthorIds: [String] = []
+    var userPosts: [FeedPost] = []
+    var prs: [PR] = []
+    var notifs = Notifs()
+    var payoutConnected = false
+    var draft: CreatorDraft = SampleData.shared.defaultDraft
+    var extraDrafts: [String: CreatorDraft] = [:]
+    var creator = CreatorProfile()
+    var creatorSeeded = false
+    var weightLog: [WeightEntry] = []
+    var liftLog: [LiftEntry] = []
+    var statsSeeded = false
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = AppState()
+        version = c.value(.version, d.version)
+        onboarded = c.value(.onboarded, d.onboarded)
+        profile = c.value(.profile, d.profile)
+        activeProgramId = c.value(.activeProgramId, d.activeProgramId)
+        ownedIds = c.value(.ownedIds, d.ownedIds)
+        week = c.value(.week, d.week)
+        logs = c.value(.logs, d.logs)
+        meals = c.value(.meals, d.meals)
+        servings = c.value(.servings, d.servings)
+        groceryChecked = c.value(.groceryChecked, d.groceryChecked)
+        groceryRemoved = c.value(.groceryRemoved, d.groceryRemoved)
+        groceryAdded = c.value(.groceryAdded, d.groceryAdded)
+        kudos = c.value(.kudos, d.kudos)
+        extraComments = c.value(.extraComments, d.extraComments)
+        hiddenPostIds = c.value(.hiddenPostIds, d.hiddenPostIds)
+        blockedAuthorIds = c.value(.blockedAuthorIds, d.blockedAuthorIds)
+        userPosts = c.value(.userPosts, d.userPosts)
+        prs = c.value(.prs, d.prs)
+        notifs = c.value(.notifs, d.notifs)
+        payoutConnected = c.value(.payoutConnected, d.payoutConnected)
+        draft = AppState.normalize(c.value(.draft, d.draft))
+        extraDrafts = c.value(.extraDrafts, d.extraDrafts).mapValues(AppState.normalize)
+        creator = c.value(.creator, d.creator)
+        creatorSeeded = c.value(.creatorSeeded, d.creatorSeeded)
+        weightLog = c.value(.weightLog, d.weightLog)
+        liftLog = c.value(.liftLog, d.liftLog)
+        statsSeeded = c.value(.statsSeeded, d.statsSeeded)
+    }
+
+    /// Mirrors normalizeDraft in store.tsx: a valid 7x4 meal plan and at least one session.
+    static func normalize(_ draft: CreatorDraft) -> CreatorDraft {
+        var next = draft
+        if next.sessions.isEmpty { next.sessions = [blankSession(name: "Day 1", focus: "The first session.")] }
+        let ok = next.mealPlan.count == 7 && next.mealPlan.allSatisfy { $0.count == 4 }
+        if !ok { next.mealPlan = defaultMealPlan() }
+        return next
+    }
+}
+
+extension KeyedDecodingContainer {
+    /// Decodes a value or falls back to a default, so older saved state keeps loading.
+    func value<T: Decodable>(_ key: Key, _ fallback: T) -> T {
+        guard let decoded = try? decodeIfPresent(T.self, forKey: key) else { return fallback }
+        return decoded
+    }
+}

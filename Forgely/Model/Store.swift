@@ -1,0 +1,308 @@
+import Foundation
+import Observation
+
+@Observable
+final class AppStore {
+    var state: AppState {
+        didSet { persist() }
+    }
+    var toast: String?
+    var celebration: Celebration?
+    var storageWarning = false
+    @ObservationIgnored let persistence: StatePersistence?
+    @ObservationIgnored private var toastToken = 0
+
+    init(persistence: StatePersistence? = StatePersistence(fileURL: StatePersistence.defaultURL())) {
+        self.persistence = persistence
+        self.state = persistence?.load() ?? AppState()
+    }
+
+    init(state: AppState, persistence: StatePersistence? = nil) {
+        self.persistence = persistence
+        self.state = state
+        persist()
+    }
+
+    private func persist() {
+        guard let persistence else { return }
+        do {
+            try persistence.save(state)
+            storageWarning = false
+        } catch {
+            storageWarning = true
+        }
+    }
+
+    func notify(_ message: String) {
+        toast = message
+        toastToken += 1
+        let token = toastToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { [weak self] in
+            guard let self, self.toastToken == token else { return }
+            self.toast = nil
+        }
+    }
+
+    // MARK: Onboarding and body stats
+
+    private func seed(for profile: Profile) -> (weightLog: [WeightEntry], liftLog: [LiftEntry]) {
+        BodyStats.seedSample(profile.experience, kg: profile.weightKg > 0 ? profile.weightKg : state.profile.weightKg)
+    }
+
+    func onboard(_ profile: Profile) {
+        var s = state
+        var next = profile
+        next.name = profile.name.trimmingCharacters(in: .whitespaces)
+        next.bio = s.profile.bio.trimmingCharacters(in: .whitespaces).isEmpty ? Logic.defaultBio(profile.goal) : s.profile.bio
+        next.photosPrivate = s.onboarded ? s.profile.photosPrivate : true
+        s.prs = s.prs.filter { !$0.id.hasPrefix("seed-") } + Logic.seedPrs(profile.experience)
+        if !s.statsSeeded {
+            let sample = seed(for: next)
+            s.weightLog += sample.weightLog
+            s.liftLog += sample.liftLog
+            s.statsSeeded = true
+        }
+        if next.bodyStatsSet {
+            let real = s.weightLog.filter { $0.sample != true }.sorted { $0.date < $1.date }
+            if let latest = real.last {
+                if abs(latest.kg - next.weightKg) > 0.04 { s.weightLog = BodyStats.upsertWeight(s.weightLog, date: BodyStats.todayStr(), kg: next.weightKg) }
+            } else {
+                s.weightLog = BodyStats.upsertWeight(s.weightLog, date: BodyStats.todayStr(), kg: next.weightKg, id: "w-onboard")
+            }
+        }
+        s.onboarded = true
+        s.profile = next
+        state = s
+    }
+
+    func setBody(gender: Gender? = nil, units: Units? = nil, heightCm: Double? = nil, weightKg: Double? = nil) {
+        var s = state
+        let wasSet = s.profile.bodyStatsSet
+        let previousKg = s.profile.weightKg
+        if let gender { s.profile.gender = gender }
+        if let units { s.profile.units = units }
+        if let heightCm { s.profile.heightCm = heightCm }
+        if let weightKg { s.profile.weightKg = weightKg }
+        s.profile.bodyStatsSet = true
+        if !s.statsSeeded {
+            let sample = seed(for: s.profile)
+            s.weightLog += sample.weightLog
+            s.liftLog += sample.liftLog
+            s.statsSeeded = true
+        }
+        if let weightKg, abs(weightKg - previousKg) > 0.04 || !wasSet {
+            let hasReal = s.weightLog.contains { $0.sample != true }
+            s.weightLog = BodyStats.upsertWeight(s.weightLog, date: BodyStats.todayStr(), kg: weightKg, id: hasReal ? nil : "w-onboard")
+        }
+        state = s
+    }
+
+    private func syncLatestWeight(_ s: inout AppState) {
+        if let latest = s.weightLog.sorted(by: { $0.date < $1.date }).last { s.profile.weightKg = latest.kg }
+    }
+
+    func addWeight(date: String, kg: Double) {
+        var s = state
+        s.weightLog = BodyStats.upsertWeight(s.weightLog, date: date, kg: kg)
+        syncLatestWeight(&s)
+        state = s
+    }
+
+    func deleteWeight(_ id: String) {
+        var s = state
+        s.weightLog.removeAll { $0.id == id }
+        syncLatestWeight(&s)
+        state = s
+    }
+
+    func addLift(_ lift: LiftId, date: String, weightLb: Double, reps: Int) {
+        state.liftLog.append(LiftEntry(id: Logic.uid("lift"), lift: lift, date: date, weight: (weightLb * 10).rounded() / 10, reps: reps, sample: nil))
+    }
+
+    func deleteLift(_ id: String) { state.liftLog.removeAll { $0.id == id } }
+
+    func clearSampleStats() {
+        var s = state
+        s.weightLog.removeAll { $0.sample == true }
+        s.liftLog.removeAll { $0.sample == true }
+        s.statsSeeded = true
+        state = s
+    }
+
+    func seedStats() {
+        guard !state.statsSeeded else { return }
+        var s = state
+        let sample = seed(for: s.profile)
+        s.weightLog += sample.weightLog
+        s.liftLog += sample.liftLog
+        s.statsSeeded = true
+        state = s
+    }
+
+    func setUnits(_ units: Units) { state.profile.units = units }
+
+    func patchProfile(_ update: (inout Profile) -> Void) { update(&state.profile) }
+
+    // MARK: Programs and training
+
+    func startProgram(_ programId: String, price: Double, weeks: Int, purchase: Bool = false) {
+        var s = state
+        let owned = s.ownedIds.contains(programId) || Logic.isMine(s, programId)
+        if price > 0 && !owned && !purchase { return }
+        let program = Logic.getProgram(s, programId)
+        let switching = s.activeProgramId != programId
+        let week = min(weeks, max(1, switching ? min(4, weeks) : s.week))
+        let hasLogs = s.logs.keys.contains { $0.hasPrefix("\(programId):") }
+        let seeded = !hasLogs && program != nil ? Logic.seedHistory(program!, week, s.profile.experience) : [:]
+        if !s.ownedIds.contains(programId) { s.ownedIds.append(programId) }
+        s.activeProgramId = programId
+        s.week = week
+        s.logs = seeded.merging(s.logs) { _, current in current }
+        state = s
+    }
+
+    func setWeek(_ week: Int) {
+        let max = Logic.getProgram(state, state.activeProgramId)?.weeks ?? 12
+        state.week = min(max, Swift.max(1, week))
+    }
+
+    func patchSet(key: String, exerciseId: String, index: Int, seed: SessionLog, update: (inout SetEntry) -> Void) {
+        var log = state.logs[key] ?? seed
+        var sets = log.sets[exerciseId] ?? []
+        guard index < sets.count else { return }
+        update(&sets[index])
+        log.sets[exerciseId] = sets
+        if log.startedAt == nil { log.startedAt = Logic.nowMs() }
+        state.logs[key] = log
+    }
+
+    func addSet(key: String, exerciseId: String, seed: SessionLog) {
+        var log = state.logs[key] ?? seed
+        var sets = log.sets[exerciseId] ?? []
+        let last = sets.last ?? SetEntry(weight: 0, reps: 0, done: false)
+        sets.append(SetEntry(weight: last.weight, reps: last.reps, done: false))
+        log.sets[exerciseId] = sets
+        state.logs[key] = log
+    }
+
+    func finishSession(key: String, seed: SessionLog, prs: [PR]) {
+        var s = state
+        var log = s.logs[key] ?? seed
+        if log.completed {
+            s.logs[key] = log
+            state = s
+            return
+        }
+        log.completed = true
+        log.finishedAt = Logic.nowMs()
+        s.logs[key] = log
+        s.prs = prs + s.prs
+        state = s
+    }
+
+    // MARK: Meals and grocery
+
+    func toggleMeal(_ key: String) {
+        let eaten = state.meals[key]?.eaten ?? false
+        state.meals[key] = MealMark(eaten: !eaten)
+    }
+
+    func setServings(_ recipeId: String, _ servings: Int) { state.servings[recipeId] = min(8, max(1, servings)) }
+
+    func toggleGrocery(_ key: String) { state.groceryChecked[key] = !(state.groceryChecked[key] ?? false) }
+
+    func removeGrocery(_ key: String) {
+        if key.hasPrefix("added:") {
+            let id = String(key.dropFirst("added:".count))
+            state.groceryAdded.removeAll { $0.id == id }
+        } else if !state.groceryRemoved.contains(key) {
+            state.groceryRemoved.append(key)
+        }
+    }
+
+    func addGrocery(_ name: String, weekKey: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return }
+        state.groceryAdded.append(AddedGrocery(id: Logic.uid("item"), weekKey: weekKey, name: trimmed, aisle: "Other"))
+    }
+
+    // MARK: Feed
+
+    func toggleKudos(_ postId: String) { state.kudos[postId] = !(state.kudos[postId] ?? false) }
+
+    func addComment(_ postId: String, _ text: String, replyTo: String? = nil) {
+        let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !body.isEmpty else { return }
+        state.extraComments[postId, default: []].append(Comment(id: Logic.uid("c"), authorId: "me", text: body, time: "Just now", replyTo: replyTo))
+    }
+
+    func hidePost(_ postId: String) { if !state.hiddenPostIds.contains(postId) { state.hiddenPostIds.append(postId) } }
+
+    func blockAuthor(_ authorId: String) {
+        guard authorId != "me", !state.blockedAuthorIds.contains(authorId) else { return }
+        state.blockedAuthorIds.append(authorId)
+    }
+
+    func addPost(_ post: FeedPost) {
+        guard !state.userPosts.contains(where: { $0.id == post.id }) else { return }
+        state.userPosts.insert(post, at: 0)
+    }
+
+    // MARK: Creator
+
+    func updateDraft(_ id: String, _ update: (inout CreatorDraft) -> Void) {
+        if id == DRAFT_ID {
+            update(&state.draft)
+        } else if var found = state.extraDrafts[id] {
+            update(&found)
+            state.extraDrafts[id] = found
+        }
+    }
+
+    func setPublished(_ published: Bool, id: String) { updateDraft(id) { $0.published = published } }
+
+    func addProgram(_ id: String, _ draft: CreatorDraft) { state.extraDrafts[id] = draft }
+
+    func deleteProgram(_ id: String) {
+        guard id != DRAFT_ID, state.extraDrafts[id] != nil else { return }
+        var s = state
+        s.extraDrafts[id] = nil
+        if s.activeProgramId == id { s.activeProgramId = nil }
+        state = s
+    }
+
+    func patchCreator(_ update: (inout CreatorProfile) -> Void) { update(&state.creator) }
+
+    func completeCreatorSetup(_ creator: CreatorProfile) {
+        var s = state
+        let trimmed = creator.displayName.trimmingCharacters(in: .whitespaces)
+        let name = trimmed.isEmpty ? s.profile.name : trimmed
+        if !s.creatorSeeded { s.extraDrafts[SEED_PROGRAM_ID] = seedDraft() }
+        let levels = creator.levels
+        let level: Experience = levels == [.advanced] ? .advanced : levels == [.beginner] ? .new : .some
+        var next = creator
+        next.setup = true
+        next.displayName = name
+        s.creator = next
+        s.creatorSeeded = true
+        s.profile.name = name
+        s.profile.role = .creator
+        let bio = creator.bio.trimmingCharacters(in: .whitespaces)
+        if !bio.isEmpty { s.profile.bio = bio }
+        if !s.onboarded {
+            s.profile.experience = level
+            s.prs = Logic.seedPrs(level)
+        }
+        s.onboarded = true
+        state = s
+    }
+
+    func setRole(_ role: Role) { state.profile.role = role }
+
+    func reset() {
+        celebration = nil
+        toast = nil
+        persistence?.clear()
+        state = AppState()
+    }
+}

@@ -1,0 +1,202 @@
+import SwiftUI
+
+struct DiscoverView: View {
+    @Environment(AppStore.self) private var store
+    @Environment(Router.self) private var router
+    @Environment(\.theme) private var theme
+    @State private var goal: Goal?
+
+    var body: some View {
+        let state = store.state
+        let list = Logic.catalog(state).filter { goal == nil || $0.goal == goal }
+        Screen {
+            Kicker("Discover")
+            Headline("Programs")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    Chip(label: "All", on: goal == nil) { goal = nil }
+                    ForEach(Goal.allCases) { item in Chip(label: item.label, on: goal == item) { goal = item } }
+                }
+            }
+            ForEach(list) { program in
+                ProgramCard(program: program)
+            }
+            if list.isEmpty { EmptyStateView(title: "Nothing here", message: "Try another goal.") }
+        }
+        .toolbar(.hidden, for: .navigationBar)
+    }
+}
+
+struct ProgramCard: View {
+    @Environment(AppStore.self) private var store
+    @Environment(Router.self) private var router
+    @Environment(\.theme) private var theme
+    var program: Program
+    var body: some View {
+        let state = store.state
+        let creator = Logic.getPerson(state.profile, program.creatorId)
+        let active = state.activeProgramId == program.id
+        Button { router.push(.program(program.id)) } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                CoverView(program: program, height: 120)
+                HStack(spacing: 8) {
+                    AvatarView(name: creator.name, hue: creator.hue, size: 24)
+                    Text(creator.name).font(.system(size: 14, weight: .medium)).foregroundStyle(theme.muted)
+                    if program.creatorId == "me" { CreatorBadge(small: true) }
+                    Spacer()
+                    if active { RowTag(text: "Active") }
+                }
+                Text(program.tagline).font(.system(size: 15)).foregroundStyle(theme.ink).multilineTextAlignment(.leading)
+                Text("\(program.goal.label) · \(program.level.label) · \(program.weeks) wk · \(program.daysPerWeek) days · \(program.price == 0 ? "Free" : Logic.usd(program.price))")
+                    .font(.system(size: 13)).foregroundStyle(theme.faint)
+            }
+            .card(padding: 12)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct ProgramDetailView: View {
+    @Environment(AppStore.self) private var store
+    @Environment(Router.self) private var router
+    @Environment(\.theme) private var theme
+    var programId: String
+
+    var body: some View {
+        let state = store.state
+        Screen {
+            if let program = Logic.getProgram(state, programId) {
+                let creator = Logic.getPerson(state.profile, program.creatorId)
+                let owned = state.ownedIds.contains(program.id) || Logic.isMine(state, program.id) || program.price == 0
+                let active = state.activeProgramId == program.id
+                CoverView(program: program, height: 180)
+                Text(program.tagline).font(Fonts.display(22)).foregroundStyle(theme.ink)
+                Button { router.push(.creator(program.creatorId)) } label: {
+                    HStack(spacing: 10) {
+                        AvatarView(name: creator.name, hue: creator.hue, size: 36)
+                        VStack(alignment: .leading) {
+                            Text(creator.name).font(.system(size: 16, weight: .semibold)).foregroundStyle(theme.ink)
+                            Text(creator.handle).font(.system(size: 13)).foregroundStyle(theme.muted)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").foregroundStyle(theme.faint)
+                    }
+                }
+                .buttonStyle(.plain)
+                HStack {
+                    StatTile(value: "\(program.weeks)", label: "Weeks")
+                    StatTile(value: "\(program.daysPerWeek)", label: "Days / wk")
+                    StatTile(value: program.price == 0 ? "Free" : Logic.usd(program.price), label: program.level.label)
+                }
+                .card(padding: 14)
+                if active {
+                    Button("Open today") { router.reset(to: .today) }.buttonStyle(.primaryFull)
+                } else if owned {
+                    Button(state.activeProgramId != nil ? "Switch to this program" : "Start program") {
+                        store.startProgram(program.id, price: program.price, weeks: program.weeks)
+                        store.notify("\(program.title) is on Today.")
+                        router.reset(to: .today)
+                    }
+                    .buttonStyle(.primaryFull)
+                    .accessibilityIdentifier("startProgram")
+                } else {
+                    Button("Buy · \(Logic.usd(program.price))") { router.push(.checkout(program.id)) }.buttonStyle(.primaryFull)
+                    if program.freePreview == true { Fine("Week 1 is a free preview.") }
+                }
+                Text(program.description).foregroundStyle(theme.muted).fixedSize(horizontal: false, vertical: true)
+                SectionHead("What’s inside")
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(program.includes, id: \.self) { line in
+                        Label(line, systemImage: "checkmark").foregroundStyle(theme.ink).font(.system(size: 15))
+                    }
+                }
+                .card(padding: 14)
+                SectionHead("A week")
+                ForEach(0..<7, id: \.self) { index in
+                    let day = program.days[index]
+                    HStack {
+                        Text(WEEKDAY_SHORT[index]).font(.system(size: 13, weight: .bold)).foregroundStyle(theme.gold).frame(width: 40, alignment: .leading)
+                        VStack(alignment: .leading) {
+                            Text(day.name).foregroundStyle(theme.ink)
+                            Text(day.exercises.isEmpty ? day.focus : day.exercises.map(\.name).prefix(3).joined(separator: ", ")).font(.system(size: 13)).foregroundStyle(theme.muted).lineLimit(2)
+                        }
+                        Spacer()
+                    }
+                    .padding(.vertical, 4)
+                }
+                if let prep = program.mealPrep, !prep.isEmpty {
+                    SectionHead("Meal prep")
+                    Text(prep).foregroundStyle(theme.muted)
+                }
+            } else {
+                EmptyStateView(title: "Program not found", message: "It may have been unpublished.")
+            }
+        }
+        .navigationTitle("Program")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct CheckoutView: View {
+    @Environment(AppStore.self) private var store
+    @Environment(Router.self) private var router
+    @Environment(\.theme) private var theme
+    var programId: String
+    var body: some View {
+        Screen {
+            if let program = Logic.getProgram(store.state, programId) {
+                let split = Logic.payoutSplit(program.price)
+                Kicker("Checkout")
+                Headline(program.title, size: 28)
+                VStack(spacing: 10) {
+                    row("Program", Logic.usd(program.price))
+                    row("Creator receives", Logic.usd(split.creator))
+                    row("Forgely fee (20%)", Logic.usd(split.fee))
+                }
+                .card()
+                Button("Confirm · \(Logic.usd(program.price))") {
+                    store.startProgram(program.id, price: program.price, weeks: program.weeks, purchase: true)
+                    store.notify("Unlocked. \(program.title) is on Today.")
+                    router.reset(to: .today)
+                }
+                .buttonStyle(.primaryFull)
+                Fine("Prototype checkout: nothing is charged and no card is stored. The unlock is recorded on this phone.")
+            }
+        }
+        .navigationTitle("Checkout")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func row(_ label: String, _ value: String) -> some View {
+        HStack { Text(label).foregroundStyle(theme.muted); Spacer(); Text(value).foregroundStyle(theme.ink).fontWeight(.semibold) }
+    }
+}
+
+struct CreatorPageView: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.theme) private var theme
+    var creatorId: String
+    var body: some View {
+        let state = store.state
+        let isMe = creatorId == "me"
+        let person: Person = isMe
+            ? Person(id: "me", name: state.creator.displayName.isEmpty ? (state.profile.name.isEmpty ? "You" : state.profile.name) : state.creator.displayName,
+                     handle: state.creator.handle.isEmpty ? handleFrom(state.creator.displayName) : state.creator.handle, hue: 170, kind: "creator", focus: "Your studio",
+                     bio: state.creator.bio.isEmpty ? state.profile.bio : state.creator.bio)
+            : Logic.getPerson(state.profile, creatorId)
+        Screen {
+            VStack(spacing: 8) {
+                AvatarView(name: person.name, hue: person.hue, size: 80)
+                HStack { Text(person.name).font(Fonts.display(26)).foregroundStyle(theme.ink); if person.kind == "creator" { CreatorBadge(small: true) } }
+                Text(person.handle).foregroundStyle(theme.muted)
+                Text(person.bio).foregroundStyle(theme.ink).multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: .infinity)
+            if isMe { Fine("Storefront preview: this is what lifters see. Only published programs are listed for them.") }
+            SectionHead("Programs")
+            ForEach(Logic.programsForCreator(creatorId, state)) { program in ProgramCard(program: program) }
+        }
+        .navigationTitle(isMe ? "Storefront preview" : person.name)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}

@@ -1,0 +1,109 @@
+name: iOS build and tests
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Decode binary assets pushed as base64
+        run: |
+          find . -name '*.b64' -not -path './.git/*' | while read -r f; do
+            base64 -D -i "$f" -o "${f%.b64}"
+            rm "$f"
+            echo "decoded ${f%.b64}"
+          done
+
+      - name: Select Xcode
+        run: |
+          ls -d /Applications/Xcode*.app
+          XC=$(ls -d /Applications/Xcode_16*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$XC" ]; then sudo xcode-select -s "$XC"; fi
+          xcodebuild -version
+
+      - name: Generate Xcode project (XcodeGen)
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Pick an iPhone simulator
+        id: sim
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)["devices"]
+          phones = [(k, d) for k, v in data.items() if "iOS" in k for d in v if d["name"].startswith("iPhone")]
+          def score(item):
+              k, d = item
+              ver = [int(x) for x in k.split("iOS-")[-1].split("-")]
+              return (ver, "iPhone 16" == d["name"], "iPhone 15" == d["name"])
+          phones.sort(key=score)
+          print(phones[-1][1]["udid"] if phones else "")
+          ')
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          xcrun simctl list devices available | grep "$UDID"
+
+      - name: Build and run unit tests
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project Forgely.xcodeproj -scheme Forgely \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee xcodebuild.log | grep -E "error:|warning: unre|Test Case|Executed|BUILD|\*\*" || true
+          grep -q "\*\* TEST SUCCEEDED \*\*" xcodebuild.log
+
+      - name: Show build errors
+        if: failure()
+        run: grep -E "error:" xcodebuild.log | sort -u | head -80 || true
+
+      - name: Simulator screenshots
+        run: |
+          UDID=${{ steps.sim.outputs.udid }}
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 || true
+          APP=build/Build/Products/Debug-iphonesimulator/Forgely.app
+          xcrun simctl install "$UDID" "$APP"
+          mkdir -p docs/screenshots
+          for scene in roleChoice onboardingStats today discover profileWeight profileWeightTable profileStrength lifterProfile creatorDashboard creatorPrograms studio community earnings creatorProfile; do
+            xcrun simctl launch --terminate-running-process "$UDID" com.forgely.app -demo "$scene"
+            sleep 7
+            xcrun simctl io "$UDID" screenshot "docs/screenshots/$scene.png"
+          done
+          ls -la docs/screenshots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: forgely-ios-ci
+          path: |
+            docs/screenshots
+            xcodebuild.log
+          if-no-files-found: ignore
+
+      - name: Commit generated project, decoded assets and screenshots
+        if: github.ref == 'refs/heads/main'
+        run: |
+          git config user.name "forgely-ci"
+          git config user.email "forgely-ci@users.noreply.github.com"
+          git add -A Forgely.xcodeproj Forgely docs/screenshots
+          git add -u
+          if git diff --cached --quiet; then echo "nothing to commit"; exit 0; fi
+          git commit -m "CI: generate Forgely.xcodeproj, decode assets, update screenshots [skip ci]"
+          git pull --rebase origin main
+          git push origin HEAD:main

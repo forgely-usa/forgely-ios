@@ -1,0 +1,266 @@
+import SwiftUI
+
+struct TodayView: View {
+    @Environment(AppStore.self) private var store
+    @Environment(Router.self) private var router
+    @Environment(\.theme) private var theme
+
+    private func greeting() -> String {
+        let hour = Calendar.current.component(.hour, from: Date())
+        return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"
+    }
+
+    var body: some View {
+        let state = store.state
+        Screen {
+            HStack {
+                Wordmark()
+                Spacer()
+                Button { router.push(.notifications) } label: {
+                    Image(systemName: "bell").font(.system(size: 18, weight: .semibold)).foregroundStyle(theme.ink)
+                        .frame(width: 42, height: 42).background(Circle().fill(theme.card))
+                        .overlay(alignment: .topTrailing) {
+                            if state.notifs.plan || state.notifs.social || state.notifs.updates || state.notifs.grocery {
+                                Circle().fill(theme.accent).frame(width: 9, height: 9).offset(x: -6, y: 6)
+                            }
+                        }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Notifications")
+            }
+            if let program = Logic.getProgram(state, state.activeProgramId) {
+                content(program, state)
+            } else {
+                EmptyStateView(title: "No program yet", message: "Pick one to put today’s workout and meals on this screen.", actionTitle: "Browse programs") { router.go(.discover) }
+                    .card()
+            }
+        }
+        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    @ViewBuilder private func content(_ program: Program, _ state: AppState) -> some View {
+        let today = Logic.weekdayIndex()
+        let day = program.days[today]
+        let progress = Logic.weekProgress(program, state.logs, state.week)
+        let nextIndex = day.exercises.isEmpty ? Logic.nextTrainingIndex(program, today) : today
+        Text(Logic.formatToday()).font(.system(size: 15)).foregroundStyle(theme.muted)
+        Headline("\(greeting()), \(state.profile.name.split(separator: " ").first.map(String.init) ?? "lifter").", size: 30)
+        Button { router.push(.program(program.id)) } label: {
+            HStack(spacing: 4) { Text(program.title); Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)) }
+                .font(.system(size: 16, weight: .semibold)).foregroundStyle(theme.accent2)
+        }
+        .buttonStyle(.plain)
+        HStack(alignment: .top, spacing: 16) {
+            RingView(done: progress.done, total: progress.total)
+            VStack(alignment: .leading, spacing: 6) {
+                Kicker("Week \(state.week) of \(program.weeks)")
+                Text("\(progress.done) of \(progress.total) sessions logged").font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.ink)
+                TextLink("See the week") { router.push(.week) }
+                HStack(spacing: 6) {
+                    ForEach(0..<7, id: \.self) { index in
+                        let done = state.logs[Logic.sessionKey(program.id, state.week, index)]?.completed == true
+                        let rest = program.days[index].exercises.isEmpty
+                        Button { router.push(.day(index)) } label: {
+                            VStack(spacing: 4) {
+                                Text(WEEKDAY_SHORT[index]).font(.system(size: 10, weight: index == today ? .bold : .regular))
+                                    .foregroundStyle(index == today ? theme.ink : theme.muted)
+                                Circle().fill(done ? theme.accent : rest ? Color.clear : theme.card2)
+                                    .overlay(Circle().stroke(index == today ? theme.accent : theme.line))
+                                    .frame(width: 12, height: 12)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+        .card()
+        if !day.exercises.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Kicker("Today’s work")
+                Text(day.name).font(Fonts.display(24)).foregroundStyle(theme.ink)
+                Text(day.focus).foregroundStyle(theme.muted)
+                Text("\(day.exercises.count) lifts · about \(day.minutes) min").font(.system(size: 14)).foregroundStyle(theme.faint)
+                ForEach(day.exercises.prefix(4)) { exercise in
+                    Text("• \(exercise.name)").font(.system(size: 15)).foregroundStyle(theme.ink)
+                }
+                Button(state.logs[Logic.sessionKey(program.id, state.week, today)]?.completed == true ? "Review session" : "Start session") {
+                    router.push(.workout(programId: program.id, week: state.week, day: today))
+                }
+                .buttonStyle(.primaryFull)
+                .padding(.top, 6)
+            }
+            .card()
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                Kicker("Today")
+                Text("Rest").font(Fonts.display(24)).foregroundStyle(theme.ink)
+                Text(day.focus).foregroundStyle(theme.muted)
+                Button("Open \(WEEKDAY_SHORT[nextIndex]) · \(program.days[nextIndex].name)") {
+                    router.push(.workout(programId: program.id, week: state.week, day: nextIndex))
+                }
+                .buttonStyle(.primaryFull)
+            }
+            .card()
+        }
+        SectionHead("Today’s meals", trailing: "\(Logic.plannedProtein(program, state.profile, today))g protein planned")
+        MealList(program: program, dayIndex: today)
+    }
+}
+
+struct MealList: View {
+    @Environment(AppStore.self) private var store
+    @Environment(Router.self) private var router
+    @Environment(\.theme) private var theme
+    var program: Program
+    var dayIndex: Int
+    var body: some View {
+        let state = store.state
+        VStack(spacing: 10) {
+            ForEach(program.days[dayIndex].meals) { meal in
+                let recipe = Logic.recipeForMeal(meal, state.profile)
+                let key = Logic.mealKey(program.id, state.week, meal.id)
+                let eaten = state.meals[key]?.eaten == true
+                HStack(spacing: 12) {
+                    Button { router.push(.recipe(recipe.id)) } label: {
+                        HStack(spacing: 12) {
+                            PlateView(colors: recipe.plate, size: 48)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(meal.slot.uppercased()).font(.system(size: 11, weight: .semibold)).tracking(1).foregroundStyle(theme.gold)
+                                Text(recipe.name).font(.system(size: 16, weight: .semibold)).foregroundStyle(theme.ink).strikethrough(eaten)
+                                Text("\(recipe.protein)g protein · \(recipe.minutes) min").font(.system(size: 13)).foregroundStyle(theme.muted)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    Button { store.toggleMeal(key) } label: {
+                        Image(systemName: eaten ? "checkmark.circle.fill" : "circle")
+                            .font(.system(size: 26)).foregroundStyle(eaten ? theme.accent : theme.faint)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(eaten ? "Mark \(recipe.name) not eaten" : "Mark \(recipe.name) eaten")
+                }
+                .card(padding: 12)
+                .opacity(eaten ? 0.7 : 1)
+            }
+        }
+    }
+}
+
+struct WeekView: View {
+    @Environment(AppStore.self) private var store
+    @Environment(Router.self) private var router
+    @Environment(\.theme) private var theme
+    var body: some View {
+        let state = store.state
+        Screen {
+            if let program = Logic.getProgram(state, state.activeProgramId) {
+                HStack {
+                    Button { store.setWeek(state.week - 1) } label: { Image(systemName: "chevron.left") }.buttonStyle(.ghostSmall).disabled(state.week <= 1)
+                    Spacer()
+                    Text("Week \(state.week) of \(program.weeks)").font(Fonts.display(20)).foregroundStyle(theme.ink)
+                    Spacer()
+                    Button { store.setWeek(state.week + 1) } label: { Image(systemName: "chevron.right") }.buttonStyle(.ghostSmall).disabled(state.week >= program.weeks)
+                }
+                ForEach(0..<7, id: \.self) { index in
+                    let day = program.days[index]
+                    let done = state.logs[Logic.sessionKey(program.id, state.week, index)]?.completed == true
+                    Button { router.push(.day(index)) } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(WEEKDAYS[index]).font(.system(size: 13, weight: .semibold)).foregroundStyle(theme.gold)
+                                Text(day.name).font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.ink)
+                                Text(day.exercises.isEmpty ? day.focus : "\(day.exercises.count) lifts · \(day.minutes) min").font(.system(size: 14)).foregroundStyle(theme.muted).lineLimit(2)
+                            }
+                            Spacer()
+                            if done { Image(systemName: "checkmark.circle.fill").foregroundStyle(theme.accent) }
+                            Image(systemName: "chevron.right").foregroundStyle(theme.faint)
+                        }
+                        .card(padding: 14)
+                    }
+                    .buttonStyle(.plain)
+                }
+            } else {
+                EmptyStateView(title: "No program yet", message: "Start a program to see the week.")
+            }
+        }
+        .navigationTitle("This week")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct DayView: View {
+    @Environment(AppStore.self) private var store
+    @Environment(Router.self) private var router
+    @Environment(\.theme) private var theme
+    var dayIndex: Int
+    var body: some View {
+        let state = store.state
+        Screen {
+            if let program = Logic.getProgram(state, state.activeProgramId) {
+                let day = program.days[dayIndex]
+                Kicker(WEEKDAYS[dayIndex])
+                Headline(day.name)
+                Lede(day.focus)
+                if !day.exercises.isEmpty {
+                    ForEach(day.exercises) { exercise in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(exercise.name).font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.ink)
+                            Text("\(exercise.sets) × \(exercise.reps) · rest \(Logic.formatRest(exercise.restSec))").font(.system(size: 14)).foregroundStyle(theme.muted)
+                            Text(exercise.cue).font(.system(size: 14)).foregroundStyle(theme.faint)
+                        }
+                        .card(padding: 14)
+                    }
+                    Button("Open session") { router.push(.workout(programId: program.id, week: state.week, day: dayIndex)) }.buttonStyle(.primaryFull)
+                }
+                SectionHead("Meals", trailing: "\(Logic.plannedProtein(program, state.profile, dayIndex))g protein")
+                MealList(program: program, dayIndex: dayIndex)
+            }
+        }
+        .navigationTitle(WEEKDAY_SHORT[dayIndex])
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct NotificationsView: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.theme) private var theme
+    var body: some View {
+        @Bindable var store = store
+        let state = store.state
+        let program = Logic.getProgram(state, state.activeProgramId)
+        let today = program.map { $0.days[Logic.weekdayIndex()] }
+        var items: [(String, String, String)] = []
+        if state.notifs.plan {
+            items.append(("plan", "Today is ready", today.map { "\($0.exercises.isEmpty ? "Rest" : $0.name) and \($0.meals.count) meals are on the plan." } ?? "Pick a program to fill the day."))
+        }
+        if state.notifs.social {
+            items.append(("kudos", "Casey Nguyen", "gave kudos on a session in the feed."))
+            items.append(("comment", "Avery Cole", "commented: leave the grindy rep."))
+        }
+        if state.notifs.updates { items.append(("update", "Coach note", "A pinned note is at the top of the program feed.")) }
+        if state.notifs.grocery { items.append(("shop", "Shop the week", "The grocery list is built from this week’s meals.")) }
+        return Screen {
+            ForEach(items, id: \.0) { item in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(item.1).font(.system(size: 16, weight: .semibold)).foregroundStyle(theme.ink)
+                    Text(item.2).font(.system(size: 15)).foregroundStyle(theme.muted)
+                }
+                .card(padding: 14)
+            }
+            if items.isEmpty { Fine("Everything is off. The bell stays quiet.") }
+            SectionHead("Settings")
+            VStack(spacing: 0) {
+                ToggleRow(label: "Today’s plan", on: $store.state.notifs.plan)
+                ToggleRow(label: "Kudos and comments", on: $store.state.notifs.social)
+                ToggleRow(label: "Creator updates", on: $store.state.notifs.updates)
+                ToggleRow(label: "Grocery day", on: $store.state.notifs.grocery)
+            }
+            .card(padding: 14)
+            Fine("Prototype only: these stay on this phone and nothing is sent.")
+        }
+        .navigationTitle("Notifications")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}

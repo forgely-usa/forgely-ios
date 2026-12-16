@@ -1,0 +1,4053 @@
+{
+ "people": [
+  {
+   "id": "avery",
+   "name": "Avery Cole",
+   "handle": "@avery.builds",
+   "hue": 18,
+   "kind": "creator",
+   "focus": "Hypertrophy",
+   "bio": "Writes five-day muscle blocks with meals that repeat on purpose. The feed is part of the program, not a side room."
+  },
+  {
+   "id": "jordan",
+   "name": "Jordan Hale",
+   "handle": "@jordan.lifts",
+   "hue": 205,
+   "kind": "creator",
+   "focus": "Strength",
+   "bio": "Keeps the week to four barbell days and enough food to recover. Add weight only when every set hits the top."
+  },
+  {
+   "id": "samira",
+   "name": "Samira Voss",
+   "handle": "@samira.voss",
+   "hue": 338,
+   "kind": "creator",
+   "focus": "Fat loss",
+   "bio": "Builds cuts that still include the big lifts. The plates are the plan. Nobody is logging every bite."
+  },
+  {
+   "id": "leo",
+   "name": "Leo Park",
+   "handle": "@leo.at.home",
+   "hue": 152,
+   "kind": "creator",
+   "focus": "Home gym",
+   "bio": "Programs for a pair of dumbbells and a patch of floor. The work still counts if the gym is the living room."
+  },
+  {
+   "id": "riley",
+   "name": "Riley Moss",
+   "handle": "@riley.moss",
+   "hue": 28,
+   "kind": "lifter",
+   "focus": "Lifter",
+   "bio": "On Ember Hypertrophy. Posts the sessions that were actually hard."
+  },
+  {
+   "id": "casey",
+   "name": "Casey Nguyen",
+   "handle": "@casey.nguyen",
+   "hue": 212,
+   "kind": "lifter",
+   "focus": "Lifter",
+   "bio": "Chasing a quiet bench PR this block."
+  },
+  {
+   "id": "quinn",
+   "name": "Quinn Adler",
+   "handle": "@quinn.adler",
+   "hue": 262,
+   "kind": "lifter",
+   "focus": "Lifter",
+   "bio": "Cooks on Sunday and tries not to renegotiate the list on Wednesday."
+  },
+  {
+   "id": "harper",
+   "name": "Harper Lin",
+   "handle": "@harper.lin",
+   "hue": 48,
+   "kind": "lifter",
+   "focus": "Lifter",
+   "bio": "Films the third rep when a lift feels off."
+  },
+  {
+   "id": "noor",
+   "name": "Noor El-Sayed",
+   "handle": "@noor.elsayed",
+   "hue": 312,
+   "kind": "lifter",
+   "focus": "Lifter",
+   "bio": "Leaves notes on other people’s rows."
+  },
+  {
+   "id": "blake",
+   "name": "Blake Okonkwo",
+   "handle": "@blake.okonkwo",
+   "hue": 174,
+   "kind": "lifter",
+   "focus": "Lifter",
+   "bio": "Running the Anvil base and adding the smallest plate that matters."
+  },
+  {
+   "id": "mina",
+   "name": "Mina Brooks",
+   "handle": "@mina.brooks",
+   "hue": 8,
+   "kind": "lifter",
+   "focus": "Lifter",
+   "bio": "On Kiln Cut. Shops before the week starts."
+  },
+  {
+   "id": "theo",
+   "name": "Theo Marsh",
+   "handle": "@theo.marsh",
+   "hue": 88,
+   "kind": "lifter",
+   "focus": "Lifter",
+   "bio": "Lifts at home with the Hearth block."
+  }
+ ],
+ "recipes": [
+  {
+   "id": "forge-oats",
+   "name": "Forge oats",
+   "blurb": "Thick oats with whey stirred in off the heat so the bowl actually keeps you full.",
+   "minutes": 12,
+   "servings": 1,
+   "calories": 480,
+   "protein": 38,
+   "allergens": [
+    "dairy",
+    "gluten"
+   ],
+   "plate": [
+    "#d8b07a",
+    "#f2efe6",
+    "#8d3d22"
+   ],
+   "ingredients": [
+    {
+     "id": "rolled-oats",
+     "name": "Rolled oats",
+     "amount": 60,
+     "unit": "g",
+     "aisle": "Dry goods"
+    },
+    {
+     "id": "milk",
+     "name": "Milk",
+     "amount": 1,
+     "unit": "cup",
+     "aisle": "Dairy & eggs"
+    },
+    {
+     "id": "whey-protein",
+     "name": "Whey protein",
+     "amount": 30,
+     "unit": "g",
+     "aisle": "Pantry"
+    },
+    {
+     "id": "frozen-berries",
+     "name": "Frozen berries",
+     "amount": 80,
+     "unit": "g",
+     "aisle": "Frozen"
+    },
+    {
+     "id": "honey",
+     "name": "Honey",
+     "amount": 1,
+     "unit": "tbsp",
+     "aisle": "Pantry"
+    }
+   ],
+   "steps": [
+    "Bring the milk to a simmer and stir in the oats with a pinch of salt.",
+    "Cook until a spoon stands up in the pot, about four minutes.",
+    "Take it off the heat, beat in the whey, and top with berries and honey."
+   ]
+  },
+  {
+   "id": "oats-vegan",
+   "name": "Pea-protein oats",
+   "blurb": "The same thick bowl, stirred with pea protein and coconut milk.",
+   "minutes": 12,
+   "servings": 1,
+   "calories": 450,
+   "protein": 28,
+   "allergens": [
+    "gluten"
+   ],
+   "plate": [
+    "#e4c99a",
+    "#f6f1e6",
+    "#6e8b4e"
+   ],
+   "ingredients": [
+    {
+     "id": "rolled-oats",
+     "name": "Rolled oats",
+     "amount": 60,
+     "unit": "g",
+     "aisle": "Dry goods"
+    },
+    {
+     "id": "coconut-milk",
+     "name": "Coconut milk",
+     "amount": 0.75,
+     "unit": "cup",
+     "aisle": "Pantry"
+    },
+    {
+     "id": "pea-protein",
+     "name": "Pea protein",
+     "amount": 30,
+     "unit": "g",
+     "aisle": "Pantry"
+    },
+    {
+     "id": "frozen-berries",
+     "name": "Frozen berries",
+     "amount": 80,
+     "unit": "g",
+     "aisle": "Frozen"
+    },
+    {
+     "id": "maple-syrup",
+     "name": "Maple syrup",
+     "amount": 1,
+     "unit": "tbsp",
+     "aisle": "Pantry"
+    }
+   ],
+   "steps": [
+    "Simmer the coconut milk, then stir in the oats.",
+    "Cook until thick, about four minutes.",
+    "Off the heat, beat in the pea protein and finish with berries and maple."
+   ]
+  },
+  {
+   "id": "maple-rice",
+   "name": "Maple rice bowl",
+   "blurb": "Warm rice, berries, and maple. A plain breakfast when oats are out.",
+   "minutes": 15,
+   "servings": 1,
+   "calories": 380,
+   "protein": 8,
+   "allergens": [],
+   "plate": [
+    "#f3f0e4",
+    "#c4553a",
+    "#e2b85a"
+   ],
+   "ingredients": [
+    {
+     "id": "jasmine-rice",
+     "name": "Jasmine rice",
+     "amount": 70,
+     "unit": "g",
+     "aisle": "Dry goods"
+    },
+    {
+     "id": "frozen-berries",
+     "name": "Frozen berries",
+     "amount": 80,
+     "unit": "g",
+     "aisle": "Frozen"
+    },
+    {
+     "id": "maple-syrup",
+     "name": "Maple syrup",
+     "amount": 1,
+     "unit": "tbsp",
+     "aisle": "Pantry"
+    }
+   ],
+   "steps": [
+    "Simmer the rice in water with a pinch of salt until the pot goes quiet.",
+    "Warm the berries in a small pan until they slump.",
+    "Spoon the rice into a bowl, top with berries, and finish with maple."
+   ]
+  },
+  {
+   "id": "skillet-eggs",
+   "name": "Iron skillet eggs",
+   "blurb": "Three eggs with spinach, mushrooms, and tomatoes. Ten minutes, one pan.",
+   "minutes": 10,
+   "servings": 1,
+   "calories": 420,
+   "protein": 32,
+   "allergens": [
+    "eggs"
+   ],
+   "plate": [
+    "#f4d35e",
+    "#3d6b45",
+    "#e07a3d"
+   ],
+   "ingredients": [
+    {
+     "id": "eggs",
+     "name": "Eggs",
+     "amount": 3,
+     "unit": "count",
+     "aisle": "Dairy & eggs"
+    },
+    {
+     "id": "spinach",
+     "name": "Spinach",
+     "amount": 50,
+     "unit": "g",
+     "aisle": "Produce"
+    },
+    {
+     "id": "mushrooms",
+     "name": "Mushrooms",
+     "amount": 60,
+     "unit": "g",
+     "aisle": "Produce"
+    },
+    {
+     "id": "cherry-tomatoes",
+     "name": "Cherry tomatoes",
+     "amount": 60,
+     "unit": "g",
+     "aisle": "Produce"
+    },
+    {
+     "id": "olive-oil",
+     "name": "Olive oil",
+     "amount": 1,
+     "unit": "tbsp",
+     "aisle": "Pantry"
+    }
+   ],
+   "steps": [
+    "Warm the oil and brown the mushrooms until they stop steaming.",
+    "Add tomatoes and spinach. Salt them while the spinach collapses.",
+    "Pour in the eggs and fold until just set. Eat from the pan."
+   ]
+  },
+  {
+   "id": "tofu-scramble",
+   "name": "Tofu scramble",
+   "blurb": "Crumpled tofu with spinach and a little turmeric so it eats like a hot breakfast.",
+   "minutes": 12,
+   "servings": 1,
+   "calories": 380,
+   "protein": 30,
+   "allergens": [],
+   "plate": [
+    "#f0d48a",
+    "#2f6b45",
+    "#efe6d4"
+   ],
+   "ingredients": [
+    {
+     "id": "tofu",
+     "name": "Firm tofu",
+     "amount": 6,
+     "unit": "oz",
+     "aisle": "Produce"
+    },
+    {
+     "id": "spinach",
+     "name": "Spinach",
+     "amount": 60,
+     "unit": "g",
+     "aisle": "Produce"
+    },
+    {
+     "id": "onion",
+     "name": "Onion",
+     "amount": 0.25,
+     "unit": "count",
+     "aisle": "Produce"
+    },
+    {
+     "id": "garlic",
+     "name": "Garlic",
+     "amount": 1,
+     "unit": "clove",
+     "aisle": "Produce"
+    },
+    {
+     "id": "olive-oil",
+     "name": "Olive oil",
+     "amount": 1,
+     "unit": "tbsp",
+     "aisle": "Pantry"
+    },
+    {
+     "id": "turmeric",
+     "name": "Turmeric",
+     "amount": 0.5,
+     "unit": "tsp",
+     "aisle": "Pantry"
+    }
+   ],
+   "steps": [
+    "Crumble the tofu with a fork so it looks like curds, not cubes.",
+    "Soften the onion and garlic in oil, then stir in turmeric and tofu.",
+    "Fold in the spinach and cook until the pan looks dry. Salt at the end."
+   ]
+  },
+  {
+   "id": "chicken-bowl",
+   "name": "Ember chicken bowl",
+   "blurb": "Roasted chicken, rice, and broccoli. The bowl the rest of the week leans on.",
+   "minutes": 30,
+   "servings": 1,
+   "calories": 640,
+   "protein": 52,
+   "allergens": [],
+   "plate": [
+    "#c9843a",
+    "#efe6d2",
+    "#3f7d4e"
+   ],
+   "ingredients": [
+    {
+     "id": "chicken-breast",
+     "name": "Chicken breast",
+     "amount": 6,
+     "unit": "oz",
+     "aisle": "Meat & seafood"
+    },
+    {
+     "id": "jasmine-rice",
+     "name": "Jasmine rice",
+     "amount": 60,
+     "unit": "g",
+     "aisle": "Dry goods"
+    },
+    {
+     "id": "broccoli",
+     "name": "Broccoli",
+     "amount": 150,
+     "unit": "g",
+     "aisle": "Produce"
+    },
+    {
+     "id": "tamari",
+     "name": "Tamari",
+     "amount": 1,
+     "unit": "tbsp",
+     "aisle": "Pantry"
+    },
+    {
+     "id": "olive-oil",
+     "name": "Olive oil",
+     "amount": 1,
+     "unit": "tbsp",
+     "aisle": "Pantry"
+    },
+    {
+     "id": "garlic",
+     "name": "Garlic",
+     "amount": 1,
+     "unit": "clove",
+     "aisle": "Produce"
+    }
+   ],
+   "steps": [
+    "Heat the oven to 425°F. Toss chicken and broccoli with oil, tamari, and garlic.",
+    "Roast on a sheet pan until the chicken hits 165°F, about 18 minutes.",
+    "Simmer the rice. Slice the chicken and pack the bowl."
+   ]
+  },
+  {
+   "id": "beef-bowl",
+   "name": "Anvil beef bowl",
+   "blurb": "Seared beef with peppers and rice. Cook it hot and don’t crowd the pan.",
+   "minutes": 25,
+   "servings": 1,
+   "calories": 700,
+   "protein": 48,
+   "allergens": [],
+   "plate": [
+    "#8f2f24",
+    "#e7c56a",
+    "#3e6b3a"
+   ],
+   "ingredients": [
+    {
+     "id": "lean-beef",
+     "name": "Lean ground beef",
+     "amount": 6,
+     "unit": "oz",
+     "aisle": "Meat & seafood"
+    },
+    {
+     "id": "jasmine-rice",
+     "name": "Jasmine rice",
+     "amount": 60,
+     "unit": "g",
+     "aisle": "Dry goods"
+    },
+    {
+     "id": "bell-pepper",
+     "name": "Bell pepper",
+     "amount": 1,
+     "unit": "count",
+     "aisle": "Produce"
+    },
+    {
+     "id": "onion",
+     "name": "Onion",
+     "amount": 0.5,
+     "unit": "count",
+     "aisle": "Produce"
+    },
+    {
+     "id": "tamari",
+     "name": "Tamari",
+     "amount": 1,
+     "unit": "tbsp",
+     "aisle": "Pantry"
+    },
+    {
+     "id": "olive-oil",
+     "name": "Olive oil",
+     "amount": 1,
+     "unit": "tbsp",
+     "aisle": "Pantry"
+    },
+    {
+     "id": "garlic",
+     "name": "Garlic",
+     "amount": 1,
+     "unit": "clove",
+     "aisle": "Produce"
+    }
+   ],
+   "steps": [
+    "Start the rice. Slice the pepper and onion.",
+    "Sear the beef in a hot pan until it browns, then push it aside.",
+    "Cook the vegetables in the same pan, add garlic and tamari, and toss it all together."
+   ]
+  },
+  {
+   "id": "salmon-plate",
+   "name": "Kiln salmon plate",
+   "blurb": "Roasted salmon, a sweet potato, and a handful of greens.",
+   "minutes": 28,
+   "servings": 1,
+   "calories": 610,
+   "protein": 44,
+   "allergens": [],
+   "plate": [
+    "#e07a5f",
+    "#f2cc8f",
+    "#5c7a4a"
+   ],
+   "ingredients": [
+    {
+     "id": "salmon",
+     "name": "Salmon",
+     "amount": 6,
+     "unit": "oz",
+     "aisle": "Meat & seafood"
+    },
+    {
+     "id": "sweet-potato",
+     "name": "Sweet potato",
+     "amount": 200,
+     "unit": "g",
+     "aisle": "Produce"
+    },
+    {
+     "id": "mixed-greens",
+     "name": "Mixed greens",
+     "amount": 60,
+     "unit": "g",
+     "aisle": "Produce"
+    },
+    {
+     "id": "olive-oil",
+     "name": "Olive oil",
+     "amount": 1,
+     "unit": "tbsp",
+     "aisle": "Pantry"
+    },
+    {
+     "id": "lemon",
+     "name": "Lemon",
+     "amount": 0.5,
+     "unit": "count",
+     "aisle": "Produce"
+    }
+   ],
+   "steps": [
+    "Heat the oven to 425°F. Cut the sweet potato into wedges and start them on a pan with oil and salt.",
+    "After 12 minutes, add the salmon. Roast until it flakes, about 10 minutes more.",
+    "Plate with greens and a squeeze of lemon."
+   ]
+  },
+  {
+   "id": "lentil-stew",
+   "name": "Lentil hearth stew",
+   "blurb": "A pot of lentils, tomato, and spinach. It reheats better than it has any right to.",
+   "minutes": 35,
+   "servings": 1,
+   "calories": 520,
+   "protein": 30,
+   "allergens": [],
+   "plate": [
+    "#a33b24",
+    "#e6b15a",
+    "#2f5d38"
+   ],
+   "ingredients": [
+    {
+     "id": "lentils",
+     "name": "Dry lentils",
+     "amount": 80,
+     "unit": "g",
+     "aisle": "Dry goods"
+    },
+    {
+     "id": "canned-tomatoes",
+     "name": "Canned tomatoes",
+     "amount": 120,
+     "unit": "g",
+     "aisle": "Pantry"
+    },
+    {
+     "id": "carrot",
+     "name": "Carrot",
+     "amount": 80,
+     "unit": "g",
+     "aisle": "Produce"
+    },
+    {
+     "id": "onion",
+     "name": "Onion",
+     "amount": 0.5,
+     "unit": "count",
+     "aisle": "Produce"
+    },
+    {
+     "id": "spinach",
+     "name": "Spinach",
+     "amount": 40,
+     "unit": "g",
+     "aisle": "Produce"
+    },
+    {
+     "id": "olive-oil",
+     "name": "Olive oil",
+     "amount": 1,
+     "unit": "tbsp",
+     "aisle": "Pantry"
+    },
+    {
+     "id": "garlic",
+     "name": "Garlic",
+     "amount": 1,
+     "unit": "clove",
+     "aisle": "Produce"
+    },
+    {
+     "id": "vegetable-broth",
+     "name": "Vegetable broth",
+     "amount": 1,
+     "unit": "cup",
+     "aisle": "Pantry"
+    }
+   ],
+   "steps": [
+    "Soften the onion, carrot, and garlic in oil.",
+    "Add lentils, tomatoes, and broth. Simmer until the lentils are tender, about 25 minutes.",
+    "Stir in the spinach and salt until the leaves relax."
+   ]
+  },
+  {
+   "id": "yogurt-bowl",
+   "name": "Coal-spoon yogurt",
+   "blurb": "Thick yogurt, cold berries, and honey. The snack that keeps the evening from wandering.",
+   "minutes": 3,
+   "servings": 1,
+   "calories": 280,
+   "protein": 32,
+   "allergens": [
+    "dairy"
+   ],
+   "plate": [
+    "#f7f3ea",
+    "#6d2e4f",
+    "#e7c98a"
+   ],
+   "ingredients": [
+    {
+     "id": "greek-yogurt",
+     "name": "Greek yogurt",
+     "amount": 250,
+     "unit": "g",
+     "aisle": "Dairy & eggs"
+    },
+    {
+     "id": "frozen-berries",
+     "name": "Frozen berries",
+     "amount": 60,
+     "unit": "g",
+     "aisle": "Frozen"
+    },
+    {
+     "id": "honey",
+     "name": "Honey",
+     "amount": 1,
+     "unit": "tbsp",
+     "aisle": "Pantry"
+    }
+   ],
+   "steps": [
+    "Spoon the yogurt into a bowl.",
+    "Add the berries while they are still cold.",
+    "Finish with honey and a pinch of salt."
+   ]
+  },
+  {
+   "id": "night-pudding",
+   "name": "Night ember pudding",
+   "blurb": "Milk, cocoa, and whey shaken together. Dessert that still belongs to the program.",
+   "minutes": 5,
+   "servings": 1,
+   "calories": 310,
+   "protein": 28,
+   "allergens": [
+    "dairy"
+   ],
+   "plate": [
+    "#4a2c24",
+    "#c9843a",
+    "#f0e2cf"
+   ],
+   "ingredients": [
+    {
+     "id": "milk",
+     "name": "Milk",
+     "amount": 1,
+     "unit": "cup",
+     "aisle": "Dairy & eggs"
+    },
+    {
+     "id": "cocoa",
+     "name": "Cocoa powder",
+     "amount": 1,
+     "unit": "tbsp",
+     "aisle": "Pantry"
+    },
+    {
+     "id": "whey-protein",
+     "name": "Whey protein",
+     "amount": 25,
+     "unit": "g",
+     "aisle": "Pantry"
+    },
+    {
+     "id": "maple-syrup",
+     "name": "Maple syrup",
+     "amount": 1,
+     "unit": "tbsp",
+     "aisle": "Pantry"
+    }
+   ],
+   "steps": [
+    "Put milk, cocoa, whey, and maple into a jar.",
+    "Shake until the cocoa disappears.",
+    "Chill ten minutes if you want it thicker, or drink it cold now."
+   ]
+  },
+  {
+   "id": "tofu-bowl",
+   "name": "Tofu forge bowl",
+   "blurb": "Crisped tofu on rice and broccoli, sauced like the chicken bowl.",
+   "minutes": 25,
+   "servings": 1,
+   "calories": 540,
+   "protein": 36,
+   "allergens": [],
+   "plate": [
+    "#e6d3a3",
+    "#3f7d4e",
+    "#c4552a"
+   ],
+   "ingredients": [
+    {
+     "id": "tofu",
+     "name": "Firm tofu",
+     "amount": 6,
+     "unit": "oz",
+     "aisle": "Produce"
+    },
+    {
+     "id": "jasmine-rice",
+     "name": "Jasmine rice",
+     "amount": 60,
+     "unit": "g",
+     "aisle": "Dry goods"
+    },
+    {
+     "id": "broccoli",
+     "name": "Broccoli",
+     "amount": 150,
+     "unit": "g",
+     "aisle": "Produce"
+    },
+    {
+     "id": "tamari",
+     "name": "Tamari",
+     "amount": 1,
+     "unit": "tbsp",
+     "aisle": "Pantry"
+    },
+    {
+     "id": "olive-oil",
+     "name": "Olive oil",
+     "amount": 1,
+     "unit": "tbsp",
+     "aisle": "Pantry"
+    },
+    {
+     "id": "garlic",
+     "name": "Garlic",
+     "amount": 1,
+     "unit": "clove",
+     "aisle": "Produce"
+    }
+   ],
+   "steps": [
+    "Press the tofu for a few minutes, then cube it.",
+    "Roast tofu and broccoli at 425°F with oil, tamari, and garlic until the edges brown.",
+    "Serve over rice."
+   ]
+  },
+  {
+   "id": "chickpea-hash",
+   "name": "Chickpea skillet",
+   "blurb": "Crisped chickpeas and sweet potato with spinach. A full plate without a separate protein.",
+   "minutes": 25,
+   "servings": 1,
+   "calories": 480,
+   "protein": 22,
+   "allergens": [],
+   "plate": [
+    "#e09f3e",
+    "#bc6c25",
+    "#606c38"
+   ],
+   "ingredients": [
+    {
+     "id": "chickpeas",
+     "name": "Chickpeas",
+     "amount": 120,
+     "unit": "g",
+     "aisle": "Pantry"
+    },
+    {
+     "id": "sweet-potato",
+     "name": "Sweet potato",
+     "amount": 180,
+     "unit": "g",
+     "aisle": "Produce"
+    },
+    {
+     "id": "spinach",
+     "name": "Spinach",
+     "amount": 50,
+     "unit": "g",
+     "aisle": "Produce"
+    },
+    {
+     "id": "onion",
+     "name": "Onion",
+     "amount": 0.25,
+     "unit": "count",
+     "aisle": "Produce"
+    },
+    {
+     "id": "garlic",
+     "name": "Garlic",
+     "amount": 1,
+     "unit": "clove",
+     "aisle": "Produce"
+    },
+    {
+     "id": "olive-oil",
+     "name": "Olive oil",
+     "amount": 1,
+     "unit": "tbsp",
+     "aisle": "Pantry"
+    }
+   ],
+   "steps": [
+    "Dice the sweet potato and start it in a covered pan with a splash of water.",
+    "Uncover, add oil, onion, and chickpeas, and cook until the chickpeas blister.",
+    "Stir in garlic and spinach. Salt it and eat from the skillet."
+   ]
+  },
+  {
+   "id": "turkey-plate",
+   "name": "Turkey quinoa plate",
+   "blurb": "Lean turkey, quinoa, and a sharp pile of greens.",
+   "minutes": 25,
+   "servings": 1,
+   "calories": 520,
+   "protein": 48,
+   "allergens": [],
+   "plate": [
+    "#ddbea9",
+    "#6b705c",
+    "#cb997e"
+   ],
+   "ingredients": [
+    {
+     "id": "turkey-breast",
+     "name": "Turkey breast",
+     "amount": 6,
+     "unit": "oz",
+     "aisle": "Meat & seafood"
+    },
+    {
+     "id": "quinoa",
+     "name": "Quinoa",
+     "amount": 60,
+     "unit": "g",
+     "aisle": "Dry goods"
+    },
+    {
+     "id": "mixed-greens",
+     "name": "Mixed greens",
+     "amount": 70,
+     "unit": "g",
+     "aisle": "Produce"
+    },
+    {
+     "id": "cucumber",
+     "name": "Cucumber",
+     "amount": 0.5,
+     "unit": "count",
+     "aisle": "Produce"
+    },
+    {
+     "id": "olive-oil",
+     "name": "Olive oil",
+     "amount": 1,
+     "unit": "tbsp",
+     "aisle": "Pantry"
+    },
+    {
+     "id": "lemon",
+     "name": "Lemon",
+     "amount": 0.5,
+     "unit": "count",
+     "aisle": "Produce"
+    }
+   ],
+   "steps": [
+    "Simmer the quinoa in salted water until the tails unfurl.",
+    "Sear the turkey in a hot pan with a little oil until cooked through.",
+    "Plate with greens, cucumber, lemon, and the rest of the oil."
+   ]
+  },
+  {
+   "id": "greens-bowl",
+   "name": "Bright greens bowl",
+   "blurb": "Chickpeas, cucumber, and tomatoes over a big pile of greens.",
+   "minutes": 10,
+   "servings": 1,
+   "calories": 360,
+   "protein": 18,
+   "allergens": [],
+   "plate": [
+    "#606c38",
+    "#f0efe6",
+    "#bc6c25"
+   ],
+   "ingredients": [
+    {
+     "id": "mixed-greens",
+     "name": "Mixed greens",
+     "amount": 80,
+     "unit": "g",
+     "aisle": "Produce"
+    },
+    {
+     "id": "chickpeas",
+     "name": "Chickpeas",
+     "amount": 100,
+     "unit": "g",
+     "aisle": "Pantry"
+    },
+    {
+     "id": "cucumber",
+     "name": "Cucumber",
+     "amount": 0.5,
+     "unit": "count",
+     "aisle": "Produce"
+    },
+    {
+     "id": "cherry-tomatoes",
+     "name": "Cherry tomatoes",
+     "amount": 80,
+     "unit": "g",
+     "aisle": "Produce"
+    },
+    {
+     "id": "olive-oil",
+     "name": "Olive oil",
+     "amount": 1,
+     "unit": "tbsp",
+     "aisle": "Pantry"
+    },
+    {
+     "id": "lemon",
+     "name": "Lemon",
+     "amount": 0.5,
+     "unit": "count",
+     "aisle": "Produce"
+    }
+   ],
+   "steps": [
+    "Pile the greens into a bowl.",
+    "Add chickpeas, cucumber, and tomatoes.",
+    "Dress with oil, lemon, and salt. Toss with your hands."
+   ]
+  },
+  {
+   "id": "chia-cup",
+   "name": "Chia cocoa cup",
+   "blurb": "Chia, coconut milk, and cocoa. Stir it at night and it’s breakfast.",
+   "minutes": 5,
+   "servings": 1,
+   "calories": 260,
+   "protein": 8,
+   "allergens": [],
+   "plate": [
+    "#6b3a2a",
+    "#f3e6d4",
+    "#d4a373"
+   ],
+   "ingredients": [
+    {
+     "id": "chia-seeds",
+     "name": "Chia seeds",
+     "amount": 2,
+     "unit": "tbsp",
+     "aisle": "Pantry"
+    },
+    {
+     "id": "coconut-milk",
+     "name": "Coconut milk",
+     "amount": 0.75,
+     "unit": "cup",
+     "aisle": "Pantry"
+    },
+    {
+     "id": "cocoa",
+     "name": "Cocoa powder",
+     "amount": 1,
+     "unit": "tbsp",
+     "aisle": "Pantry"
+    },
+    {
+     "id": "maple-syrup",
+     "name": "Maple syrup",
+     "amount": 1,
+     "unit": "tbsp",
+     "aisle": "Pantry"
+    }
+   ],
+   "steps": [
+    "Stir chia, coconut milk, cocoa, maple, and a pinch of salt.",
+    "Wait five minutes and stir again so it doesn’t clump.",
+    "Chill, or eat it soft if you are hungry now."
+   ]
+  },
+  {
+   "id": "apple-almond",
+   "name": "Apple and almonds",
+   "blurb": "A piece of fruit and a small handful of almonds. That is the whole snack.",
+   "minutes": 1,
+   "servings": 1,
+   "calories": 250,
+   "protein": 6,
+   "allergens": [
+    "nuts"
+   ],
+   "plate": [
+    "#c1121f",
+    "#e09f3e",
+    "#6b3e26"
+   ],
+   "ingredients": [
+    {
+     "id": "apple",
+     "name": "Apple",
+     "amount": 1,
+     "unit": "count",
+     "aisle": "Produce"
+    },
+    {
+     "id": "almonds",
+     "name": "Almonds",
+     "amount": 1,
+     "unit": "oz",
+     "aisle": "Pantry"
+    }
+   ],
+   "steps": [
+    "Rinse the apple.",
+    "Put the almonds in a small cup so the handful stays a handful.",
+    "Eat both. Don’t “improve” it."
+   ]
+  }
+ ],
+ "programs": [
+  {
+   "id": "ember",
+   "title": "Ember Hypertrophy",
+   "tagline": "Twelve weeks. Five days. Meals that repeat so the lifting can change.",
+   "description": "A hypertrophy block for people who already trust a squat rack. You train five days, eat the plates that match the work, and post the sessions where everyone else is on the same week.\n\nAdd load when the top of the rep range is clean. Cook the bowls once, shop from the list, and leave the grindy reps in the rack.",
+   "creatorId": "avery",
+   "goal": "muscle",
+   "level": "intermediate",
+   "weeks": 12,
+   "daysPerWeek": 5,
+   "equipment": "full",
+   "price": 49,
+   "includes": [
+    "12 weeks of training",
+    "Meals for every day, tied to the work",
+    "Recipes with a servings scaler",
+    "A grocery list that combines like ingredients",
+    "The feed of everyone on this program"
+   ],
+   "cover": {
+    "from": "#c2410c",
+    "to": "#3b140c"
+   },
+   "days": [
+    {
+     "name": "Push",
+     "focus": "Chest, shoulders, and triceps.",
+     "minutes": 60,
+     "exercises": [
+      {
+       "id": "e-push-bench",
+       "name": "Bench press",
+       "cue": "Plant the feet. Touch the same line on the chest every rep.",
+       "sets": 4,
+       "reps": "6–8",
+       "restSec": 150,
+       "last": {
+        "weight": 155,
+        "reps": 8
+       }
+      },
+      {
+       "id": "e-push-ohp",
+       "name": "Overhead press",
+       "cue": "Ribs down. The bar finishes over the midfoot.",
+       "sets": 3,
+       "reps": "8–10",
+       "restSec": 120,
+       "last": {
+        "weight": 75,
+        "reps": 8
+       }
+      },
+      {
+       "id": "e-push-incline",
+       "name": "Incline dumbbell press",
+       "cue": "Stop a hand’s width short of locking the elbows.",
+       "sets": 3,
+       "reps": "10–12",
+       "restSec": 90,
+       "last": {
+        "weight": 50,
+        "reps": 10
+       }
+      },
+      {
+       "id": "e-push-raise",
+       "name": "Lateral raise",
+       "cue": "Lead with the elbows and stop at shoulder height.",
+       "sets": 3,
+       "reps": "12–15",
+       "restSec": 60,
+       "last": {
+        "weight": 15,
+        "reps": 15
+       }
+      },
+      {
+       "id": "e-push-pressdown",
+       "name": "Triceps pressdown",
+       "cue": "Elbows stay beside the ribs.",
+       "sets": 3,
+       "reps": "10–12",
+       "restSec": 60,
+       "last": {
+        "weight": 40,
+        "reps": 12
+       }
+      },
+      {
+       "id": "e-push-fly",
+       "name": "Cable fly",
+       "cue": "Soft elbows. Squeeze at the front of the chest.",
+       "sets": 3,
+       "reps": "12–15",
+       "restSec": 60,
+       "last": {
+        "weight": 25,
+        "reps": 12
+       }
+      }
+     ],
+     "meals": [
+      {
+       "id": "ember-mon-b",
+       "slot": "Breakfast",
+       "recipeId": "forge-oats",
+       "swaps": {
+        "vegan": "oats-vegan"
+       }
+      },
+      {
+       "id": "ember-mon-l",
+       "slot": "Lunch",
+       "recipeId": "chicken-bowl",
+       "swaps": {
+        "vegetarian": "tofu-bowl",
+        "vegan": "tofu-bowl"
+       }
+      },
+      {
+       "id": "ember-mon-d",
+       "slot": "Dinner",
+       "recipeId": "beef-bowl",
+       "swaps": {
+        "vegetarian": "lentil-stew",
+        "vegan": "lentil-stew"
+       }
+      },
+      {
+       "id": "ember-mon-s",
+       "slot": "Snack",
+       "recipeId": "yogurt-bowl",
+       "swaps": {
+        "vegan": "chia-cup"
+       }
+      }
+     ]
+    },
+    {
+     "name": "Pull",
+     "focus": "Deadlift, back, and arms.",
+     "minutes": 55,
+     "exercises": [
+      {
+       "id": "e-pull-dead",
+       "name": "Deadlift",
+       "cue": "Brace before the bar leaves the floor. Hips and chest rise together.",
+       "sets": 3,
+       "reps": "5",
+       "restSec": 180,
+       "last": {
+        "weight": 265,
+        "reps": 5
+       }
+      },
+      {
+       "id": "e-pull-row",
+       "name": "Barbell row",
+       "cue": "Torso quiet. Pull the bar to the ribs.",
+       "sets": 4,
+       "reps": "8",
+       "restSec": 120,
+       "last": {
+        "weight": 125,
+        "reps": 8
+       }
+      },
+      {
+       "id": "e-pull-pulldown",
+       "name": "Lat pulldown",
+       "cue": "Chest tall. Pull the bar toward the collar.",
+       "sets": 3,
+       "reps": "10–12",
+       "restSec": 90,
+       "last": {
+        "weight": 110,
+        "reps": 10
+       }
+      },
+      {
+       "id": "e-pull-face",
+       "name": "Face pull",
+       "cue": "Finish with the hands beside the ears.",
+       "sets": 3,
+       "reps": "15",
+       "restSec": 60,
+       "last": {
+        "weight": 30,
+        "reps": 15
+       }
+      },
+      {
+       "id": "e-pull-hammer",
+       "name": "Hammer curl",
+       "cue": "Elbows stay still and the bells come all the way down.",
+       "sets": 3,
+       "reps": "10–12",
+       "restSec": 60,
+       "last": {
+        "weight": 30,
+        "reps": 10
+       }
+      },
+      {
+       "id": "e-pull-shrug",
+       "name": "Dumbbell shrug",
+       "cue": "Shrug straight up. Don’t roll the shoulders.",
+       "sets": 3,
+       "reps": "12",
+       "restSec": 60,
+       "last": {
+        "weight": 40,
+        "reps": 12
+       }
+      }
+     ],
+     "meals": [
+      {
+       "id": "ember-tue-b",
+       "slot": "Breakfast",
+       "recipeId": "skillet-eggs",
+       "swaps": {
+        "vegan": "tofu-scramble"
+       }
+      },
+      {
+       "id": "ember-tue-l",
+       "slot": "Lunch",
+       "recipeId": "chicken-bowl",
+       "swaps": {
+        "vegetarian": "tofu-bowl",
+        "vegan": "tofu-bowl"
+       }
+      },
+      {
+       "id": "ember-tue-d",
+       "slot": "Dinner",
+       "recipeId": "salmon-plate",
+       "swaps": {
+        "vegetarian": "chickpea-hash",
+        "vegan": "chickpea-hash"
+       }
+      },
+      {
+       "id": "ember-tue-s",
+       "slot": "Snack",
+       "recipeId": "night-pudding",
+       "swaps": {
+        "vegan": "chia-cup"
+       }
+      }
+     ]
+    },
+    {
+     "name": "Legs",
+     "focus": "Squat, hinge, and the rest of the lower body.",
+     "minutes": 65,
+     "exercises": [
+      {
+       "id": "e-legs-squat",
+       "name": "Back squat",
+       "cue": "Sit between the hips. Knees track over the midfoot.",
+       "sets": 4,
+       "reps": "6–8",
+       "restSec": 180,
+       "last": {
+        "weight": 185,
+        "reps": 6
+       }
+      },
+      {
+       "id": "e-legs-rdl",
+       "name": "Romanian deadlift",
+       "cue": "Hinge until the hamstrings catch, then stand tall.",
+       "sets": 3,
+       "reps": "8–10",
+       "restSec": 120,
+       "last": {
+        "weight": 155,
+        "reps": 8
+       }
+      },
+      {
+       "id": "e-legs-lunge",
+       "name": "Walking lunge",
+       "cue": "Each step, the back knee travels straight down.",
+       "sets": 3,
+       "reps": "10",
+       "restSec": 90,
+       "last": {
+        "weight": 30,
+        "reps": 10
+       }
+      },
+      {
+       "id": "e-legs-press",
+       "name": "Leg press",
+       "cue": "Lower just past ninety. Don’t let the hips tuck under.",
+       "sets": 3,
+       "reps": "10–12",
+       "restSec": 120,
+       "last": {
+        "weight": 270,
+        "reps": 10
+       }
+      },
+      {
+       "id": "e-legs-curl",
+       "name": "Lying leg curl",
+       "cue": "Hips stay on the pad. Pause where the hamstrings shorten.",
+       "sets": 3,
+       "reps": "10–12",
+       "restSec": 75,
+       "last": {
+        "weight": 70,
+        "reps": 10
+       }
+      },
+      {
+       "id": "e-legs-calf",
+       "name": "Standing calf raise",
+       "cue": "Full stretch at the bottom. Keep the knees quiet.",
+       "sets": 4,
+       "reps": "12",
+       "restSec": 60,
+       "last": {
+        "weight": 90,
+        "reps": 12
+       }
+      }
+     ],
+     "meals": [
+      {
+       "id": "ember-wed-b",
+       "slot": "Breakfast",
+       "recipeId": "forge-oats",
+       "swaps": {
+        "vegan": "oats-vegan"
+       }
+      },
+      {
+       "id": "ember-wed-l",
+       "slot": "Lunch",
+       "recipeId": "lentil-stew"
+      },
+      {
+       "id": "ember-wed-d",
+       "slot": "Dinner",
+       "recipeId": "chicken-bowl",
+       "swaps": {
+        "vegetarian": "tofu-bowl",
+        "vegan": "tofu-bowl"
+       }
+      },
+      {
+       "id": "ember-wed-s",
+       "slot": "Snack",
+       "recipeId": "yogurt-bowl",
+       "swaps": {
+        "vegan": "chia-cup"
+       }
+      }
+     ]
+    },
+    {
+     "name": "Upper",
+     "focus": "A second pass at press and pull, different angles.",
+     "minutes": 55,
+     "exercises": [
+      {
+       "id": "e-up-incline",
+       "name": "Incline bench press",
+       "cue": "The bar path stays slightly back toward the rack.",
+       "sets": 4,
+       "reps": "8",
+       "restSec": 150,
+       "last": {
+        "weight": 135,
+        "reps": 8
+       }
+      },
+      {
+       "id": "e-up-row",
+       "name": "Chest-supported row",
+       "cue": "Chest on the pad. Pull until the elbows pass the ribs.",
+       "sets": 4,
+       "reps": "10",
+       "restSec": 90,
+       "last": {
+        "weight": 60,
+        "reps": 10
+       }
+      },
+      {
+       "id": "e-up-press",
+       "name": "Seated dumbbell press",
+       "cue": "Stop just shy of a shrug at the top.",
+       "sets": 3,
+       "reps": "10",
+       "restSec": 90,
+       "last": {
+        "weight": 40,
+        "reps": 10
+       }
+      },
+      {
+       "id": "e-up-single",
+       "name": "Single-arm row",
+       "cue": "One arm, a full hang at the bottom.",
+       "sets": 3,
+       "reps": "10",
+       "restSec": 75,
+       "last": {
+        "weight": 50,
+        "reps": 10
+       }
+      },
+      {
+       "id": "e-up-curl",
+       "name": "EZ-bar curl",
+       "cue": "Shoulders quiet. Squeeze without swinging.",
+       "sets": 3,
+       "reps": "10",
+       "restSec": 60,
+       "last": {
+        "weight": 45,
+        "reps": 10
+       }
+      },
+      {
+       "id": "e-up-ext",
+       "name": "Overhead triceps extension",
+       "cue": "Elbows point forward and stay there.",
+       "sets": 3,
+       "reps": "12",
+       "restSec": 60,
+       "last": {
+        "weight": 35,
+        "reps": 12
+       }
+      }
+     ],
+     "meals": [
+      {
+       "id": "ember-thu-b",
+       "slot": "Breakfast",
+       "recipeId": "skillet-eggs",
+       "swaps": {
+        "vegan": "tofu-scramble"
+       }
+      },
+      {
+       "id": "ember-thu-l",
+       "slot": "Lunch",
+       "recipeId": "salmon-plate",
+       "swaps": {
+        "vegetarian": "chickpea-hash",
+        "vegan": "chickpea-hash"
+       }
+      },
+      {
+       "id": "ember-thu-d",
+       "slot": "Dinner",
+       "recipeId": "beef-bowl",
+       "swaps": {
+        "vegetarian": "lentil-stew",
+        "vegan": "lentil-stew"
+       }
+      },
+      {
+       "id": "ember-thu-s",
+       "slot": "Snack",
+       "recipeId": "night-pudding",
+       "swaps": {
+        "vegan": "chia-cup"
+       }
+      }
+     ]
+    },
+    {
+     "name": "Lower",
+     "focus": "Front squat, hips, and single-leg work.",
+     "minutes": 60,
+     "exercises": [
+      {
+       "id": "e-low-front",
+       "name": "Front squat",
+       "cue": "Elbows high. Sit straight down between the heels.",
+       "sets": 4,
+       "reps": "6–8",
+       "restSec": 150,
+       "last": {
+        "weight": 135,
+        "reps": 6
+       }
+      },
+      {
+       "id": "e-low-hip",
+       "name": "Hip thrust",
+       "cue": "Ribs down at the top. Pause where the hips lock.",
+       "sets": 3,
+       "reps": "8–10",
+       "restSec": 120,
+       "last": {
+        "weight": 185,
+        "reps": 8
+       }
+      },
+      {
+       "id": "e-low-split",
+       "name": "Bulgarian split squat",
+       "cue": "Short stance. The front heel stays heavy.",
+       "sets": 3,
+       "reps": "8",
+       "restSec": 90,
+       "last": {
+        "weight": 25,
+        "reps": 8
+       }
+      },
+      {
+       "id": "e-low-curl",
+       "name": "Seated leg curl",
+       "cue": "Don’t let the weight stack slam.",
+       "sets": 3,
+       "reps": "12",
+       "restSec": 75,
+       "last": {
+        "weight": 60,
+        "reps": 12
+       }
+      },
+      {
+       "id": "e-low-ext",
+       "name": "Leg extension",
+       "cue": "Squeeze at the top for a breath.",
+       "sets": 3,
+       "reps": "12",
+       "restSec": 75,
+       "last": {
+        "weight": 80,
+        "reps": 12
+       }
+      },
+      {
+       "id": "e-low-raise",
+       "name": "Hanging leg raise",
+       "cue": "Posterior tilt at the top. Don’t swing.",
+       "sets": 3,
+       "reps": "8–12",
+       "restSec": 60,
+       "last": {
+        "weight": 0,
+        "reps": 10
+       }
+      }
+     ],
+     "meals": [
+      {
+       "id": "ember-fri-b",
+       "slot": "Breakfast",
+       "recipeId": "forge-oats",
+       "swaps": {
+        "vegan": "oats-vegan"
+       }
+      },
+      {
+       "id": "ember-fri-l",
+       "slot": "Lunch",
+       "recipeId": "chicken-bowl",
+       "swaps": {
+        "vegetarian": "tofu-bowl",
+        "vegan": "tofu-bowl"
+       }
+      },
+      {
+       "id": "ember-fri-d",
+       "slot": "Dinner",
+       "recipeId": "salmon-plate",
+       "swaps": {
+        "vegetarian": "chickpea-hash",
+        "vegan": "chickpea-hash"
+       }
+      },
+      {
+       "id": "ember-fri-s",
+       "slot": "Snack",
+       "recipeId": "yogurt-bowl",
+       "swaps": {
+        "vegan": "chia-cup"
+       }
+      }
+     ]
+    },
+    {
+     "name": "Rest",
+     "focus": "Walk, eat, and leave the bar alone.",
+     "minutes": 0,
+     "rest": true,
+     "exercises": [],
+     "meals": [
+      {
+       "id": "ember-sat-b",
+       "slot": "Breakfast",
+       "recipeId": "skillet-eggs",
+       "swaps": {
+        "vegan": "tofu-scramble"
+       }
+      },
+      {
+       "id": "ember-sat-l",
+       "slot": "Lunch",
+       "recipeId": "lentil-stew"
+      },
+      {
+       "id": "ember-sat-d",
+       "slot": "Dinner",
+       "recipeId": "chicken-bowl",
+       "swaps": {
+        "vegetarian": "tofu-bowl",
+        "vegan": "tofu-bowl"
+       }
+      },
+      {
+       "id": "ember-sat-s",
+       "slot": "Snack",
+       "recipeId": "apple-almond",
+       "swaps": {
+        "vegan": "maple-rice"
+       }
+      }
+     ]
+    },
+    {
+     "name": "Rest",
+     "focus": "Sunday is prep day: roast the bowls, portion the oats, and put the week in the fridge.",
+     "minutes": 0,
+     "rest": true,
+     "exercises": [],
+     "meals": [
+      {
+       "id": "ember-sun-b",
+       "slot": "Breakfast",
+       "recipeId": "forge-oats",
+       "swaps": {
+        "vegan": "oats-vegan"
+       }
+      },
+      {
+       "id": "ember-sun-l",
+       "slot": "Lunch",
+       "recipeId": "beef-bowl",
+       "swaps": {
+        "vegetarian": "lentil-stew",
+        "vegan": "lentil-stew"
+       }
+      },
+      {
+       "id": "ember-sun-d",
+       "slot": "Dinner",
+       "recipeId": "lentil-stew"
+      },
+      {
+       "id": "ember-sun-s",
+       "slot": "Snack",
+       "recipeId": "yogurt-bowl",
+       "swaps": {
+        "vegan": "chia-cup"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "anvil",
+   "title": "Anvil Base",
+   "tagline": "Eight weeks of the main lifts, and meals plain enough to shop.",
+   "description": "A free strength base. Four barbell days, the same meals most of the week, and a rule for the load: add weight only when every working set hits the top of the range.\n\nThis is the block you run when you want the bar to move and you do not want a second hobby managing accessories.",
+   "creatorId": "jordan",
+   "goal": "strength",
+   "level": "beginner",
+   "weeks": 8,
+   "daysPerWeek": 4,
+   "equipment": "barbell",
+   "price": 0,
+   "includes": [
+    "8 weeks of training",
+    "Meals for every day, tied to the work",
+    "Recipes with a servings scaler",
+    "A grocery list that combines like ingredients",
+    "The feed of everyone on this program"
+   ],
+   "cover": {
+    "from": "#355070",
+    "to": "#1b2430"
+   },
+   "days": [
+    {
+     "name": "Squat",
+     "focus": "Squat first, then a hinge and a row.",
+     "minutes": 50,
+     "exercises": [
+      {
+       "id": "a-sq-squat",
+       "name": "Back squat",
+       "cue": "Set the brace before you unrack. Own the depth you can repeat.",
+       "sets": 5,
+       "reps": "5",
+       "restSec": 180,
+       "last": {
+        "weight": 115,
+        "reps": 5
+       }
+      },
+      {
+       "id": "a-sq-rdl",
+       "name": "Romanian deadlift",
+       "cue": "Soft knees, long hamstrings, quiet back.",
+       "sets": 3,
+       "reps": "8",
+       "restSec": 120,
+       "last": {
+        "weight": 95,
+        "reps": 8
+       }
+      },
+      {
+       "id": "a-sq-row",
+       "name": "Barbell row",
+       "cue": "Pull to the ribs. Don’t turn it into a shrug.",
+       "sets": 3,
+       "reps": "8",
+       "restSec": 120,
+       "last": {
+        "weight": 75,
+        "reps": 8
+       }
+      }
+     ],
+     "meals": [
+      {
+       "id": "anvil-mon-b",
+       "slot": "Breakfast",
+       "recipeId": "skillet-eggs",
+       "swaps": {
+        "vegan": "tofu-scramble"
+       }
+      },
+      {
+       "id": "anvil-mon-l",
+       "slot": "Lunch",
+       "recipeId": "beef-bowl",
+       "swaps": {
+        "vegetarian": "lentil-stew",
+        "vegan": "lentil-stew"
+       }
+      },
+      {
+       "id": "anvil-mon-d",
+       "slot": "Dinner",
+       "recipeId": "chicken-bowl",
+       "swaps": {
+        "vegetarian": "tofu-bowl",
+        "vegan": "tofu-bowl"
+       }
+      },
+      {
+       "id": "anvil-mon-s",
+       "slot": "Snack",
+       "recipeId": "yogurt-bowl",
+       "swaps": {
+        "vegan": "chia-cup"
+       }
+      }
+     ]
+    },
+    {
+     "name": "Bench",
+     "focus": "Bench, press, and a row to keep the shoulders honest.",
+     "minutes": 50,
+     "exercises": [
+      {
+       "id": "a-bn-bench",
+       "name": "Bench press",
+       "cue": "Feet flat. Bar touches the same spot every rep.",
+       "sets": 5,
+       "reps": "5",
+       "restSec": 180,
+       "last": {
+        "weight": 85,
+        "reps": 5
+       }
+      },
+      {
+       "id": "a-bn-ohp",
+       "name": "Overhead press",
+       "cue": "Squeeze the glutes. Head through at the top.",
+       "sets": 3,
+       "reps": "6",
+       "restSec": 120,
+       "last": {
+        "weight": 55,
+        "reps": 6
+       }
+      },
+      {
+       "id": "a-bn-row",
+       "name": "Barbell row",
+       "cue": "Torso still. Full hang between reps.",
+       "sets": 4,
+       "reps": "8",
+       "restSec": 90,
+       "last": {
+        "weight": 75,
+        "reps": 8
+       }
+      },
+      {
+       "id": "a-bn-curl",
+       "name": "Barbell curl",
+       "cue": "Elbows pinned. No hip swing.",
+       "sets": 3,
+       "reps": "10",
+       "restSec": 60,
+       "last": {
+        "weight": 45,
+        "reps": 10
+       }
+      }
+     ],
+     "meals": [
+      {
+       "id": "anvil-tue-b",
+       "slot": "Breakfast",
+       "recipeId": "forge-oats",
+       "swaps": {
+        "vegan": "oats-vegan"
+       }
+      },
+      {
+       "id": "anvil-tue-l",
+       "slot": "Lunch",
+       "recipeId": "chicken-bowl",
+       "swaps": {
+        "vegetarian": "tofu-bowl",
+        "vegan": "tofu-bowl"
+       }
+      },
+      {
+       "id": "anvil-tue-d",
+       "slot": "Dinner",
+       "recipeId": "beef-bowl",
+       "swaps": {
+        "vegetarian": "lentil-stew",
+        "vegan": "lentil-stew"
+       }
+      },
+      {
+       "id": "anvil-tue-s",
+       "slot": "Snack",
+       "recipeId": "night-pudding",
+       "swaps": {
+        "vegan": "chia-cup"
+       }
+      }
+     ]
+    },
+    {
+     "name": "Rest",
+     "focus": "The day between pressing and pulling from the floor.",
+     "minutes": 0,
+     "rest": true,
+     "exercises": [],
+     "meals": [
+      {
+       "id": "anvil-wed-b",
+       "slot": "Breakfast",
+       "recipeId": "skillet-eggs",
+       "swaps": {
+        "vegan": "tofu-scramble"
+       }
+      },
+      {
+       "id": "anvil-wed-l",
+       "slot": "Lunch",
+       "recipeId": "chicken-bowl",
+       "swaps": {
+        "vegetarian": "tofu-bowl",
+        "vegan": "tofu-bowl"
+       }
+      },
+      {
+       "id": "anvil-wed-d",
+       "slot": "Dinner",
+       "recipeId": "salmon-plate",
+       "swaps": {
+        "vegetarian": "chickpea-hash",
+        "vegan": "chickpea-hash"
+       }
+      },
+      {
+       "id": "anvil-wed-s",
+       "slot": "Snack",
+       "recipeId": "yogurt-bowl",
+       "swaps": {
+        "vegan": "chia-cup"
+       }
+      }
+     ]
+    },
+    {
+     "name": "Deadlift",
+     "focus": "Pull from the floor, then a lighter hinge and a row.",
+     "minutes": 55,
+     "exercises": [
+      {
+       "id": "a-dl-dead",
+       "name": "Deadlift",
+       "cue": "Bar over the midfoot. Push the floor away.",
+       "sets": 3,
+       "reps": "5",
+       "restSec": 180,
+       "last": {
+        "weight": 155,
+        "reps": 5
+       }
+      },
+      {
+       "id": "a-dl-rdl",
+       "name": "Romanian deadlift",
+       "cue": "Stop where the back would have to round.",
+       "sets": 3,
+       "reps": "8",
+       "restSec": 120,
+       "last": {
+        "weight": 115,
+        "reps": 8
+       }
+      },
+      {
+       "id": "a-dl-row",
+       "name": "Pendlay row",
+       "cue": "Bar starts on the floor every rep. Back stays set.",
+       "sets": 3,
+       "reps": "6",
+       "restSec": 120,
+       "last": {
+        "weight": 75,
+        "reps": 6
+       }
+      }
+     ],
+     "meals": [
+      {
+       "id": "anvil-thu-b",
+       "slot": "Breakfast",
+       "recipeId": "forge-oats",
+       "swaps": {
+        "vegan": "oats-vegan"
+       }
+      },
+      {
+       "id": "anvil-thu-l",
+       "slot": "Lunch",
+       "recipeId": "beef-bowl",
+       "swaps": {
+        "vegetarian": "lentil-stew",
+        "vegan": "lentil-stew"
+       }
+      },
+      {
+       "id": "anvil-thu-d",
+       "slot": "Dinner",
+       "recipeId": "chicken-bowl",
+       "swaps": {
+        "vegetarian": "tofu-bowl",
+        "vegan": "tofu-bowl"
+       }
+      },
+      {
+       "id": "anvil-thu-s",
+       "slot": "Snack",
+       "recipeId": "night-pudding",
+       "swaps": {
+        "vegan": "chia-cup"
+       }
+      }
+     ]
+    },
+    {
+     "name": "Press",
+     "focus": "Overhead first, then a lighter bench and arms.",
+     "minutes": 45,
+     "exercises": [
+      {
+       "id": "a-pr-ohp",
+       "name": "Overhead press",
+       "cue": "The smallest plate still counts if every rep is clean.",
+       "sets": 5,
+       "reps": "5",
+       "restSec": 150,
+       "last": {
+        "weight": 65,
+        "reps": 5
+       }
+      },
+      {
+       "id": "a-pr-bench",
+       "name": "Bench press",
+       "cue": "Leave a rep in reserve. This is not the heavy day.",
+       "sets": 3,
+       "reps": "8",
+       "restSec": 120,
+       "last": {
+        "weight": 85,
+        "reps": 8
+       }
+      },
+      {
+       "id": "a-pr-close",
+       "name": "Close-grip bench",
+       "cue": "Hands just inside shoulder width. Elbows tucked.",
+       "sets": 3,
+       "reps": "8",
+       "restSec": 90,
+       "last": {
+        "weight": 75,
+        "reps": 8
+       }
+      },
+      {
+       "id": "a-pr-curl",
+       "name": "Barbell curl",
+       "cue": "Lower for a full two seconds.",
+       "sets": 3,
+       "reps": "10",
+       "restSec": 60,
+       "last": {
+        "weight": 45,
+        "reps": 10
+       }
+      }
+     ],
+     "meals": [
+      {
+       "id": "anvil-fri-b",
+       "slot": "Breakfast",
+       "recipeId": "skillet-eggs",
+       "swaps": {
+        "vegan": "tofu-scramble"
+       }
+      },
+      {
+       "id": "anvil-fri-l",
+       "slot": "Lunch",
+       "recipeId": "salmon-plate",
+       "swaps": {
+        "vegetarian": "chickpea-hash",
+        "vegan": "chickpea-hash"
+       }
+      },
+      {
+       "id": "anvil-fri-d",
+       "slot": "Dinner",
+       "recipeId": "beef-bowl",
+       "swaps": {
+        "vegetarian": "lentil-stew",
+        "vegan": "lentil-stew"
+       }
+      },
+      {
+       "id": "anvil-fri-s",
+       "slot": "Snack",
+       "recipeId": "yogurt-bowl",
+       "swaps": {
+        "vegan": "chia-cup"
+       }
+      }
+     ]
+    },
+    {
+     "name": "Rest",
+     "focus": "Eat the meals. Don’t invent a sixth day.",
+     "minutes": 0,
+     "rest": true,
+     "exercises": [],
+     "meals": [
+      {
+       "id": "anvil-sat-b",
+       "slot": "Breakfast",
+       "recipeId": "forge-oats",
+       "swaps": {
+        "vegan": "oats-vegan"
+       }
+      },
+      {
+       "id": "anvil-sat-l",
+       "slot": "Lunch",
+       "recipeId": "chicken-bowl",
+       "swaps": {
+        "vegetarian": "tofu-bowl",
+        "vegan": "tofu-bowl"
+       }
+      },
+      {
+       "id": "anvil-sat-d",
+       "slot": "Dinner",
+       "recipeId": "lentil-stew"
+      },
+      {
+       "id": "anvil-sat-s",
+       "slot": "Snack",
+       "recipeId": "night-pudding",
+       "swaps": {
+        "vegan": "chia-cup"
+       }
+      }
+     ]
+    },
+    {
+     "name": "Rest",
+     "focus": "Shop, cook the beef and the oats, and set the week out.",
+     "minutes": 0,
+     "rest": true,
+     "exercises": [],
+     "meals": [
+      {
+       "id": "anvil-sun-b",
+       "slot": "Breakfast",
+       "recipeId": "skillet-eggs",
+       "swaps": {
+        "vegan": "tofu-scramble"
+       }
+      },
+      {
+       "id": "anvil-sun-l",
+       "slot": "Lunch",
+       "recipeId": "beef-bowl",
+       "swaps": {
+        "vegetarian": "lentil-stew",
+        "vegan": "lentil-stew"
+       }
+      },
+      {
+       "id": "anvil-sun-d",
+       "slot": "Dinner",
+       "recipeId": "chicken-bowl",
+       "swaps": {
+        "vegetarian": "tofu-bowl",
+        "vegan": "tofu-bowl"
+       }
+      },
+      {
+       "id": "anvil-sun-s",
+       "slot": "Snack",
+       "recipeId": "yogurt-bowl",
+       "swaps": {
+        "vegan": "chia-cup"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "kiln",
+   "title": "Kiln Cut",
+   "tagline": "Six weeks to drop fat without ghosting the gym.",
+   "description": "Four lifting days and plates with more volume and less drift. You are not tracking every bite. You are eating the meals, lifting the sets, and keeping the snack so the evening doesn’t invent its own plan.\n\nLoads stay honest. The cut is in the week of food, not in skipping dinner.",
+   "creatorId": "samira",
+   "goal": "fat",
+   "level": "intermediate",
+   "weeks": 6,
+   "daysPerWeek": 4,
+   "equipment": "full",
+   "price": 29,
+   "includes": [
+    "6 weeks of training",
+    "Meals for every day, tied to the work",
+    "Recipes with a servings scaler",
+    "A grocery list that combines like ingredients",
+    "The feed of everyone on this program"
+   ],
+   "cover": {
+    "from": "#9b2226",
+    "to": "#2b1214"
+   },
+   "days": [
+    {
+     "name": "Upper",
+     "focus": "Press and pull at a pace you can repeat.",
+     "minutes": 50,
+     "exercises": [
+      {
+       "id": "k-up-bench",
+       "name": "Bench press",
+       "cue": "Smooth reps. Don’t turn the cut into a max-out.",
+       "sets": 4,
+       "reps": "8–10",
+       "restSec": 120,
+       "last": {
+        "weight": 115,
+        "reps": 8
+       }
+      },
+      {
+       "id": "k-up-row",
+       "name": "Chest-supported row",
+       "cue": "Full stretch at the bottom, pause at the ribs.",
+       "sets": 4,
+       "reps": "10–12",
+       "restSec": 90,
+       "last": {
+        "weight": 50,
+        "reps": 10
+       }
+      },
+      {
+       "id": "k-up-press",
+       "name": "Dumbbell shoulder press",
+       "cue": "Stop before the shoulders shrug.",
+       "sets": 3,
+       "reps": "10–12",
+       "restSec": 75,
+       "last": {
+        "weight": 30,
+        "reps": 10
+       }
+      },
+      {
+       "id": "k-up-pulldown",
+       "name": "Lat pulldown",
+       "cue": "Pull the elbows down, not the hands behind the neck.",
+       "sets": 3,
+       "reps": "12",
+       "restSec": 75,
+       "last": {
+        "weight": 90,
+        "reps": 12
+       }
+      },
+      {
+       "id": "k-up-curl",
+       "name": "Incline curl",
+       "cue": "Let the arms hang. Don’t shorten the rep.",
+       "sets": 2,
+       "reps": "12",
+       "restSec": 60,
+       "last": {
+        "weight": 20,
+        "reps": 12
+       }
+      }
+     ],
+     "meals": [
+      {
+       "id": "kiln-mon-b",
+       "slot": "Breakfast",
+       "recipeId": "forge-oats",
+       "swaps": {
+        "vegan": "oats-vegan"
+       }
+      },
+      {
+       "id": "kiln-mon-l",
+       "slot": "Lunch",
+       "recipeId": "greens-bowl"
+      },
+      {
+       "id": "kiln-mon-d",
+       "slot": "Dinner",
+       "recipeId": "turkey-plate",
+       "swaps": {
+        "vegetarian": "greens-bowl",
+        "vegan": "greens-bowl"
+       }
+      },
+      {
+       "id": "kiln-mon-s",
+       "slot": "Snack",
+       "recipeId": "yogurt-bowl",
+       "swaps": {
+        "vegan": "chia-cup"
+       }
+      }
+     ]
+    },
+    {
+     "name": "Lower",
+     "focus": "Squat, hinge, and a walk-out lunge.",
+     "minutes": 55,
+     "exercises": [
+      {
+       "id": "k-low-squat",
+       "name": "Back squat",
+       "cue": "Same depth every set. Breathe at the top.",
+       "sets": 4,
+       "reps": "8",
+       "restSec": 150,
+       "last": {
+        "weight": 135,
+        "reps": 8
+       }
+      },
+      {
+       "id": "k-low-rdl",
+       "name": "Romanian deadlift",
+       "cue": "Feel the hamstrings before you feel the back.",
+       "sets": 3,
+       "reps": "10",
+       "restSec": 90,
+       "last": {
+        "weight": 115,
+        "reps": 10
+       }
+      },
+      {
+       "id": "k-low-lunge",
+       "name": "Walking lunge",
+       "cue": "Short steps. Front heel heavy.",
+       "sets": 3,
+       "reps": "10",
+       "restSec": 75,
+       "last": {
+        "weight": 20,
+        "reps": 10
+       }
+      },
+      {
+       "id": "k-low-curl",
+       "name": "Lying leg curl",
+       "cue": "Hips down. Full squeeze.",
+       "sets": 3,
+       "reps": "12",
+       "restSec": 60,
+       "last": {
+        "weight": 50,
+        "reps": 12
+       }
+      },
+      {
+       "id": "k-low-calf",
+       "name": "Standing calf raise",
+       "cue": "Pause at the bottom stretch.",
+       "sets": 3,
+       "reps": "15",
+       "restSec": 45,
+       "last": {
+        "weight": 70,
+        "reps": 15
+       }
+      }
+     ],
+     "meals": [
+      {
+       "id": "kiln-tue-b",
+       "slot": "Breakfast",
+       "recipeId": "skillet-eggs",
+       "swaps": {
+        "vegan": "tofu-scramble"
+       }
+      },
+      {
+       "id": "kiln-tue-l",
+       "slot": "Lunch",
+       "recipeId": "turkey-plate",
+       "swaps": {
+        "vegetarian": "greens-bowl",
+        "vegan": "greens-bowl"
+       }
+      },
+      {
+       "id": "kiln-tue-d",
+       "slot": "Dinner",
+       "recipeId": "salmon-plate",
+       "swaps": {
+        "vegetarian": "chickpea-hash",
+        "vegan": "chickpea-hash"
+       }
+      },
+      {
+       "id": "kiln-tue-s",
+       "slot": "Snack",
+       "recipeId": "night-pudding",
+       "swaps": {
+        "vegan": "chia-cup"
+       }
+      }
+     ]
+    },
+    {
+     "name": "Rest",
+     "focus": "The snack is still on the plan. Don’t skip it to “be good.”",
+     "minutes": 0,
+     "rest": true,
+     "exercises": [],
+     "meals": [
+      {
+       "id": "kiln-wed-b",
+       "slot": "Breakfast",
+       "recipeId": "forge-oats",
+       "swaps": {
+        "vegan": "oats-vegan"
+       }
+      },
+      {
+       "id": "kiln-wed-l",
+       "slot": "Lunch",
+       "recipeId": "greens-bowl"
+      },
+      {
+       "id": "kiln-wed-d",
+       "slot": "Dinner",
+       "recipeId": "lentil-stew"
+      },
+      {
+       "id": "kiln-wed-s",
+       "slot": "Snack",
+       "recipeId": "yogurt-bowl",
+       "swaps": {
+        "vegan": "chia-cup"
+       }
+      }
+     ]
+    },
+    {
+     "name": "Upper pump",
+     "focus": "Higher reps, shorter rests, same muscles.",
+     "minutes": 45,
+     "exercises": [
+      {
+       "id": "k-up2-incline",
+       "name": "Incline dumbbell press",
+       "cue": "Two seconds down, no bounce off the chest.",
+       "sets": 4,
+       "reps": "10",
+       "restSec": 90,
+       "last": {
+        "weight": 40,
+        "reps": 10
+       }
+      },
+      {
+       "id": "k-up2-row",
+       "name": "Single-arm row",
+       "cue": "Support yourself. Don’t twist to finish the rep.",
+       "sets": 3,
+       "reps": "12",
+       "restSec": 75,
+       "last": {
+        "weight": 40,
+        "reps": 12
+       }
+      },
+      {
+       "id": "k-up2-raise",
+       "name": "Lateral raise",
+       "cue": "Light enough to keep the neck out of it.",
+       "sets": 3,
+       "reps": "15",
+       "restSec": 45,
+       "last": {
+        "weight": 12,
+        "reps": 15
+       }
+      },
+      {
+       "id": "k-up2-pressdown",
+       "name": "Triceps pressdown",
+       "cue": "Only the elbow moves.",
+       "sets": 3,
+       "reps": "12",
+       "restSec": 60,
+       "last": {
+        "weight": 30,
+        "reps": 12
+       }
+      },
+      {
+       "id": "k-up2-face",
+       "name": "Face pull",
+       "cue": "Hands finish beside the ears, not the chin.",
+       "sets": 3,
+       "reps": "15",
+       "restSec": 45,
+       "last": {
+        "weight": 25,
+        "reps": 15
+       }
+      }
+     ],
+     "meals": [
+      {
+       "id": "kiln-thu-b",
+       "slot": "Breakfast",
+       "recipeId": "skillet-eggs",
+       "swaps": {
+        "vegan": "tofu-scramble"
+       }
+      },
+      {
+       "id": "kiln-thu-l",
+       "slot": "Lunch",
+       "recipeId": "turkey-plate",
+       "swaps": {
+        "vegetarian": "greens-bowl",
+        "vegan": "greens-bowl"
+       }
+      },
+      {
+       "id": "kiln-thu-d",
+       "slot": "Dinner",
+       "recipeId": "greens-bowl"
+      },
+      {
+       "id": "kiln-thu-s",
+       "slot": "Snack",
+       "recipeId": "night-pudding",
+       "swaps": {
+        "vegan": "chia-cup"
+       }
+      }
+     ]
+    },
+    {
+     "name": "Lower finisher",
+     "focus": "A lighter lower day so the week still ends with legs.",
+     "minutes": 40,
+     "exercises": [
+      {
+       "id": "k-fin-goblet",
+       "name": "Goblet squat",
+       "cue": "Elbows inside the knees at the bottom.",
+       "sets": 3,
+       "reps": "12",
+       "restSec": 75,
+       "last": {
+        "weight": 40,
+        "reps": 12
+       }
+      },
+      {
+       "id": "k-fin-hip",
+       "name": "Hip thrust",
+       "cue": "Pause at the top. Ribs stay down.",
+       "sets": 3,
+       "reps": "12",
+       "restSec": 90,
+       "last": {
+        "weight": 135,
+        "reps": 12
+       }
+      },
+      {
+       "id": "k-fin-split",
+       "name": "Split squat",
+       "cue": "Use dumbbells. Keep the torso tall.",
+       "sets": 3,
+       "reps": "10",
+       "restSec": 75,
+       "last": {
+        "weight": 20,
+        "reps": 10
+       }
+      },
+      {
+       "id": "k-fin-raise",
+       "name": "Hanging leg raise",
+       "cue": "Small range done clean beats a swing.",
+       "sets": 3,
+       "reps": "10",
+       "restSec": 60,
+       "last": {
+        "weight": 0,
+        "reps": 8
+       }
+      }
+     ],
+     "meals": [
+      {
+       "id": "kiln-fri-b",
+       "slot": "Breakfast",
+       "recipeId": "forge-oats",
+       "swaps": {
+        "vegan": "oats-vegan"
+       }
+      },
+      {
+       "id": "kiln-fri-l",
+       "slot": "Lunch",
+       "recipeId": "salmon-plate",
+       "swaps": {
+        "vegetarian": "chickpea-hash",
+        "vegan": "chickpea-hash"
+       }
+      },
+      {
+       "id": "kiln-fri-d",
+       "slot": "Dinner",
+       "recipeId": "turkey-plate",
+       "swaps": {
+        "vegetarian": "greens-bowl",
+        "vegan": "greens-bowl"
+       }
+      },
+      {
+       "id": "kiln-fri-s",
+       "slot": "Snack",
+       "recipeId": "yogurt-bowl",
+       "swaps": {
+        "vegan": "chia-cup"
+       }
+      }
+     ]
+    },
+    {
+     "name": "Rest",
+     "focus": "Walk if you want. The meals do more than an extra circuit.",
+     "minutes": 0,
+     "rest": true,
+     "exercises": [],
+     "meals": [
+      {
+       "id": "kiln-sat-b",
+       "slot": "Breakfast",
+       "recipeId": "skillet-eggs",
+       "swaps": {
+        "vegan": "tofu-scramble"
+       }
+      },
+      {
+       "id": "kiln-sat-l",
+       "slot": "Lunch",
+       "recipeId": "greens-bowl"
+      },
+      {
+       "id": "kiln-sat-d",
+       "slot": "Dinner",
+       "recipeId": "lentil-stew"
+      },
+      {
+       "id": "kiln-sat-s",
+       "slot": "Snack",
+       "recipeId": "apple-almond",
+       "swaps": {
+        "vegan": "maple-rice"
+       }
+      }
+     ]
+    },
+    {
+     "name": "Rest",
+     "focus": "Prep the turkey, the quinoa, and the greens so Tuesday is already handled.",
+     "minutes": 0,
+     "rest": true,
+     "exercises": [],
+     "meals": [
+      {
+       "id": "kiln-sun-b",
+       "slot": "Breakfast",
+       "recipeId": "forge-oats",
+       "swaps": {
+        "vegan": "oats-vegan"
+       }
+      },
+      {
+       "id": "kiln-sun-l",
+       "slot": "Lunch",
+       "recipeId": "turkey-plate",
+       "swaps": {
+        "vegetarian": "greens-bowl",
+        "vegan": "greens-bowl"
+       }
+      },
+      {
+       "id": "kiln-sun-d",
+       "slot": "Dinner",
+       "recipeId": "greens-bowl"
+      },
+      {
+       "id": "kiln-sun-s",
+       "slot": "Snack",
+       "recipeId": "yogurt-bowl",
+       "swaps": {
+        "vegan": "chia-cup"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hearth",
+   "title": "Hearth Home",
+   "tagline": "Four weeks. Dumbbells. Three days that still count.",
+   "description": "A free starting block for a pair of dumbbells and a clear patch of floor. Three full-body days, meals you can cook in one pan, and no pretend machines.\n\nStart here if the commercial gym is not the point. Log the sets anyway. The feed is other people doing the same thing in their own rooms.",
+   "creatorId": "leo",
+   "goal": "muscle",
+   "level": "beginner",
+   "weeks": 4,
+   "daysPerWeek": 3,
+   "equipment": "home",
+   "price": 0,
+   "includes": [
+    "4 weeks of training",
+    "Meals for every day, tied to the work",
+    "Recipes with a servings scaler",
+    "A grocery list that combines like ingredients",
+    "The feed of everyone on this program"
+   ],
+   "cover": {
+    "from": "#6a994e",
+    "to": "#1b2420"
+   },
+   "days": [
+    {
+     "name": "Full body A",
+     "focus": "Squat, press, row, hinge.",
+     "minutes": 40,
+     "exercises": [
+      {
+       "id": "h-a-squat",
+       "name": "Goblet squat",
+       "cue": "Hold the bell at the chest. Elbows track inside the knees.",
+       "sets": 4,
+       "reps": "8–10",
+       "restSec": 90,
+       "last": {
+        "weight": 30,
+        "reps": 8
+       }
+      },
+      {
+       "id": "h-a-press",
+       "name": "Dumbbell bench press",
+       "cue": "Floor or bench. Touch the bells, then press.",
+       "sets": 4,
+       "reps": "8–10",
+       "restSec": 90,
+       "last": {
+        "weight": 25,
+        "reps": 8
+       }
+      },
+      {
+       "id": "h-a-row",
+       "name": "One-arm dumbbell row",
+       "cue": "Support on a chair. Pull toward the hip.",
+       "sets": 4,
+       "reps": "10",
+       "restSec": 75,
+       "last": {
+        "weight": 30,
+        "reps": 10
+       }
+      },
+      {
+       "id": "h-a-rdl",
+       "name": "Dumbbell Romanian deadlift",
+       "cue": "Bells stay close to the legs.",
+       "sets": 3,
+       "reps": "10",
+       "restSec": 90,
+       "last": {
+        "weight": 30,
+        "reps": 10
+       }
+      },
+      {
+       "id": "h-a-bug",
+       "name": "Dead bug",
+       "cue": "Low back stays on the floor. Move slow.",
+       "sets": 3,
+       "reps": "8",
+       "restSec": 45,
+       "last": {
+        "weight": 0,
+        "reps": 8
+       }
+      }
+     ],
+     "meals": [
+      {
+       "id": "hearth-mon-b",
+       "slot": "Breakfast",
+       "recipeId": "forge-oats",
+       "swaps": {
+        "vegan": "oats-vegan"
+       }
+      },
+      {
+       "id": "hearth-mon-l",
+       "slot": "Lunch",
+       "recipeId": "tofu-bowl"
+      },
+      {
+       "id": "hearth-mon-d",
+       "slot": "Dinner",
+       "recipeId": "lentil-stew"
+      },
+      {
+       "id": "hearth-mon-s",
+       "slot": "Snack",
+       "recipeId": "yogurt-bowl",
+       "swaps": {
+        "vegan": "chia-cup"
+       }
+      }
+     ]
+    },
+    {
+     "name": "Rest",
+     "focus": "This is a three-day program. Today is meals and a walk.",
+     "minutes": 0,
+     "rest": true,
+     "exercises": [],
+     "meals": [
+      {
+       "id": "hearth-tue-b",
+       "slot": "Breakfast",
+       "recipeId": "skillet-eggs",
+       "swaps": {
+        "vegan": "tofu-scramble"
+       }
+      },
+      {
+       "id": "hearth-tue-l",
+       "slot": "Lunch",
+       "recipeId": "chicken-bowl",
+       "swaps": {
+        "vegetarian": "tofu-bowl",
+        "vegan": "tofu-bowl"
+       }
+      },
+      {
+       "id": "hearth-tue-d",
+       "slot": "Dinner",
+       "recipeId": "chickpea-hash"
+      },
+      {
+       "id": "hearth-tue-s",
+       "slot": "Snack",
+       "recipeId": "night-pudding",
+       "swaps": {
+        "vegan": "chia-cup"
+       }
+      }
+     ]
+    },
+    {
+     "name": "Full body B",
+     "focus": "Lunge, press overhead, and a floor press.",
+     "minutes": 40,
+     "exercises": [
+      {
+       "id": "h-b-lunge",
+       "name": "Reverse lunge",
+       "cue": "Step back, not forward. Front heel stays planted.",
+       "sets": 3,
+       "reps": "8",
+       "restSec": 90,
+       "last": {
+        "weight": 20,
+        "reps": 8
+       }
+      },
+      {
+       "id": "h-b-ohp",
+       "name": "Dumbbell shoulder press",
+       "cue": "Stand or sit. Don’t lean back to finish.",
+       "sets": 3,
+       "reps": "8–10",
+       "restSec": 75,
+       "last": {
+        "weight": 20,
+        "reps": 8
+       }
+      },
+      {
+       "id": "h-b-hinge",
+       "name": "Dumbbell hinge",
+       "cue": "Soft knees, hips back, bells to mid-shin.",
+       "sets": 3,
+       "reps": "12",
+       "restSec": 75,
+       "last": {
+        "weight": 25,
+        "reps": 12
+       }
+      },
+      {
+       "id": "h-b-floor",
+       "name": "Floor press",
+       "cue": "Pause when the arms touch the floor.",
+       "sets": 3,
+       "reps": "10",
+       "restSec": 75,
+       "last": {
+        "weight": 25,
+        "reps": 10
+       }
+      },
+      {
+       "id": "h-b-curl",
+       "name": "Dumbbell curl",
+       "cue": "Back against a wall if you swing.",
+       "sets": 3,
+       "reps": "12",
+       "restSec": 60,
+       "last": {
+        "weight": 15,
+        "reps": 12
+       }
+      }
+     ],
+     "meals": [
+      {
+       "id": "hearth-wed-b",
+       "slot": "Breakfast",
+       "recipeId": "forge-oats",
+       "swaps": {
+        "vegan": "oats-vegan"
+       }
+      },
+      {
+       "id": "hearth-wed-l",
+       "slot": "Lunch",
+       "recipeId": "greens-bowl"
+      },
+      {
+       "id": "hearth-wed-d",
+       "slot": "Dinner",
+       "recipeId": "tofu-bowl"
+      },
+      {
+       "id": "hearth-wed-s",
+       "slot": "Snack",
+       "recipeId": "yogurt-bowl",
+       "swaps": {
+        "vegan": "chia-cup"
+       }
+      }
+     ]
+    },
+    {
+     "name": "Rest",
+     "focus": "Repeat a meal from yesterday if you cooked extra. That is the point.",
+     "minutes": 0,
+     "rest": true,
+     "exercises": [],
+     "meals": [
+      {
+       "id": "hearth-thu-b",
+       "slot": "Breakfast",
+       "recipeId": "skillet-eggs",
+       "swaps": {
+        "vegan": "tofu-scramble"
+       }
+      },
+      {
+       "id": "hearth-thu-l",
+       "slot": "Lunch",
+       "recipeId": "lentil-stew"
+      },
+      {
+       "id": "hearth-thu-d",
+       "slot": "Dinner",
+       "recipeId": "salmon-plate",
+       "swaps": {
+        "vegetarian": "chickpea-hash",
+        "vegan": "chickpea-hash"
+       }
+      },
+      {
+       "id": "hearth-thu-s",
+       "slot": "Snack",
+       "recipeId": "night-pudding",
+       "swaps": {
+        "vegan": "chia-cup"
+       }
+      }
+     ]
+    },
+    {
+     "name": "Full body C",
+     "focus": "A third pass so the week isn’t two workouts on repeat.",
+     "minutes": 40,
+     "exercises": [
+      {
+       "id": "h-c-squat",
+       "name": "Goblet squat",
+       "cue": "Add a pause on the last set if the reps are easy.",
+       "sets": 3,
+       "reps": "12",
+       "restSec": 75,
+       "last": {
+        "weight": 30,
+        "reps": 12
+       }
+      },
+      {
+       "id": "h-c-incline",
+       "name": "Incline dumbbell press",
+       "cue": "Use a couch cushion if you don’t have a bench.",
+       "sets": 3,
+       "reps": "10",
+       "restSec": 75,
+       "last": {
+        "weight": 22,
+        "reps": 10
+       }
+      },
+      {
+       "id": "h-c-row",
+       "name": "One-arm dumbbell row",
+       "cue": "Full hang. Don’t bounce the bell off the floor.",
+       "sets": 3,
+       "reps": "12",
+       "restSec": 60,
+       "last": {
+        "weight": 30,
+        "reps": 12
+       }
+      },
+      {
+       "id": "h-c-split",
+       "name": "Split squat",
+       "cue": "Rear foot on a low step or the floor.",
+       "sets": 3,
+       "reps": "8",
+       "restSec": 75,
+       "last": {
+        "weight": 15,
+        "reps": 8
+       }
+      },
+      {
+       "id": "h-c-raise",
+       "name": "Lying leg raise",
+       "cue": "Hands under the hips. Lower slow.",
+       "sets": 3,
+       "reps": "10",
+       "restSec": 45,
+       "last": {
+        "weight": 0,
+        "reps": 10
+       }
+      }
+     ],
+     "meals": [
+      {
+       "id": "hearth-fri-b",
+       "slot": "Breakfast",
+       "recipeId": "forge-oats",
+       "swaps": {
+        "vegan": "oats-vegan"
+       }
+      },
+      {
+       "id": "hearth-fri-l",
+       "slot": "Lunch",
+       "recipeId": "chicken-bowl",
+       "swaps": {
+        "vegetarian": "tofu-bowl",
+        "vegan": "tofu-bowl"
+       }
+      },
+      {
+       "id": "hearth-fri-d",
+       "slot": "Dinner",
+       "recipeId": "greens-bowl"
+      },
+      {
+       "id": "hearth-fri-s",
+       "slot": "Snack",
+       "recipeId": "yogurt-bowl",
+       "swaps": {
+        "vegan": "chia-cup"
+       }
+      }
+     ]
+    },
+    {
+     "name": "Rest",
+     "focus": "Shake out a walk. Don’t add a secret fourth lifting day yet.",
+     "minutes": 0,
+     "rest": true,
+     "exercises": [],
+     "meals": [
+      {
+       "id": "hearth-sat-b",
+       "slot": "Breakfast",
+       "recipeId": "skillet-eggs",
+       "swaps": {
+        "vegan": "tofu-scramble"
+       }
+      },
+      {
+       "id": "hearth-sat-l",
+       "slot": "Lunch",
+       "recipeId": "tofu-bowl"
+      },
+      {
+       "id": "hearth-sat-d",
+       "slot": "Dinner",
+       "recipeId": "lentil-stew"
+      },
+      {
+       "id": "hearth-sat-s",
+       "slot": "Snack",
+       "recipeId": "night-pudding",
+       "swaps": {
+        "vegan": "chia-cup"
+       }
+      }
+     ]
+    },
+    {
+     "name": "Rest",
+     "focus": "Cook the tofu and the lentils. Put Monday where you can see it.",
+     "minutes": 0,
+     "rest": true,
+     "exercises": [],
+     "meals": [
+      {
+       "id": "hearth-sun-b",
+       "slot": "Breakfast",
+       "recipeId": "forge-oats",
+       "swaps": {
+        "vegan": "oats-vegan"
+       }
+      },
+      {
+       "id": "hearth-sun-l",
+       "slot": "Lunch",
+       "recipeId": "chickpea-hash"
+      },
+      {
+       "id": "hearth-sun-d",
+       "slot": "Dinner",
+       "recipeId": "chicken-bowl",
+       "swaps": {
+        "vegetarian": "tofu-bowl",
+        "vegan": "tofu-bowl"
+       }
+      },
+      {
+       "id": "hearth-sun-s",
+       "slot": "Snack",
+       "recipeId": "yogurt-bowl",
+       "swaps": {
+        "vegan": "chia-cup"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "posts": [
+  {
+   "id": "e-note",
+   "programId": "ember",
+   "authorId": "avery",
+   "kind": "note",
+   "pinned": true,
+   "time": "This week",
+   "text": "Week 4 is where people rush the deadlift. If the last rep crawls, leave it. Post a side video if you want eyes on the lockout.",
+   "kudos": 36,
+   "comments": [
+    {
+     "id": "e-note-c1",
+     "authorId": "riley",
+     "text": "Needed the reminder before I talked myself into a sixth rep.",
+     "time": "1d"
+    }
+   ]
+  },
+  {
+   "id": "e-riley",
+   "programId": "ember",
+   "authorId": "riley",
+   "kind": "workout",
+   "time": "2h",
+   "text": "Pull day is in. Rows were the best part. Deadlift stopped on a clean 5 instead of a grind.",
+   "kudos": 24,
+   "stats": [
+    {
+     "label": "Session",
+     "value": "Pull"
+    },
+    {
+     "label": "Sets",
+     "value": "19"
+    },
+    {
+     "label": "Volume",
+     "value": "18,420 lb"
+    }
+   ],
+   "comments": [
+    {
+     "id": "e-riley-c1",
+     "authorId": "noor",
+     "text": "What did you use for a brace cue on the last set?",
+     "time": "1h"
+    },
+    {
+     "id": "e-riley-c2",
+     "authorId": "riley",
+     "text": "Belt on the last two only. Air in the belly before the pull.",
+     "time": "48m",
+     "replyTo": "e-riley-c1"
+    },
+    {
+     "id": "e-riley-c3",
+     "authorId": "harper",
+     "text": "Saving that for Thursday.",
+     "time": "22m"
+    }
+   ]
+  },
+  {
+   "id": "e-casey",
+   "programId": "ember",
+   "authorId": "casey",
+   "kind": "pr",
+   "time": "5h",
+   "text": "Bench 185 × 5. First time the bar didn’t stall at the midpoint.",
+   "kudos": 41,
+   "stats": [
+    {
+     "label": "Lift",
+     "value": "Bench"
+    },
+    {
+     "label": "Load",
+     "value": "185 × 5"
+    },
+    {
+     "label": "Versus last",
+     "value": "+10 lb"
+    }
+   ],
+   "comments": [
+    {
+     "id": "e-casey-c1",
+     "authorId": "avery",
+     "text": "A clean midpoint means the next jump is small. Add 5 lb, not 10.",
+     "time": "4h"
+    },
+    {
+     "id": "e-casey-c2",
+     "authorId": "casey",
+     "text": "Doing 5s again next week before I touch 190.",
+     "time": "3h",
+     "replyTo": "e-casey-c1"
+    }
+   ]
+  },
+  {
+   "id": "e-quinn",
+   "programId": "ember",
+   "authorId": "quinn",
+   "kind": "meal",
+   "time": "Yesterday",
+   "text": "Sunday bowls are packed. Chicken, rice, broccoli, four of them. The grocery list was shorter than the one I usually invent.",
+   "kudos": 17,
+   "comments": [
+    {
+     "id": "e-quinn-c1",
+     "authorId": "blake",
+     "text": "That list is the only reason I made it to the store before Tuesday.",
+     "time": "20h"
+    }
+   ]
+  },
+  {
+   "id": "e-harper",
+   "programId": "ember",
+   "authorId": "harper",
+   "kind": "form",
+   "time": "Mon",
+   "text": "Form check on squat, set 2 rep 3. I think I’m tipping forward out of the hole.",
+   "kudos": 11,
+   "stats": [
+    {
+     "label": "Lift",
+     "value": "Back squat"
+    },
+    {
+     "label": "Load",
+     "value": "185 lb"
+    }
+   ],
+   "comments": [
+    {
+     "id": "e-harper-c1",
+     "authorId": "avery",
+     "text": "Knees are tracking. Film from the side next time and we’ll look at depth, not just the lean.",
+     "time": "Mon"
+    },
+    {
+     "id": "e-harper-c2",
+     "authorId": "harper",
+     "text": "Side angle tomorrow. Thanks for looking.",
+     "time": "Mon",
+     "replyTo": "e-harper-c1"
+    }
+   ]
+  },
+  {
+   "id": "a-note",
+   "programId": "anvil",
+   "authorId": "jordan",
+   "kind": "note",
+   "pinned": true,
+   "time": "This week",
+   "text": "If you hit 5×5, add the smallest plate next week. If you missed a rep, repeat the weight. Don’t negotiate with yourself in the parking lot.",
+   "kudos": 19,
+   "comments": []
+  },
+  {
+   "id": "a-blake",
+   "programId": "anvil",
+   "authorId": "blake",
+   "kind": "workout",
+   "time": "3h",
+   "text": "Squat day done at 135×5 across. The row was the part I wanted to skip, so I didn’t.",
+   "kudos": 9,
+   "stats": [
+    {
+     "label": "Session",
+     "value": "Squat"
+    },
+    {
+     "label": "Top set",
+     "value": "135 × 5"
+    }
+   ],
+   "comments": [
+    {
+     "id": "a-blake-c1",
+     "authorId": "jordan",
+     "text": "That’s the whole program. Same again next week if every set was clean, then we add weight.",
+     "time": "2h"
+    }
+   ]
+  },
+  {
+   "id": "k-note",
+   "programId": "kiln",
+   "authorId": "samira",
+   "kind": "note",
+   "pinned": true,
+   "time": "This week",
+   "text": "Do not skip the snack to make the day “better.” Hungry evenings are how the plan gets replaced by whatever is in the kitchen.",
+   "kudos": 22,
+   "comments": []
+  },
+  {
+   "id": "k-mina",
+   "programId": "kiln",
+   "authorId": "mina",
+   "kind": "meal",
+   "time": "Yesterday",
+   "text": "Turkey and quinoa packed for three lunches. Greens stay separate so they don’t die in the fridge.",
+   "kudos": 13,
+   "comments": [
+    {
+     "id": "k-mina-c1",
+     "authorId": "samira",
+     "text": "That’s the move. Dress them when you eat, not when you pack.",
+     "time": "18h"
+    }
+   ]
+  },
+  {
+   "id": "h-note",
+   "programId": "hearth",
+   "authorId": "leo",
+   "kind": "note",
+   "pinned": true,
+   "time": "This week",
+   "text": "A couch cushion is a legal incline bench. The floor is a legal bench. Log the reps you actually did.",
+   "kudos": 15,
+   "comments": []
+  },
+  {
+   "id": "h-theo",
+   "programId": "hearth",
+   "authorId": "theo",
+   "kind": "workout",
+   "time": "6h",
+   "text": "Full body A in the living room. Goblet squat at 30s felt like the right kind of hard.",
+   "kudos": 8,
+   "stats": [
+    {
+     "label": "Session",
+     "value": "Full body A"
+    },
+    {
+     "label": "Time",
+     "value": "38 min"
+    }
+   ],
+   "comments": []
+  }
+ ],
+ "exerciseLibrary": [
+  {
+   "name": "Back squat",
+   "cue": "Brace, sit between the hips, stand tall.",
+   "sets": 4,
+   "reps": "5",
+   "restSec": 180
+  },
+  {
+   "name": "Bench press",
+   "cue": "Feet planted. Bar touches the same line each rep.",
+   "sets": 4,
+   "reps": "6–8",
+   "restSec": 150
+  },
+  {
+   "name": "Deadlift",
+   "cue": "Bar over the midfoot. Push the floor away.",
+   "sets": 3,
+   "reps": "5",
+   "restSec": 180
+  },
+  {
+   "name": "Overhead press",
+   "cue": "Ribs down. Head through at the top.",
+   "sets": 3,
+   "reps": "6–8",
+   "restSec": 120
+  },
+  {
+   "name": "Barbell row",
+   "cue": "Torso quiet. Pull the bar to the ribs.",
+   "sets": 4,
+   "reps": "8",
+   "restSec": 120
+  },
+  {
+   "name": "Romanian deadlift",
+   "cue": "Hinge until the hamstrings catch.",
+   "sets": 3,
+   "reps": "8–10",
+   "restSec": 120
+  },
+  {
+   "name": "Lat pulldown",
+   "cue": "Chest tall. Pull toward the collar.",
+   "sets": 3,
+   "reps": "10–12",
+   "restSec": 90
+  },
+  {
+   "name": "Hip thrust",
+   "cue": "Pause at the top with the ribs down.",
+   "sets": 3,
+   "reps": "8–10",
+   "restSec": 120
+  },
+  {
+   "name": "Goblet squat",
+   "cue": "Elbows inside the knees at the bottom.",
+   "sets": 3,
+   "reps": "10",
+   "restSec": 90
+  },
+  {
+   "name": "Dumbbell bench press",
+   "cue": "Touch the bells, then press.",
+   "sets": 3,
+   "reps": "8–10",
+   "restSec": 90
+  },
+  {
+   "name": "Walking lunge",
+   "cue": "Short step. Front heel stays heavy.",
+   "sets": 3,
+   "reps": "10",
+   "restSec": 75
+  },
+  {
+   "name": "Plank",
+   "cue": "Ribs down, glutes on, breathe.",
+   "sets": 3,
+   "reps": "30 sec",
+   "restSec": 45
+  }
+ ],
+ "specialties": [
+  {
+   "id": "muscle",
+   "label": "Build muscle",
+   "blurb": "Hypertrophy blocks and volume work."
+  },
+  {
+   "id": "strength",
+   "label": "Strength",
+   "blurb": "Heavy, low-rep progression."
+  },
+  {
+   "id": "fat-loss",
+   "label": "Fat loss",
+   "blurb": "Training and meals for a cut."
+  },
+  {
+   "id": "endurance",
+   "label": "Endurance",
+   "blurb": "Conditioning and engine work."
+  },
+  {
+   "id": "mobility",
+   "label": "Mobility",
+   "blurb": "Range, control, and recovery."
+  },
+  {
+   "id": "athletic",
+   "label": "Athletic performance",
+   "blurb": "Power, speed, and sport support."
+  },
+  {
+   "id": "beginner",
+   "label": "Beginner-friendly",
+   "blurb": "Clear starts for new lifters."
+  },
+  {
+   "id": "nutrition",
+   "label": "Nutrition-focused",
+   "blurb": "Meal plans lead the program."
+  }
+ ],
+ "styles": [
+  {
+   "id": "powerlifting",
+   "label": "Powerlifting",
+   "blurb": ""
+  },
+  {
+   "id": "bodybuilding",
+   "label": "Bodybuilding",
+   "blurb": ""
+  },
+  {
+   "id": "hybrid",
+   "label": "Hybrid / functional",
+   "blurb": ""
+  },
+  {
+   "id": "calisthenics",
+   "label": "Calisthenics",
+   "blurb": ""
+  },
+  {
+   "id": "kettlebell",
+   "label": "Kettlebell",
+   "blurb": ""
+  },
+  {
+   "id": "circuits",
+   "label": "Circuits / HIIT",
+   "blurb": ""
+  },
+  {
+   "id": "home",
+   "label": "Home workouts",
+   "blurb": ""
+  },
+  {
+   "id": "conditioning",
+   "label": "Run / conditioning",
+   "blurb": ""
+  }
+ ],
+ "creatorEquipment": [
+  {
+   "id": "full",
+   "label": "Full gym",
+   "blurb": ""
+  },
+  {
+   "id": "barbell",
+   "label": "Barbell & rack",
+   "blurb": ""
+  },
+  {
+   "id": "dumbbells",
+   "label": "Dumbbells",
+   "blurb": ""
+  },
+  {
+   "id": "machines",
+   "label": "Machines & cables",
+   "blurb": ""
+  },
+  {
+   "id": "bodyweight",
+   "label": "Bodyweight",
+   "blurb": ""
+  },
+  {
+   "id": "bands",
+   "label": "Bands",
+   "blurb": ""
+  },
+  {
+   "id": "kettlebells",
+   "label": "Kettlebells",
+   "blurb": ""
+  }
+ ],
+ "seedDraft": {
+  "title": "Iron Basics",
+  "tagline": "Six weeks to learn the big lifts and eat like you mean it.",
+  "description": "A starter strength program with three full-body sessions a week, simple meals, and a feed where beginners help each other. This sample program comes with creator mode.",
+  "goal": "strength",
+  "tags": [
+   "strength",
+   "beginner"
+  ],
+  "level": "beginner",
+  "weeks": 6,
+  "daysPerWeek": 3,
+  "equipment": "full",
+  "price": 29,
+  "published": true,
+  "freePreview": true,
+  "discountCode": "",
+  "sessions": [
+   {
+    "id": "seed-a",
+    "name": "Basics A",
+    "focus": "Squat, bench, row.",
+    "exercises": [
+     {
+      "id": "seed-a1",
+      "name": "Back squat",
+      "cue": "Brace, sit between the hips, stand tall.",
+      "sets": 3,
+      "reps": "5",
+      "restSec": 150
+     },
+     {
+      "id": "seed-a2",
+      "name": "Bench press",
+      "cue": "Feet planted. Bar touches the same line each rep.",
+      "sets": 3,
+      "reps": "5",
+      "restSec": 150
+     },
+     {
+      "id": "seed-a3",
+      "name": "Barbell row",
+      "cue": "Torso quiet. Pull the bar to the ribs.",
+      "sets": 3,
+      "reps": "8",
+      "restSec": 120
+     }
+    ]
+   },
+   {
+    "id": "seed-b",
+    "name": "Basics B",
+    "focus": "Deadlift, press, pulldown.",
+    "exercises": [
+     {
+      "id": "seed-b1",
+      "name": "Deadlift",
+      "cue": "Bar over the midfoot. Push the floor away.",
+      "sets": 3,
+      "reps": "5",
+      "restSec": 180
+     },
+     {
+      "id": "seed-b2",
+      "name": "Overhead press",
+      "cue": "Ribs down. Head through at the top.",
+      "sets": 3,
+      "reps": "6–8",
+      "restSec": 120
+     },
+     {
+      "id": "seed-b3",
+      "name": "Lat pulldown",
+      "cue": "Chest tall. Pull toward the collar.",
+      "sets": 3,
+      "reps": "10",
+      "restSec": 90
+     }
+    ]
+   }
+  ],
+  "mealPlan": [
+   [
+    "forge-oats",
+    "chicken-bowl",
+    "beef-bowl",
+    "yogurt-bowl"
+   ],
+   [
+    "skillet-eggs",
+    "chicken-bowl",
+    "salmon-plate",
+    "night-pudding"
+   ],
+   [
+    "forge-oats",
+    "lentil-stew",
+    "chicken-bowl",
+    "yogurt-bowl"
+   ],
+   [
+    "skillet-eggs",
+    "salmon-plate",
+    "beef-bowl",
+    "night-pudding"
+   ],
+   [
+    "forge-oats",
+    "chicken-bowl",
+    "salmon-plate",
+    "yogurt-bowl"
+   ],
+   [
+    "skillet-eggs",
+    "lentil-stew",
+    "chicken-bowl",
+    "apple-almond"
+   ],
+   [
+    "forge-oats",
+    "beef-bowl",
+    "lentil-stew",
+    "yogurt-bowl"
+   ]
+  ],
+  "mealPrep": "Sunday: cook a big pot of lentil stew and a tray of chicken. Pack lunches for Monday to Thursday.",
+  "recipeName": "",
+  "recipeMinutes": 30,
+  "recipeServings": 4,
+  "recipeIngredients": "",
+  "recipeSteps": ""
+ },
+ "defaultDraft": {
+  "title": "Hearth Block",
+  "tagline": "Eight weeks of simple iron and meals you can repeat.",
+  "description": "A full-body strength block with a week of meals beside it. Publish when every session is as clear as day one.",
+  "goal": "muscle",
+  "tags": [
+   "muscle",
+   "beginner"
+  ],
+  "level": "beginner",
+  "weeks": 8,
+  "daysPerWeek": 3,
+  "equipment": "full",
+  "price": 39,
+  "published": false,
+  "freePreview": true,
+  "discountCode": "",
+  "sessions": [
+   {
+    "id": "draft-sess-a",
+    "name": "Full body A",
+    "focus": "Squat, press, row, and a hinge.",
+    "exercises": [
+     {
+      "id": "draft-squat",
+      "name": "Back squat",
+      "cue": "Brace, sit between the hips, stand tall.",
+      "sets": 4,
+      "reps": "6–8",
+      "restSec": 150
+     },
+     {
+      "id": "draft-bench",
+      "name": "Bench press",
+      "cue": "Feet planted. Bar touches the same line each rep.",
+      "sets": 4,
+      "reps": "6–8",
+      "restSec": 150
+     },
+     {
+      "id": "draft-row",
+      "name": "Barbell row",
+      "cue": "Torso quiet. Pull the bar to the ribs.",
+      "sets": 3,
+      "reps": "8–10",
+      "restSec": 120
+     },
+     {
+      "id": "draft-rdl",
+      "name": "Romanian deadlift",
+      "cue": "Hinge until the hamstrings catch.",
+      "sets": 3,
+      "reps": "8–10",
+      "restSec": 120
+     }
+    ]
+   },
+   {
+    "id": "draft-sess-b",
+    "name": "Full body B",
+    "focus": "Hinge, press, pull, and a single-leg finisher.",
+    "exercises": [
+     {
+      "id": "draft-dl",
+      "name": "Deadlift",
+      "cue": "Bar over the midfoot. Push the floor away.",
+      "sets": 3,
+      "reps": "5",
+      "restSec": 180
+     },
+     {
+      "id": "draft-ohp",
+      "name": "Overhead press",
+      "cue": "Ribs down. Head through at the top.",
+      "sets": 3,
+      "reps": "6–8",
+      "restSec": 120
+     },
+     {
+      "id": "draft-pd",
+      "name": "Lat pulldown",
+      "cue": "Chest tall. Pull toward the collar.",
+      "sets": 3,
+      "reps": "10–12",
+      "restSec": 90
+     },
+     {
+      "id": "draft-lunge",
+      "name": "Walking lunge",
+      "cue": "Short step. Front heel stays heavy.",
+      "sets": 3,
+      "reps": "10",
+      "restSec": 75
+     }
+    ]
+   }
+  ],
+  "mealPlan": [
+   [
+    "forge-oats",
+    "chicken-bowl",
+    "beef-bowl",
+    "yogurt-bowl"
+   ],
+   [
+    "skillet-eggs",
+    "chicken-bowl",
+    "salmon-plate",
+    "night-pudding"
+   ],
+   [
+    "forge-oats",
+    "lentil-stew",
+    "chicken-bowl",
+    "yogurt-bowl"
+   ],
+   [
+    "skillet-eggs",
+    "salmon-plate",
+    "beef-bowl",
+    "night-pudding"
+   ],
+   [
+    "forge-oats",
+    "chicken-bowl",
+    "salmon-plate",
+    "yogurt-bowl"
+   ],
+   [
+    "skillet-eggs",
+    "lentil-stew",
+    "chicken-bowl",
+    "apple-almond"
+   ],
+   [
+    "forge-oats",
+    "beef-bowl",
+    "lentil-stew",
+    "yogurt-bowl"
+   ]
+  ],
+  "mealPrep": "Sunday: roast the chicken and broccoli, cook the rice, and portion four bowls. Overnight oats for Monday through Wednesday.",
+  "recipeName": "Sunday chicken bowls",
+  "recipeMinutes": 35,
+  "recipeServings": 4,
+  "recipeIngredients": "1.5 lb chicken breast\n2 cups jasmine rice\n1 lb broccoli\n2 tbsp tamari\n1 tbsp olive oil\n2 cloves garlic",
+  "recipeSteps": "Heat the oven to 425°F.\nToss the chicken and broccoli with tamari, oil, and garlic. Roast until the chicken is cooked through.\nCook the rice. Slice the chicken and pack four bowls."
+ },
+ "trainDays": {
+  "1": [
+   0
+  ],
+  "2": [
+   0,
+   3
+  ],
+  "3": [
+   0,
+   2,
+   4
+  ],
+  "4": [
+   0,
+   1,
+   3,
+   4
+  ],
+  "5": [
+   0,
+   1,
+   2,
+   3,
+   4
+  ],
+  "6": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5
+  ],
+  "7": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6
+  ]
+ }
+}

@@ -1,0 +1,224 @@
+import SwiftUI
+
+struct FeedView: View {
+    @Environment(AppStore.self) private var store
+    @Environment(Router.self) private var router
+    @Environment(\.theme) private var theme
+    @State private var composing = false
+
+    var body: some View {
+        let state = store.state
+        Screen {
+            HStack {
+                VStack(alignment: .leading, spacing: 6) {
+                    Kicker("Program feed")
+                    Headline("Feed")
+                }
+                Spacer()
+                if state.activeProgramId != nil { Button("Post") { composing = true }.buttonStyle(.primarySmall) }
+            }
+            if let program = Logic.getProgram(state, state.activeProgramId) {
+                Text("Everyone on \(program.title), week by week.").foregroundStyle(theme.muted)
+                let posts = Logic.feedFor(state, program.id)
+                ForEach(posts) { post in PostCard(post: post) }
+                if posts.isEmpty { EmptyStateView(title: "Quiet in here", message: "Finish a session and share it to start the feed.") }
+            } else {
+                EmptyStateView(title: "No feed yet", message: "Each program has its own feed. Start one to join it.", actionTitle: "Browse programs") { router.go(.discover) }
+                    .card()
+            }
+        }
+        .toolbar(.hidden, for: .navigationBar)
+        .sheet(isPresented: $composing) {
+            ComposeSheet(title: "Post to the feed", button: "Post", allowPin: false) { text, _ in
+                if let id = store.state.activeProgramId {
+                    store.addPost(FeedPost(id: Logic.uid("post"), programId: id, authorId: "me", kind: "note", pinned: nil, time: "Just now", text: text, kudos: 0, stats: nil, image: nil, comments: []))
+                    store.notify("Posted to the feed.")
+                }
+                composing = false
+            }
+        }
+    }
+}
+
+struct PostCard: View {
+    @Environment(AppStore.self) private var store
+    @Environment(Router.self) private var router
+    @Environment(\.theme) private var theme
+    var post: FeedPost
+    var compact = false
+
+    var body: some View {
+        let state = store.state
+        let author = Logic.getPerson(state.profile, post.authorId)
+        let liked = state.kudos[post.id] == true
+        let comments = Logic.allComments(post, state)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                AvatarView(name: author.name, hue: author.hue, size: 38)
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 6) {
+                        Text(author.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(theme.ink)
+                        if author.kind == "creator" { CreatorBadge(small: true) }
+                    }
+                    Text("\(post.time) · \(kindLabel(post.kind))").font(.system(size: 12)).foregroundStyle(theme.muted)
+                }
+                Spacer()
+                if post.pinned == true { RowTag(text: "Pinned") }
+                if post.authorId != "me" {
+                    Menu {
+                        Button("Hide this post") { store.hidePost(post.id); store.notify("Post hidden.") }
+                        Button("Block \(author.name)", role: .destructive) { store.blockAuthor(post.authorId); store.notify("\(author.name) is blocked.") }
+                    } label: { Image(systemName: "ellipsis").foregroundStyle(theme.muted).frame(width: 30, height: 30) }
+                }
+            }
+            Text(post.text).foregroundStyle(theme.ink).fixedSize(horizontal: false, vertical: true)
+            if let stats = post.stats, !stats.isEmpty {
+                HStack(spacing: 0) {
+                    ForEach(stats, id: \.label) { stat in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(stat.label.uppercased()).font(.system(size: 10, weight: .semibold)).tracking(0.8).foregroundStyle(theme.faint)
+                            Text(stat.value).font(.system(size: 15, weight: .bold)).foregroundStyle(theme.ink)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .padding(12)
+                .background(RoundedRectangle(cornerRadius: 14).fill(theme.bgDeep))
+            }
+            if post.kind == "form" {
+                RoundedRectangle(cornerRadius: 14).fill(LinearGradient(colors: [theme.card2, theme.bgDeep], startPoint: .top, endPoint: .bottom))
+                    .frame(height: 120)
+                    .overlay(Label("Form check", systemImage: "play.circle").foregroundStyle(theme.muted))
+            }
+            HStack(spacing: 18) {
+                Button { store.toggleKudos(post.id) } label: {
+                    Label("\(post.kudos + (liked ? 1 : 0))", systemImage: liked ? "flame.fill" : "flame")
+                        .foregroundStyle(liked ? theme.accent : theme.muted)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(liked ? "Remove kudos" : "Give kudos")
+                Button { router.push(.post(post.id)) } label: {
+                    Label("\(comments.count)", systemImage: "bubble.left").foregroundStyle(theme.muted)
+                }
+                .buttonStyle(.plain)
+                Spacer()
+            }
+            .font(.system(size: 15, weight: .semibold))
+        }
+        .card(padding: 14)
+    }
+}
+
+func kindLabel(_ kind: String) -> String {
+    switch kind {
+    case "workout": "Session"
+    case "pr": "PR"
+    case "meal": "Meal prep"
+    case "form": "Form check"
+    case "progress": "Progress"
+    default: "Note"
+    }
+}
+
+struct PostDetailView: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.theme) private var theme
+    var postId: String
+    @State private var text = ""
+    @State private var replyTo: Comment?
+
+    var body: some View {
+        let state = store.state
+        Screen {
+            if let post = Logic.findPost(state, postId) {
+                PostCard(post: post)
+                SectionHead("Comments")
+                let comments = Logic.allComments(post, state).filter { !state.blockedAuthorIds.contains($0.authorId) }
+                ForEach(comments) { comment in
+                    CommentRow(comment: comment) { replyTo = comment }
+                }
+                if comments.isEmpty { Fine("No comments yet.") }
+                if let replyTo {
+                    HStack {
+                        Text("Replying to \(Logic.getPerson(state.profile, replyTo.authorId).name)").font(.system(size: 13)).foregroundStyle(theme.muted)
+                        Spacer()
+                        Button("Cancel") { self.replyTo = nil }.font(.system(size: 13))
+                    }
+                }
+                HStack(spacing: 10) {
+                    LabeledField(label: "", placeholder: "Add a comment", text: $text)
+                    Button("Send") {
+                        store.addComment(post.id, text, replyTo: replyTo?.id)
+                        text = ""
+                        replyTo = nil
+                    }
+                    .buttonStyle(.primarySmall)
+                    .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            } else {
+                EmptyStateView(title: "Post not found", message: "It may have been hidden.")
+            }
+        }
+        .navigationTitle("Post")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct CommentRow: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.theme) private var theme
+    var comment: Comment
+    var onReply: (() -> Void)?
+    var body: some View {
+        let author = Logic.getPerson(store.state.profile, comment.authorId)
+        HStack(alignment: .top, spacing: 10) {
+            AvatarView(name: author.name, hue: author.hue, size: 30)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(author.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(theme.ink)
+                    if comment.authorId == "me" && store.state.profile.role == .creator { CreatorBadge(small: true) }
+                    Text(comment.time).font(.system(size: 12)).foregroundStyle(theme.faint)
+                }
+                Text(comment.text).font(.system(size: 15)).foregroundStyle(theme.ink).fixedSize(horizontal: false, vertical: true)
+                if let onReply, comment.authorId != "me" { TextLink("Reply", action: onReply) }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.leading, comment.replyTo != nil ? 28 : 0)
+    }
+}
+
+struct ComposeSheet: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
+    var title: String
+    var button: String
+    var allowPin: Bool
+    var onPost: (String, Bool) -> Void
+    @State private var text = ""
+    @State private var pinned = true
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text(title).font(Fonts.display(22)).foregroundStyle(theme.ink)
+                Spacer()
+                Button { dismiss() } label: { Image(systemName: "xmark").foregroundStyle(theme.muted) }
+            }
+            TextField("Write something", text: $text, axis: .vertical)
+                .lineLimit(4...8)
+                .padding(14)
+                .background(RoundedRectangle(cornerRadius: 16).fill(theme.bgDeep))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(theme.line))
+                .foregroundStyle(theme.ink)
+                .accessibilityIdentifier("composeText")
+            if allowPin { ToggleRow(label: "Pin to the top of the feed", on: $pinned) }
+            Button(button) { onPost(text.trimmingCharacters(in: .whitespacesAndNewlines), pinned) }
+                .buttonStyle(.primaryFull)
+                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Spacer()
+        }
+        .padding(24)
+        .background(theme.bg.ignoresSafeArea())
+        .presentationDetents([.medium, .large])
+    }
+}

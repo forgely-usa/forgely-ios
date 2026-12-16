@@ -1,0 +1,206 @@
+import XCTest
+@testable import Forgely
+
+final class BodyStatsTests: XCTestCase {
+    func testEpley() {
+        XCTAssertEqual(BodyStats.epley(200, 5), 233.333, accuracy: 0.01)
+        XCTAssertEqual(BodyStats.epley(315, 1), 315)
+        XCTAssertEqual(BodyStats.epley(225, 3), 247.5, accuracy: 0.001)
+        XCTAssertEqual(BodyStats.epley(100, 10), 133.333, accuracy: 0.01)
+    }
+
+    func testConversions() {
+        XCTAssertEqual(BodyStats.kgToLb(75), 165.35, accuracy: 0.01)
+        XCTAssertEqual(BodyStats.lbToKg(165), 74.84, accuracy: 0.01)
+        let parts = BodyStats.cmToFtIn(175.26)
+        XCTAssertEqual(parts.ft, 5)
+        XCTAssertEqual(parts.inch, 9)
+        XCTAssertEqual(BodyStats.ftInToCm(5, 10), 177.8, accuracy: 0.001)
+        XCTAssertEqual(BodyStats.formatHeight(175.26, .imperial), "5′ 9″")
+        XCTAssertEqual(BodyStats.formatHeight(175.26, .metric), "175 cm")
+        XCTAssertEqual(BodyStats.formatWeight(75, .metric), "75 kg")
+        XCTAssertEqual(BodyStats.formatWeight(75, .imperial), "165.3 lb")
+        XCTAssertEqual(BodyStats.liftValue(225, .metric), 102)
+    }
+
+    func testValidationRanges() {
+        let base = BodyStats.Form(gender: .male, units: .imperial, ft: "5", inch: "9", cm: "", wt: "170")
+        guard case let .ok(heightCm, weightKg) = BodyStats.parse(base) else { return XCTFail("valid form rejected") }
+        XCTAssertEqual(heightCm, 175.3, accuracy: 0.05)
+        XCTAssertEqual(weightKg, 77.11, accuracy: 0.01)
+
+        var form = base
+        form.wt = "20"
+        XCTAssertEqual(BodyStats.parse(form).weightError, "Enter a weight between 66 and 660 lb.")
+        form.wt = "900"
+        XCTAssertFalse(BodyStats.parse(form).isOK)
+        form = base
+        form.ft = "2"
+        XCTAssertEqual(BodyStats.parse(form).heightError, "Enter a height between 4′0″ and 7′6″.")
+        form.ft = "9"
+        XCTAssertFalse(BodyStats.parse(form).isOK)
+        form = base
+        form.inch = "12"
+        XCTAssertEqual(BodyStats.parse(form).heightError, "Enter feet and inches (inches 0–11).")
+        form = base
+        form.wt = ""
+        XCTAssertEqual(BodyStats.parse(form).weightError, "Enter your weight in lb.")
+
+        let metric = BodyStats.Form(gender: .female, units: .metric, ft: "", inch: "", cm: "175", wt: "80")
+        XCTAssertTrue(BodyStats.parse(metric).isOK)
+        var bad = metric
+        bad.cm = "90"
+        XCTAssertEqual(BodyStats.parse(bad).heightError, "Enter a height between 122 and 229 cm.")
+        bad = metric
+        bad.wt = "400"
+        XCTAssertEqual(BodyStats.parse(bad).weightError, "Enter a weight between 30 and 300 kg.")
+    }
+
+    func testUnitToggleConvertsForm() {
+        let form = BodyStats.Form(gender: .male, units: .imperial, ft: "5", inch: "10", cm: "", wt: "172")
+        let metric = BodyStats.switchUnits(form, to: .metric)
+        XCTAssertEqual(metric.cm, "178")
+        XCTAssertEqual(metric.wt, "78")
+        let back = BodyStats.switchUnits(metric, to: .imperial)
+        XCTAssertEqual(back.ft, "5")
+        XCTAssertEqual(back.inch, "10")
+    }
+
+    func testWeightRowsChange() {
+        let rows = BodyStats.weightRows([
+            WeightEntry(id: "b", date: "2026-12-08", kg: 80),
+            WeightEntry(id: "a", date: "2026-12-01", kg: 81),
+            WeightEntry(id: "c", date: "2026-12-15", kg: 79.5),
+        ])
+        XCTAssertEqual(rows.map(\.id), ["a", "b", "c"])
+        XCTAssertNil(rows[0].change)
+        XCTAssertEqual(rows[1].change ?? 0, -1, accuracy: 0.001)
+        XCTAssertEqual(rows[2].change ?? 0, -0.5, accuracy: 0.001)
+    }
+
+    func testLiftNamesAndSamples() {
+        XCTAssertEqual(BodyStats.liftId(forName: "Bench press"), .bench)
+        XCTAssertNil(BodyStats.liftId(forName: "Dumbbell bench press"))
+        XCTAssertNil(BodyStats.liftId(forName: "Romanian deadlift"))
+        XCTAssertEqual(BodyStats.liftId(forName: "Overhead press"), .ohp)
+        let sample = BodyStats.seedSample(.some, kg: 75)
+        XCTAssertEqual(sample.weightLog.count, 6)
+        XCTAssertEqual(sample.liftLog.count, 24)
+        XCTAssertTrue(sample.weightLog.allSatisfy { $0.sample == true && $0.date < BodyStats.todayStr() })
+    }
+}
+
+final class StoreTests: XCTestCase {
+    private func tempPersistence() -> StatePersistence {
+        StatePersistence(fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("forgely-test-\(UUID().uuidString)").appendingPathComponent("state.json"))
+    }
+
+    private func lifter() -> Profile {
+        var p = Profile()
+        p.name = "Matt"
+        p.gender = .nonbinary
+        p.heightCm = 177.8
+        p.weightKg = 78
+        p.bodyStatsSet = true
+        return p
+    }
+
+    func testPersistenceRoundTrip() throws {
+        let persistence = tempPersistence()
+        let store = AppStore(persistence: persistence)
+        store.onboard(lifter())
+        store.addWeight(date: BodyStats.daysAgo(3), kg: 79)
+        store.addLift(.squat, date: BodyStats.todayStr(), weightLb: 200, reps: 5)
+        store.startProgram("ember", price: 49, weeks: 12, purchase: true)
+
+        let reloaded = AppStore(persistence: persistence)
+        XCTAssertEqual(reloaded.state, store.state)
+        XCTAssertTrue(reloaded.state.onboarded)
+        XCTAssertEqual(reloaded.state.profile.gender, .nonbinary)
+        XCTAssertEqual(reloaded.state.activeProgramId, "ember")
+        XCTAssertTrue(reloaded.state.weightLog.contains { $0.id == "w-onboard" })
+        XCTAssertTrue(reloaded.state.liftLog.contains { $0.lift == .squat && $0.sample == nil })
+        persistence.clear()
+    }
+
+    func testLegacyStateGetsSafeDefaults() {
+        let legacy = #"{"version":1,"onboarded":true,"profile":{"name":"Old","role":"lifter","goal":"muscle"},"draft":{"title":"Old Block"}}"#
+        let state = StatePersistence.decode(Data(legacy.utf8))
+        XCTAssertNotNil(state)
+        XCTAssertEqual(state?.profile.heightCm, 175)
+        XCTAssertEqual(state?.profile.weightKg, 75)
+        XCTAssertEqual(state?.profile.gender, .na)
+        XCTAssertEqual(state?.profile.units, .imperial)
+        XCTAssertEqual(state?.profile.bodyStatsSet, false)
+        XCTAssertEqual(state?.draft.title, "Old Block")
+        XCTAssertEqual(state?.draft.mealPlan.count, 7)
+        XCTAssertFalse(state?.draft.sessions.isEmpty ?? true)
+        XCTAssertEqual(state?.weightLog, [])
+    }
+
+    func testOnboardingSeedsSampleAndStartEntry() {
+        let store = AppStore(state: AppState(), persistence: nil)
+        store.onboard(lifter())
+        XCTAssertEqual(store.state.weightLog.filter { $0.sample == true }.count, 6)
+        XCTAssertEqual(store.state.liftLog.count, 24)
+        XCTAssertEqual(store.state.weightLog.filter { $0.sample != true }.map(\.id), ["w-onboard"])
+        store.addWeight(date: BodyStats.todayStr(), kg: 77.5)
+        XCTAssertEqual(store.state.weightLog.filter { $0.sample != true }.map(\.id), ["w-onboard"], "same-day entry updates in place")
+        XCTAssertEqual(store.state.profile.weightKg, 77.5)
+        store.clearSampleStats()
+        XCTAssertFalse(store.state.weightLog.contains { $0.sample == true })
+        XCTAssertFalse(store.state.liftLog.contains { $0.sample == true })
+        store.seedStats()
+        XCTAssertFalse(store.state.weightLog.contains { $0.sample == true }, "cleared samples are not re-seeded")
+    }
+
+    func testWorkoutSetsMergeIntoStrength() {
+        let store = AppStore(state: AppState(), persistence: nil)
+        store.onboard(lifter())
+        store.startProgram("ember", price: 49, weeks: 12, purchase: true)
+        let program = Logic.getProgram(store.state, "ember")!
+        let dayIndex = program.days.firstIndex { $0.exercises.contains { $0.name == "Bench press" } }!
+        let bench = program.days[dayIndex].exercises.first { $0.name == "Bench press" }!
+        var log = Logic.makeSession(program.days[dayIndex]) { _ in (0, 0) }
+        log.sets[bench.id] = [SetEntry(weight: 225, reps: 3, done: true), SetEntry(weight: 205, reps: 6, done: true)]
+        log.completed = true
+        log.finishedAt = Logic.nowMs()
+        store.state.logs[Logic.sessionKey("ember", store.state.week, dayIndex)] = log
+        let rows = BodyStats.liftRows(store.state).filter { $0.lift == .bench && $0.source == .workout }
+        XCTAssertEqual(rows.count, 1)
+        XCTAssertEqual(rows.first?.e1rm ?? 0, 247.5, accuracy: 0.01)
+    }
+
+    func testCreatorSetupAndRoleSwitch() {
+        let store = AppStore(state: AppState(), persistence: nil)
+        var c = CreatorProfile()
+        c.displayName = "Coach Test"
+        c.goals = ["mobility", "fat-loss"]
+        c.levels = [.beginner, .intermediate, .advanced]
+        store.completeCreatorSetup(c)
+        XCTAssertEqual(store.state.profile.role, .creator)
+        XCTAssertTrue(store.state.creator.setup)
+        XCTAssertNotNil(store.state.extraDrafts[SEED_PROGRAM_ID])
+        XCTAssertTrue(Logic.catalog(store.state).contains { $0.id == SEED_PROGRAM_ID }, "seed program is published to Discover")
+        store.setRole(.lifter)
+        XCTAssertTrue(store.state.creator.setup, "switching views keeps creator data")
+    }
+}
+
+final class LogicTests: XCTestCase {
+    func testSampleDataLoads() {
+        XCTAssertEqual(SampleData.shared.programs.count, 4)
+        XCTAssertEqual(SampleData.shared.people.count, 12)
+        XCTAssertEqual(SampleData.shared.recipes.count, 17)
+    }
+
+    func testCreatorStatsMatchWebPrototype() {
+        let stats = creatorStats([(DRAFT_ID, SampleData.shared.defaultDraft), (SEED_PROGRAM_ID, SampleData.shared.seedDraft)])
+        XCTAssertEqual(stats.followers, 137)
+        XCTAssertEqual(stats.sales, 79)
+        XCTAssertEqual(stats.net, 1832.8, accuracy: 0.001)
+        XCTAssertEqual(Logic.usd(39), "$39")
+        XCTAssertEqual(Logic.usd(31.2), "$31.20")
+        XCTAssertEqual(handleFrom("  Matt  Vruno! "), "@matt.vruno")
+    }
+}

@@ -1,0 +1,366 @@
+import Foundation
+
+let DRAFT_ID = "my-draft"
+let SEED_PROGRAM_ID = "cp-foundations"
+let PLATFORM_FEE = 0.2
+let WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+let WEEKDAY_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+let SLOT_NAMES = ["Breakfast", "Lunch", "Dinner", "Snack"]
+let AISLES = ["Produce", "Meat & seafood", "Dairy & eggs", "Dry goods", "Pantry", "Frozen", "Other"]
+let ALLERGENS: [(id: String, label: String)] = [("dairy", "Dairy"), ("gluten", "Gluten"), ("eggs", "Eggs"), ("nuts", "Nuts"), ("shellfish", "Shellfish")]
+
+extension Goal { var label: String { switch self { case .muscle: "Build muscle"; case .strength: "Get stronger"; case .fat: "Lose fat" } } }
+extension Level { var label: String { switch self { case .beginner: "Beginner"; case .intermediate: "Intermediate"; case .advanced: "Advanced" } } }
+extension Equipment { var label: String { switch self { case .full: "Full gym"; case .barbell: "Barbell & rack"; case .home: "Home dumbbells" } } }
+extension Diet { var label: String { switch self { case .any: "No preference"; case .highProtein: "High protein"; case .vegetarian: "Vegetarian"; case .vegan: "Vegan" } } }
+extension Experience {
+    var label: String { switch self { case .new: "New to the bar"; case .some: "Some experience"; case .advanced: "Years of training" } }
+    var copy: String { switch self { case .new: "The lifts are still new."; case .some: "You know the main patterns."; case .advanced: "You’ve trained for years." } }
+}
+
+enum Logic {
+    static func weekdayIndex(_ date: Date = Date()) -> Int {
+        let weekday = Calendar(identifier: .gregorian).component(.weekday, from: date) // 1 = Sunday
+        return (weekday + 5) % 7
+    }
+
+    static func formatToday(_ date: Date = Date()) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US")
+        f.dateFormat = "EEEE, MMM d"
+        return f.string(from: date)
+    }
+
+    static func uid(_ prefix: String = "id") -> String {
+        let chars = Array("abcdefghijklmnopqrstuvwxyz0123456789")
+        let random = String((0..<6).map { _ in chars.randomElement()! })
+        let stamp = String(Int(Date().timeIntervalSince1970 * 1000), radix: 36).suffix(3)
+        return "\(prefix)-\(random)\(stamp)"
+    }
+
+    static func nowMs() -> Double { Date().timeIntervalSince1970 * 1000 }
+
+    static func sessionKey(_ programId: String, _ week: Int, _ dayIndex: Int) -> String { "\(programId):\(week):\(dayIndex)" }
+    static func mealKey(_ programId: String, _ week: Int, _ mealId: String) -> String { "\(programId):\(week):\(mealId)" }
+    static func weekKey(_ programId: String, _ week: Int) -> String { "\(programId):\(week)" }
+
+    static func defaultBio(_ goal: Goal) -> String {
+        switch goal {
+        case .strength: return "Here to get stronger on the big lifts."
+        case .fat: return "Here to lose fat and keep the muscle."
+        case .muscle: return "Here to build muscle and eat like it matters."
+        }
+    }
+
+    static func scaleWeight(_ weight: Double, _ experience: Experience) -> Double {
+        if weight <= 0 { return 0 }
+        let factor = experience == .new ? 0.7 : experience == .advanced ? 1.15 : 1
+        return (weight * factor / 5).rounded() * 5
+    }
+
+    static func usd(_ amount: Double) -> String {
+        let cents = Int((amount * 100).rounded()) % 100
+        let f = NumberFormatter()
+        f.numberStyle = .currency
+        f.locale = Locale(identifier: "en_US")
+        f.minimumFractionDigits = cents == 0 ? 0 : 2
+        f.maximumFractionDigits = 2
+        return f.string(from: NSNumber(value: amount)) ?? "$\(amount)"
+    }
+
+    static func number(_ value: Double) -> String {
+        let f = NumberFormatter()
+        f.numberStyle = .decimal
+        f.locale = Locale(identifier: "en_US")
+        f.maximumFractionDigits = 1
+        return f.string(from: NSNumber(value: value)) ?? "\(value)"
+    }
+
+    static func payoutSplit(_ price: Double) -> (fee: Double, creator: Double) {
+        let fee = (price * PLATFORM_FEE * 100).rounded() / 100
+        let creator = ((price - fee) * 100).rounded() / 100
+        return (fee, creator)
+    }
+
+    static func formatRest(_ seconds: Int) -> String { "\(seconds / 60):" + String(format: "%02d", seconds % 60) }
+
+    static func formatQty(_ amount: Double, _ unit: String) -> String {
+        let rounded = amount >= 20 ? amount.rounded() : (amount * 10).rounded() / 10
+        let text = rounded == rounded.rounded() ? String(Int(rounded)) : String(format: "%.1f", rounded)
+        if unit == "count" { return text }
+        let plural = (unit == "cup" || unit == "clove") ? (rounded > 1.05 ? unit + "s" : unit) : unit
+        return "\(text) \(plural)"
+    }
+
+    static func trimNumber(_ value: Double) -> String {
+        value == value.rounded() ? String(Int(value)) : String(format: "%.1f", value)
+    }
+
+    static func loadLine(_ weight: Double, _ reps: Int) -> String {
+        weight <= 0 ? "\(reps) reps" : "\(trimNumber(weight)) lb × \(reps)"
+    }
+
+    static func seedPrs(_ experience: Experience) -> [PR] {
+        [
+            PR(id: "seed-bench", exercise: "Bench press", weight: scaleWeight(155, experience), reps: 8, detail: "Week 2 · Push"),
+            PR(id: "seed-squat", exercise: "Back squat", weight: scaleWeight(185, experience), reps: 6, detail: "Week 3 · Legs"),
+            PR(id: "seed-row", exercise: "Barbell row", weight: scaleWeight(125, experience), reps: 8, detail: "Week 3 · Pull"),
+        ]
+    }
+
+    // MARK: Programs and drafts
+
+    static func draftList(_ state: AppState) -> [(id: String, draft: CreatorDraft)] {
+        [(DRAFT_ID, state.draft)] + state.extraDrafts.keys.sorted().map { ($0, state.extraDrafts[$0]!) }
+    }
+
+    static func draftById(_ state: AppState, _ id: String) -> CreatorDraft? {
+        id == DRAFT_ID ? state.draft : state.extraDrafts[id]
+    }
+
+    static func isMine(_ state: AppState, _ id: String) -> Bool { draftById(state, id) != nil }
+
+    static func catalog(_ state: AppState) -> [Program] {
+        let mine = draftList(state).filter { $0.draft.published }.map { draftToProgram($0.id, $0.draft, state.profile.name) }
+        return mine + Catalog.programs
+    }
+
+    static func getProgram(_ state: AppState, _ id: String?) -> Program? {
+        guard let id else { return nil }
+        if let draft = draftById(state, id) { return draftToProgram(id, draft, state.profile.name) }
+        return Catalog.programs.first { $0.id == id }
+    }
+
+    static func programsForCreator(_ creatorId: String, _ state: AppState) -> [Program] {
+        let mine = draftList(state).filter { creatorId == "me" || $0.draft.published }.map { draftToProgram($0.id, $0.draft, state.profile.name) }
+        return (mine + Catalog.programs).filter { $0.creatorId == creatorId }
+    }
+
+    static func getPerson(_ profile: Profile, _ id: String) -> Person {
+        if id == "me" {
+            return Person(id: "me", name: profile.name.isEmpty ? "You" : profile.name, handle: "@you", hue: 22,
+                          kind: profile.role == .creator ? "creator" : "lifter",
+                          focus: profile.role == .creator ? "Your studio" : "Lifter", bio: profile.bio)
+        }
+        return Catalog.people.first { $0.id == id } ?? Person(id: id, name: "Lifter", handle: "@lifter", hue: 24, kind: "lifter", focus: "Lifter", bio: "")
+    }
+
+    static func levelFor(_ experience: Experience) -> Level {
+        switch experience { case .new: .beginner; case .advanced: .advanced; case .some: .intermediate }
+    }
+
+    static func suggestPrograms(_ profile: Profile, _ list: [Program] = Catalog.programs) -> [Program] {
+        let scored = list.map { program -> (Program, Double) in
+            var score = 0.0
+            if program.goal == profile.goal { score += 5 }
+            if program.level == levelFor(profile.experience) { score += 3 }
+            if profile.experience == .advanced && program.level == .intermediate { score += 2 }
+            if profile.experience == .new && program.level == .beginner { score += 1 }
+            if program.equipment == profile.equipment { score += 3 }
+            if profile.equipment == .full && program.equipment != .home { score += 1 }
+            if profile.equipment == .home { score += program.equipment == .home ? 2 : -2 }
+            score -= Double(abs(program.daysPerWeek - profile.daysPerWeek)) * 0.5
+            return (program, score)
+        }
+        return scored.sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0.title < $1.0.title }.prefix(3).map { $0.0 }
+    }
+
+    static func matchReason(_ program: Program, _ profile: Profile) -> String {
+        var bits = [program.goal == profile.goal ? "Matches your goal" : program.goal.label, program.level.label]
+        if program.equipment == profile.equipment { bits.append(program.equipment.label) }
+        bits.append(program.price == 0 ? "Free" : usd(program.price))
+        return bits.joined(separator: " · ")
+    }
+
+    static func recipeForMeal(_ meal: MealSlot, _ profile: Profile) -> Recipe {
+        let preferred: String
+        switch profile.diet {
+        case .vegan: preferred = meal.swaps?.vegan ?? meal.swaps?.vegetarian ?? meal.recipeId
+        case .vegetarian: preferred = meal.swaps?.vegetarian ?? meal.recipeId
+        default: preferred = meal.recipeId
+        }
+        let order: [String?] = [preferred, meal.swaps?.vegan, meal.swaps?.vegetarian, meal.recipeId, "maple-rice", "tofu-scramble", "greens-bowl", "lentil-stew", "chia-cup"]
+        var seen = Set<String>()
+        var fallback: Recipe?
+        for case let id? in order where !seen.contains(id) {
+            seen.insert(id)
+            guard let recipe = Catalog.recipe(id) else { continue }
+            if fallback == nil { fallback = recipe }
+            if !recipe.allergens.contains(where: { profile.allergies.contains($0) }) { return recipe }
+        }
+        return fallback ?? Catalog.recipes[0]
+    }
+
+    struct GroceryLine: Identifiable, Hashable {
+        var key: String
+        var ingredientId: String
+        var name: String
+        var aisle: String
+        var amount: Double
+        var unit: String
+        var added = false
+        var id: String { key }
+    }
+
+    static func buildGrocery(_ program: Program, _ state: AppState, currentWeekKey: String) -> [GroceryLine] {
+        var order: [String] = []
+        var map: [String: GroceryLine] = [:]
+        for day in program.days {
+            for meal in day.meals {
+                let recipe = recipeForMeal(meal, state.profile)
+                let chosen = Double(state.servings[recipe.id] ?? recipe.servings)
+                let multiplier = chosen / Double(max(1, recipe.servings))
+                for item in recipe.ingredients {
+                    if var existing = map[item.id] {
+                        if existing.unit == item.unit { existing.amount += item.amount * multiplier }
+                        map[item.id] = existing
+                    } else {
+                        order.append(item.id)
+                        map[item.id] = GroceryLine(key: "\(currentWeekKey):\(item.id)", ingredientId: item.id, name: item.name, aisle: item.aisle, amount: item.amount * multiplier, unit: item.unit)
+                    }
+                }
+            }
+        }
+        var lines = order.compactMap { map[$0] }.filter { !state.groceryRemoved.contains($0.key) }
+        for item in state.groceryAdded where item.weekKey == currentWeekKey {
+            lines.append(GroceryLine(key: "added:\(item.id)", ingredientId: item.id, name: item.name, aisle: item.aisle.isEmpty ? "Other" : item.aisle, amount: 1, unit: "count", added: true))
+        }
+        return lines
+    }
+
+    // MARK: Training
+
+    static func previousBest(_ logs: [String: SessionLog], _ programId: String, _ week: Int, _ dayIndex: Int, _ exercise: Exercise, _ experience: Experience) -> (weight: Double, reps: Int, fromHistory: Bool)? {
+        var cursor = week - 1
+        while cursor >= 1 {
+            let done = (logs[sessionKey(programId, cursor, dayIndex)]?.sets[exercise.id] ?? []).filter { $0.done && $0.reps > 0 }
+            if let best = done.reduce(nil as SetEntry?, { current, set in
+                guard let current else { return set }
+                if set.weight > current.weight { return set }
+                if set.weight == current.weight && set.reps > current.reps { return set }
+                return current
+            }) {
+                return (best.weight, best.reps, true)
+            }
+            cursor -= 1
+        }
+        guard let last = exercise.last else { return nil }
+        return (scaleWeight(last.weight, experience), last.reps, false)
+    }
+
+    static func isPR(_ weight: Double, _ reps: Int, _ last: (weight: Double, reps: Int)?) -> Bool {
+        guard reps > 0, let last else { return false }
+        if last.weight <= 0 && weight <= 0 { return reps > last.reps }
+        if weight > last.weight && reps >= last.reps { return true }
+        if weight == last.weight && reps > last.reps { return true }
+        return false
+    }
+
+    static func makeSession(_ day: TrainingDay, lastFor: (Exercise) -> (weight: Double, reps: Int)?) -> SessionLog {
+        var sets: [String: [SetEntry]] = [:]
+        for exercise in day.exercises {
+            let last = lastFor(exercise)
+            sets[exercise.id] = Array(repeating: SetEntry(weight: last?.weight ?? 0, reps: last?.reps ?? 0, done: false), count: max(1, exercise.sets))
+        }
+        return SessionLog(sets: sets, completed: false, startedAt: nowMs())
+    }
+
+    static func seedHistory(_ program: Program, _ week: Int, _ experience: Experience) -> [String: SessionLog] {
+        if week <= 1 { return [:] }
+        let when = nowMs() - 7 * 24 * 60 * 60 * 1000
+        var logs: [String: SessionLog] = [:]
+        for (dayIndex, day) in program.days.enumerated() where !day.exercises.isEmpty {
+            var sets: [String: [SetEntry]] = [:]
+            for exercise in day.exercises {
+                let weight = exercise.last.map { scaleWeight($0.weight, experience) } ?? 0
+                let reps = exercise.last?.reps ?? 8
+                sets[exercise.id] = Array(repeating: SetEntry(weight: weight, reps: reps, done: true), count: exercise.sets)
+            }
+            logs[sessionKey(program.id, week - 1, dayIndex)] = SessionLog(sets: sets, completed: true, seeded: true, startedAt: when, finishedAt: when + 50 * 60 * 1000)
+        }
+        return logs
+    }
+
+    struct DetectedPR: Hashable { var pr: PR; var previousWeight: Double; var previousReps: Int }
+
+    static func detectPRs(_ day: TrainingDay, _ log: SessionLog, _ logs: [String: SessionLog], _ programId: String, _ week: Int, _ dayIndex: Int, _ experience: Experience) -> [DetectedPR] {
+        var found: [DetectedPR] = []
+        for exercise in day.exercises {
+            guard let last = previousBest(logs, programId, week, dayIndex, exercise, experience) else { continue }
+            let beating = (log.sets[exercise.id] ?? []).filter { $0.done && isPR($0.weight, $0.reps, (last.weight, last.reps)) }
+            guard let first = beating.first else { continue }
+            let best = beating.reduce(first) { current, set in
+                set.weight > current.weight || (set.weight == current.weight && set.reps > current.reps) ? set : current
+            }
+            found.append(DetectedPR(pr: PR(id: uid("pr"), exercise: exercise.name, weight: best.weight, reps: best.reps, detail: "Week \(week) · \(day.name)"), previousWeight: last.weight, previousReps: last.reps))
+        }
+        return found
+    }
+
+    static func sessionStats(_ log: SessionLog) -> (done: Int, total: Int, volume: Double) {
+        var done = 0, total = 0, volume = 0.0
+        for sets in log.sets.values {
+            for set in sets {
+                total += 1
+                if !set.done { continue }
+                done += 1
+                volume += set.weight * Double(set.reps)
+            }
+        }
+        return (done, total, volume)
+    }
+
+    static func loggedSessions(_ logs: [String: SessionLog], programId: String? = nil) -> Int {
+        logs.filter { key, log in
+            if !log.completed || log.seeded == true { return false }
+            if let programId, !key.hasPrefix("\(programId):") { return false }
+            return true
+        }.count
+    }
+
+    static func weekProgress(_ program: Program, _ logs: [String: SessionLog], _ week: Int) -> (done: Int, total: Int) {
+        var total = 0, done = 0
+        for (index, day) in program.days.enumerated() where !day.exercises.isEmpty {
+            total += 1
+            if logs[sessionKey(program.id, week, index)]?.completed == true { done += 1 }
+        }
+        return (done, total)
+    }
+
+    static func nextTrainingIndex(_ program: Program, _ from: Int) -> Int {
+        for step in 1...7 {
+            let index = (from + step) % 7
+            if index < program.days.count, !program.days[index].exercises.isEmpty { return index }
+        }
+        return from
+    }
+
+    static func plannedProtein(_ program: Program, _ profile: Profile, _ dayIndex: Int) -> Int {
+        guard dayIndex < program.days.count else { return 0 }
+        return program.days[dayIndex].meals.reduce(0) { $0 + recipeForMeal($1, profile).protein }
+    }
+
+    // MARK: Feed
+
+    static func allComments(_ post: FeedPost, _ state: AppState) -> [Comment] { post.comments + (state.extraComments[post.id] ?? []) }
+
+    static func feedFor(_ state: AppState, _ programId: String) -> [FeedPost] {
+        let draft = draftById(state, programId)
+        let sample = draft?.published == true ? creatorSamplePosts(programId, draft!.title, draft) : []
+        let merged = state.userPosts.filter { $0.programId == programId } + sample + Catalog.posts.filter { $0.programId == programId }
+        let visible = merged.filter { !state.hiddenPostIds.contains($0.id) && !state.blockedAuthorIds.contains($0.authorId) }
+        // Stable sort: pinned first, original order otherwise.
+        return visible.enumerated().sorted { a, b in
+            let pa = a.element.pinned == true, pb = b.element.pinned == true
+            return pa != pb ? pa : a.offset < b.offset
+        }.map { $0.element }
+    }
+
+    static func findPost(_ state: AppState, _ id: String) -> FeedPost? {
+        if let own = state.userPosts.first(where: { $0.id == id }) ?? Catalog.posts.first(where: { $0.id == id }) { return own }
+        guard id.hasPrefix("cs:") else { return nil }
+        let programId = id.split(separator: ":").dropFirst().first.map(String.init) ?? ""
+        let draft = draftById(state, programId)
+        return creatorSamplePosts(programId, draft?.title ?? "", draft).first { $0.id == id }
+    }
+}

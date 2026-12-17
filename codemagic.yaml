@@ -114,7 +114,7 @@ workflows:
           # TestFlight already has build 10 as 1.0 (10). The next build, 11, is 0.1.
           # 12 is 0.1.1, … 20 is 0.1.9, 21 is 0.2, and so on.
           # n is never negative, so an unexpectedly low NEXT still ships as 0.1.
-          VERSION_BASE_BUILD=11
+          VERSION_BASE_BUILD=13
           N=$((NEXT - VERSION_BASE_BUILD))
           if [ "$N" -lt 0 ]; then
             N=0

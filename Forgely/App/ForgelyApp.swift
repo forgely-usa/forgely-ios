@@ -43,15 +43,17 @@ enum Route: Hashable {
     case studio(String)
     case creatorSettings
     case payouts
+    case dashboard
+    case community
 }
 
-enum FlowStage: Hashable { case splash, role, lifter, creatorSetup }
+enum FlowStage: Hashable { case splash, lifter, creatorSetup }
 
 @Observable
 final class Router {
     var tab: Tab = .today
     var paths: [Tab: [Route]] = [:]
-    /// Non-nil while a full-screen flow (splash, role choice, onboarding, creator setup) is showing.
+    /// Non-nil while a full-screen flow (splash, onboarding, creator setup) is showing.
     var flow: FlowStage?
     /// Where creator setup was opened from, so Back can return there.
     var setupFromSwitch = false
@@ -100,13 +102,10 @@ struct RootView: View {
 
     var body: some View {
         let inFlow = router.flow != nil || !store.state.onboarded
-        let creatorTheme = (router.flow == nil && store.state.onboarded && store.state.profile.role == .creator) || router.flow == .creatorSetup
-        let theme = Theme.make(creator: creatorTheme, accent: store.state.accent, scheme: resolvedScheme)
+        let theme = Theme.make(creator: false, accent: store.state.accent, scheme: resolvedScheme)
         ZStack(alignment: .bottom) {
             if inFlow {
                 OnboardingFlow()
-            } else if store.state.profile.role == .creator {
-                CreatorTabs()
             } else {
                 AthleteTabs()
             }
@@ -114,13 +113,6 @@ struct RootView: View {
                 ToastView(text: toast)
                     .padding(.bottom, inFlow ? 24 : 70)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
-        .overlay(alignment: .top) {
-            if creatorTheme {
-                LinearGradient(colors: [theme.accent, theme.gold], startPoint: .leading, endPoint: .trailing)
-                    .frame(height: 3)
-                    .ignoresSafeArea(edges: .top)
             }
         }
         .animation(.easeOut(duration: 0.2), value: store.toast)
@@ -151,6 +143,8 @@ struct RouteView: View {
         case let .studio(id): StudioView(programId: id)
         case .creatorSettings: CreatorSettingsView()
         case .payouts: EarningsView(pushed: true)
+        case .dashboard: DashboardView()
+        case .community: CommunityView()
         }
     }
 }
@@ -184,21 +178,3 @@ struct AthleteTabs: View {
     }
 }
 
-struct CreatorTabs: View {
-    @Environment(Router.self) private var router
-    @Environment(\.theme) private var theme
-    var body: some View {
-        @Bindable var router = router
-        TabView(selection: $router.tab) {
-            TabStack(tab: .dashboard) { DashboardView() }.tabItem { Label("Dashboard", systemImage: "chart.bar") }.tag(Tab.dashboard)
-            TabStack(tab: .programs) { ProgramsView() }.tabItem { Label("Programs", systemImage: "square.stack") }.tag(Tab.programs)
-            TabStack(tab: .feed) { CommunityView() }.tabItem { Label("Community", systemImage: "bubble.left.and.bubble.right") }.tag(Tab.feed)
-            TabStack(tab: .earnings) { EarningsView(pushed: false) }.tabItem { Label("Earnings", systemImage: "dollarsign.circle") }.tag(Tab.earnings)
-            TabStack(tab: .profile) { CreatorProfileView() }.tabItem { Label("Profile", systemImage: "person") }.tag(Tab.profile)
-        }
-        .toolbarBackground(theme.card.opacity(0.96), for: .tabBar)
-        .toolbarBackground(.visible, for: .tabBar)
-        .toolbarColorScheme(theme.colorScheme == .dark ? .dark : .light, for: .tabBar)
-        .onAppear { if ![.dashboard, .programs, .feed, .earnings, .profile].contains(router.tab) { router.tab = .dashboard } }
-    }
-}

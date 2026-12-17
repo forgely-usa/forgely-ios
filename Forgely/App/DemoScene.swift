@@ -54,7 +54,7 @@ enum DemoScene: String {
         let router = Router()
         switch self {
         case .roleChoice:
-            router.flow = .role
+            router.flow = .lifter
             return (AppState(), router)
         case .onboardingStats:
             router.flow = .lifter
@@ -85,20 +85,24 @@ enum DemoScene: String {
             router.profileAnchor = "strength"
             return (DemoScene.lifterState(), router)
         case .creatorDashboard:
-            router.tab = .dashboard
+            router.tab = .profile
+            router.paths[.profile] = [.dashboard]
             return (DemoScene.creatorState(), router)
         case .creatorPrograms:
-            router.tab = .programs
+            router.tab = .profile
+            router.profileAnchor = "links"
             return (DemoScene.creatorState(), router)
         case .studio:
-            router.tab = .programs
-            router.paths[.programs] = [.studio(SEED_PROGRAM_ID)]
+            router.tab = .profile
+            router.paths[.profile] = [.studio(SEED_PROGRAM_ID)]
             return (DemoScene.creatorState(), router)
         case .community:
-            router.tab = .feed
+            router.tab = .profile
+            router.paths[.profile] = [.community]
             return (DemoScene.creatorState(), router)
         case .earnings:
-            router.tab = .earnings
+            router.tab = .profile
+            router.paths[.profile] = [.payouts]
             return (DemoScene.creatorState(), router)
         case .creatorProfile:
             router.tab = .profile

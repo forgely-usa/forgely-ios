@@ -121,7 +121,7 @@ enum Logic {
     static func isMine(_ state: AppState, _ id: String) -> Bool { draftById(state, id) != nil }
 
     /// Creator setup, not the current athlete/creator tab. Creators are featured in Discover and can set a price.
-    static func isCreator(_ state: AppState) -> Bool { state.creator.setup }
+    static func isCreator(_ state: AppState) -> Bool { state.profile.isCreator }
 
     static func authorIsCreator(_ creatorId: String) -> Bool {
         if creatorId == "me" { return false }
@@ -159,8 +159,8 @@ enum Logic {
     static func getPerson(_ profile: Profile, _ id: String) -> Person {
         if id == "me" {
             return Person(id: "me", name: profile.name.isEmpty ? "You" : profile.name, handle: "@you", hue: 22,
-                          kind: profile.role == .creator ? "creator" : "lifter",
-                          focus: profile.role == .creator ? "Your studio" : "Lifter", bio: profile.bio)
+                          kind: profile.isCreator ? "creator" : "lifter",
+                          focus: profile.isCreator ? "Your studio" : "Lifter", bio: profile.bio)
         }
         return Catalog.people.first { $0.id == id } ?? Person(id: id, name: "Lifter", handle: "@lifter", hue: 24, kind: "lifter", focus: "Lifter", bio: "")
     }
@@ -276,9 +276,6 @@ enum Logic {
     /// Filename for the signed-in person's picture. Other people stay on their initials.
     static func avatarFile(for authorId: String, _ state: AppState) -> String? {
         guard authorId == "me" else { return nil }
-        if state.profile.role == .creator {
-            return state.creator.avatarFile ?? state.profile.avatarFile
-        }
         return state.profile.avatarFile ?? state.creator.avatarFile
     }
 

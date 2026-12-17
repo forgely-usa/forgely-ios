@@ -69,20 +69,14 @@ struct StudioView: View {
             }
 
             SectionHead("Training", trailing: "\(draft.sessions.count) session\(draft.sessions.count == 1 ? "" : "s")")
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(Array(draft.sessions.enumerated()), id: \.element.id) { i, session in
-                        Chip(label: session.name.isEmpty ? "Day \(i + 1)" : session.name, on: i == index) { sessionIndex = i }
-                    }
-                    Button { patch { $0.sessions.append(blankSession(name: "Day \($0.sessions.count + 1)", focus: "")) }; sessionIndex = draft.sessions.count } label: {
-                        Label("Session", systemImage: "plus")
-                    }
-                    .buttonStyle(.ghostSmall)
-                    .accessibilityIdentifier("addSession")
-                }
+            sessionList(draft, selected: index)
+            Button { patch { $0.sessions.append(blankSession(name: "Day \($0.sessions.count + 1)", focus: "")) }; sessionIndex = draft.sessions.count } label: {
+                Label("Session", systemImage: "plus")
             }
+            .buttonStyle(.ghostSmall)
+            .accessibilityIdentifier("addSession")
             if index < draft.sessions.count {
-                sessionEditor(draft.sessions[index], index: index, count: draft.sessions.count)
+                sessionEditor(draft.sessions[index], index: index)
             }
 
             mealSection(draft)
@@ -166,8 +160,26 @@ struct StudioView: View {
         if meals.isEmpty {
             Fine("No meals yet.")
         }
-        ForEach(Array(meals.enumerated()), id: \.element.id) { index, meal in
-            mealEditor(meal, index: index, count: meals.count, source: meals)
+        if !meals.isEmpty {
+            List {
+                ForEach(Array(meals.enumerated()), id: \.element.id) { index, meal in
+                    mealEditor(meal, index: index, count: meals.count, source: meals)
+                        .accessibilityAction(name: "Delete") {
+                            var next = meals
+                            next.remove(at: index)
+                            writeMeals(next)
+                        }
+                }
+                .onDelete { offsets in
+                    var next = meals
+                    next.remove(atOffsets: offsets)
+                    writeMeals(next)
+                }
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .scrollDisabled(true)
+            .frame(minHeight: CGFloat(meals.count) * 360)
         }
         Button {
             var next = meals
@@ -193,8 +205,6 @@ struct StudioView: View {
                     .disabled(index == 0).accessibilityLabel("Move meal up")
                 Button { var next = source; if index < count - 1 { next.swapAt(index, index + 1); writeMeals(next) } } label: { Image(systemName: "arrow.down") }
                     .disabled(index == count - 1).accessibilityLabel("Move meal down")
-                Button { var next = source; next.remove(at: index); writeMeals(next) } label: { Image(systemName: "trash") }
-                    .accessibilityLabel("Remove meal")
             }
             .buttonStyle(.plain)
             .foregroundStyle(theme.muted)
@@ -243,12 +253,84 @@ struct StudioView: View {
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(theme.line))
     }
 
-    @ViewBuilder private func sessionEditor(_ session: DraftSession, index: Int, count: Int) -> some View {
+    private func sessionList(_ draft: CreatorDraft, selected: Int) -> some View {
+        List {
+            ForEach(Array(draft.sessions.enumerated()), id: \.element.id) { i, session in
+                HStack {
+                    Button { sessionIndex = i } label: {
+                        HStack {
+                            Text(session.name.isEmpty ? "Day \(i + 1)" : session.name)
+                                .font(.system(size: 17, weight: i == selected ? .bold : .regular))
+                                .foregroundStyle(theme.ink)
+                            Spacer()
+                            if i == selected { Image(systemName: "checkmark").foregroundStyle(theme.accent) }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    Button { moveSession(from: i, by: -1) } label: { Image(systemName: "arrow.up") }
+                        .disabled(i == 0).accessibilityLabel("Move session up")
+                    Button { moveSession(from: i, by: 1) } label: { Image(systemName: "arrow.down") }
+                        .disabled(i == draft.sessions.count - 1).accessibilityLabel("Move session down")
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(theme.muted)
+                .accessibilityAction(name: "Delete") { deleteSessions(at: IndexSet(integer: i)) }
+            }
+            .onDelete { deleteSessions(at: $0) }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .scrollDisabled(true)
+        .frame(minHeight: CGFloat(max(draft.sessions.count, 1)) * 52)
+    }
+
+    private func moveSession(from index: Int, by delta: Int) {
+        patch { d in
+            let next = index + delta
+            guard d.sessions.indices.contains(index), d.sessions.indices.contains(next) else { return }
+            d.sessions.swapAt(index, next)
+        }
+        let next = index + delta
+        if sessionIndex == index { sessionIndex = next }
+        else if sessionIndex == next { sessionIndex = index }
+    }
+
+    private func deleteSessions(at offsets: IndexSet) {
+        patch { d in
+            guard d.sessions.count - offsets.count >= 1 else { return }
+            d.sessions.remove(atOffsets: offsets)
+        }
+        if let draft = Logic.draftById(store.state, programId) {
+            sessionIndex = min(sessionIndex, max(0, draft.sessions.count - 1))
+        }
+    }
+
+    @ViewBuilder private func sessionEditor(_ session: DraftSession, index: Int) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             LabeledField(label: "Session name", placeholder: "Day \(index + 1)", text: Binding(get: { session.name }, set: { v in patch { if index < $0.sessions.count { $0.sessions[index].name = v } } }))
             LabeledField(label: "Focus", placeholder: "e.g. Squat, bench, row.", text: Binding(get: { session.focus }, set: { v in patch { if index < $0.sessions.count { $0.sessions[index].focus = v } } }))
-            ForEach(Array(session.exercises.enumerated()), id: \.element.id) { i, exercise in
-                exerciseEditor(exercise, sessionIndex: index, index: i, count: session.exercises.count)
+            if !session.exercises.isEmpty {
+                List {
+                    ForEach(Array(session.exercises.enumerated()), id: \.element.id) { i, exercise in
+                        exerciseEditor(exercise, sessionIndex: index, index: i, count: session.exercises.count)
+                            .accessibilityAction(name: "Delete") {
+                                patch { d in
+                                    guard index < d.sessions.count, i < d.sessions[index].exercises.count else { return }
+                                    d.sessions[index].exercises.remove(at: i)
+                                }
+                            }
+                    }
+                    .onDelete { offsets in
+                        patch { d in
+                            guard index < d.sessions.count else { return }
+                            d.sessions[index].exercises.remove(atOffsets: offsets)
+                        }
+                    }
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .scrollDisabled(true)
+                .frame(minHeight: CGFloat(session.exercises.count) * 210)
             }
             if session.exercises.isEmpty { EmptyStateView(title: "No lifts yet", message: "Add one from the library or write your own.") }
             HStack(spacing: 8) {
@@ -261,13 +343,6 @@ struct StudioView: View {
                 }
                 .buttonStyle(.ghostSmall)
                 Spacer()
-                if count > 1 {
-                    Button("Remove session") {
-                        patch { d in if index < d.sessions.count { d.sessions.remove(at: index) } }
-                        sessionIndex = max(0, index - 1)
-                    }
-                    .buttonStyle(GhostButtonStyle(small: true, danger: true))
-                }
             }
         }
         .card()
@@ -286,7 +361,6 @@ struct StudioView: View {
                     .font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.ink)
                 Button { patch { d in if i > 0 { d.sessions[s].exercises.swapAt(i, i - 1) } } } label: { Image(systemName: "arrow.up") }.disabled(i == 0).accessibilityLabel("Move up")
                 Button { patch { d in if i < count - 1 { d.sessions[s].exercises.swapAt(i, i + 1) } } } label: { Image(systemName: "arrow.down") }.disabled(i == count - 1).accessibilityLabel("Move down")
-                Button { patch { d in d.sessions[s].exercises.remove(at: i) } } label: { Image(systemName: "trash") }.accessibilityLabel("Remove lift")
             }
             .buttonStyle(.plain)
             .foregroundStyle(theme.muted)

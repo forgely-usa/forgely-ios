@@ -291,13 +291,19 @@ final class AppStore {
         var next = creator
         next.setup = true
         next.displayName = name
-        next.avatarFile = s.creator.avatarFile
+        next.avatarFile = s.profile.avatarFile ?? s.creator.avatarFile
+        let bio = creator.bio.trimmingCharacters(in: .whitespaces)
+        if !bio.isEmpty { next.bio = bio }
+        // An application and approval step will go here. The upgrade is instant until that exists.
+        s.profile.isCreator = true
+        s.profile.role = .lifter
+        s.profile.name = name
+        if !bio.isEmpty { s.profile.bio = bio }
+        s.profile.avatarFile = next.avatarFile
+        next.displayName = s.profile.name
+        next.bio = s.profile.bio
         s.creator = next
         s.creatorSeeded = true
-        s.profile.name = name
-        s.profile.role = .creator
-        let bio = creator.bio.trimmingCharacters(in: .whitespaces)
-        if !bio.isEmpty { s.profile.bio = bio }
         if !s.onboarded {
             s.profile.experience = level
             s.prs = Logic.seedPrs(level)
@@ -314,13 +320,13 @@ final class AppStore {
 
     func setAvatar(_ filename: String?, creator: Bool) {
         var s = state
-        if creator {
-            if let old = s.creator.avatarFile, old != filename { MediaFiles.delete(old) }
-            s.creator.avatarFile = filename
-        } else {
-            if let old = s.profile.avatarFile, old != filename { MediaFiles.delete(old) }
-            s.profile.avatarFile = filename
+        let previous = [s.profile.avatarFile, s.creator.avatarFile]
+        for old in previous where old != nil && old != filename {
+            MediaFiles.delete(old)
         }
+        s.profile.avatarFile = filename
+        s.creator.avatarFile = filename
+        _ = creator
         state = s
     }
 

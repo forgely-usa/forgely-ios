@@ -247,19 +247,54 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(rows.first?.e1rm ?? 0, 247.5, accuracy: 0.01)
     }
 
-    func testCreatorSetupAndRoleSwitch() {
+    func testOnboardingStaysAStandardUser() {
         let store = AppStore(state: AppState(), persistence: nil)
+        store.onboard(lifter())
+        XCTAssertFalse(store.state.profile.isCreator)
+        XCTAssertFalse(Logic.isCreator(store.state))
+        XCTAssertEqual(store.state.profile.name, "Matt")
+    }
+
+    func testProfileMergePrefersLifterAndKeepsCreators() {
+        let legacy = #"{"version":1,"onboarded":true,"profile":{"name":"Matt","role":"creator","bio":"Lifter bio","avatarFile":"lifter.jpg","goal":"muscle"},"creator":{"setup":true,"displayName":"Coach","bio":"Studio bio","avatarFile":"creator.jpg"}}"#
+        let state = StatePersistence.decode(Data(legacy.utf8))
+        XCTAssertEqual(state?.profile.name, "Matt")
+        XCTAssertEqual(state?.profile.bio, "Lifter bio")
+        XCTAssertEqual(state?.profile.avatarFile, "lifter.jpg")
+        XCTAssertTrue(state?.profile.isCreator == true)
+        XCTAssertEqual(state?.creator.displayName, "Coach")
+
+        let fallback = #"{"version":1,"onboarded":true,"profile":{"name":"","role":"lifter","bio":"","goal":"muscle"},"creator":{"setup":true,"displayName":"Coach","bio":"Studio bio","avatarFile":"creator.jpg"}}"#
+        let filled = StatePersistence.decode(Data(fallback.utf8))
+        XCTAssertEqual(filled?.profile.name, "Coach")
+        XCTAssertEqual(filled?.profile.bio, "Studio bio")
+        XCTAssertEqual(filled?.profile.avatarFile, "creator.jpg")
+        XCTAssertTrue(filled?.profile.isCreator == true)
+    }
+
+    func testCreatorSetupUnlocksPricingAndDiscover() {
+        let store = AppStore(state: AppState(), persistence: nil)
+        store.onboard(lifter())
+        var draft = blankDraft()
+        draft.title = "Garage"
+        draft.published = true
+        draft.price = 29
+        store.addProgram("garage", draft)
+        XCTAssertFalse(Logic.catalog(store.state).contains { $0.id == "garage" })
+        XCTAssertEqual(Logic.getProgram(store.state, "garage")?.price, 0)
+
         var c = CreatorProfile()
         c.displayName = "Coach Test"
         c.goals = ["mobility", "fat-loss"]
         c.levels = [.beginner, .intermediate, .advanced]
         store.completeCreatorSetup(c)
-        XCTAssertEqual(store.state.profile.role, .creator)
+        XCTAssertTrue(store.state.profile.isCreator)
         XCTAssertTrue(store.state.creator.setup)
+        XCTAssertEqual(store.state.profile.name, "Coach Test")
         XCTAssertNotNil(store.state.extraDrafts[SEED_PROGRAM_ID])
         XCTAssertTrue(Logic.catalog(store.state).contains { $0.id == SEED_PROGRAM_ID }, "seed program is published to Discover")
-        store.setRole(.lifter)
-        XCTAssertTrue(store.state.creator.setup, "switching views keeps creator data")
+        XCTAssertTrue(Logic.catalog(store.state).contains { $0.id == "garage" })
+        XCTAssertEqual(Logic.getProgram(store.state, "garage")?.price, 29)
     }
 }
 
@@ -356,8 +391,8 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(nina.first?.price, 0)
         XCTAssertFalse(Logic.isCreator(state))
 
+        state.profile.isCreator = true
         state.creator.setup = true
-        state.profile.role = .creator
         XCTAssertTrue(Logic.catalog(state).contains { $0.id == "garage" })
         XCTAssertEqual(Logic.getProgram(state, "garage")?.price, 49)
         XCTAssertTrue(Logic.catalog(state).contains { $0.id == "ember" })

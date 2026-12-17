@@ -17,7 +17,10 @@ struct ProfileView: View {
                 Headline("You")
                 VStack(spacing: 8) {
                     AvatarPhotoButton(name: p.name.isEmpty ? "You" : p.name, hue: 22, file: p.avatarFile, creator: false)
-                    Text(p.name.isEmpty ? "Your name" : p.name).font(Fonts.display(24)).foregroundStyle(theme.ink)
+                    HStack(spacing: 8) {
+                        Text(p.name.isEmpty ? "Your name" : p.name).font(Fonts.display(24)).foregroundStyle(theme.ink)
+                        if p.isCreator { CreatorBadge(small: true) }
+                    }
                     Text(p.bio).foregroundStyle(theme.muted).multilineTextAlignment(.center)
                     TextLink("Edit name and bio") { editing = true }
                 }
@@ -71,8 +74,13 @@ struct ProfileView: View {
                     }
                     .card(padding: 14)
                 }
+                if state.profile.isCreator {
+                    creatorLinks
+                } else {
+                    BecomeCreatorCard()
+                }
                 myPrograms
-                SwitchRoleCard().id("links")
+                EmptyView().id("links")
                 // Lifter view: no Creator studio or Sales and payouts links here.
                 VStack(spacing: 0) {
                     LinkRow(title: "Appearance") { router.push(.appearance) }
@@ -105,10 +113,21 @@ struct ProfileView: View {
         }
     }
 
+    private var creatorLinks: some View {
+        VStack(spacing: 0) {
+            LinkRow(title: "Dashboard") { router.push(.dashboard) }
+            LinkRow(title: "Earnings") { router.push(.payouts) }
+            LinkRow(title: "Community") { router.push(.community) }
+            LinkRow(title: "Creator settings") { router.push(.creatorSettings) }
+            LinkRow(title: "Public storefront preview") { router.push(.creator("me")) }
+        }
+        .accessibilityIdentifier("creatorLinks")
+    }
+
     private var myPrograms: some View {
         let state = store.state
         let mine = Logic.draftList(state).filter { item in
-            if item.id == DRAFT_ID && !state.creator.setup && !item.draft.published { return false }
+            if item.id == DRAFT_ID && !state.profile.isCreator && !item.draft.published { return false }
             return true
         }
         return VStack(alignment: .leading, spacing: 10) {
@@ -134,7 +153,7 @@ struct ProfileView: View {
                 }
                 .card(padding: 12)
             }
-            Fine(state.creator.setup
+            Fine(state.profile.isCreator
                  ? "You’re a creator, so a published program is in Discover and can have a price."
                  : "A program you publish is free and shows on your profile. It is not listed in Discover.")
         }
@@ -262,35 +281,23 @@ struct EditNameSheet: View {
     }
 }
 
-/// "Demo both sides": switch between athlete and creator views without losing data.
-struct SwitchRoleCard: View {
-    @Environment(AppStore.self) private var store
+struct BecomeCreatorCard: View {
     @Environment(Router.self) private var router
     @Environment(\.theme) private var theme
     var body: some View {
-        let state = store.state
-        let creator = state.profile.role == .creator
         VStack(alignment: .leading, spacing: 8) {
-            Kicker("Demo both sides")
-            Text(creator ? "You’re in creator view" : "You’re in athlete view").font(.system(size: 18, weight: .bold)).foregroundStyle(theme.ink)
-            Text(creator || state.creator.setup ? "Switching keeps all your data. Nothing is cleared." : "First time, you’ll set up your creator profile. Your athlete data stays put.")
+            Kicker("Creator")
+            Text("Become a creator").font(.system(size: 18, weight: .bold)).foregroundStyle(theme.ink)
+            Text("Price your programs, show them in Discover, and see earnings. Your training profile stays the same.")
                 .font(.system(size: 14)).foregroundStyle(theme.muted)
             Button {
-                if creator {
-                    store.setRole(.lifter)
-                    router.reset(to: .today)
-                } else if !state.creator.setup {
-                    router.setupFromSwitch = true
-                    router.flow = .creatorSetup
-                } else {
-                    store.setRole(.creator)
-                    router.reset(to: .dashboard)
-                }
+                router.setupFromSwitch = true
+                router.flow = .creatorSetup
             } label: {
-                Label(creator ? "Switch to athlete view" : "Switch to creator view", systemImage: "arrow.left.arrow.right")
+                Label("Become a creator", systemImage: "star.fill")
             }
-            .buttonStyle(.ghostFull)
-            .accessibilityIdentifier("switchRole")
+            .buttonStyle(.primaryFull)
+            .accessibilityIdentifier("becomeCreator")
         }
         .card(highlight: true)
     }

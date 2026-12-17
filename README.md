@@ -77,7 +77,7 @@ Before a public release, replace the sample data and the placeholder payout and 
 
 ## What's in the app
 
-- **Onboarding:** splash, a role choice (lifter or creator), and lifter onboarding. Onboarding covers name, goal, experience, an **About you** step (gender, height and weight with validation and an imperial/metric toggle), schedule and equipment, and diet and allergies. It ends with suggested programs.
+- **Onboarding:** splash, then one setup for everyone (name, goal, experience, an **About you** step, schedule and equipment, diet and allergies). It ends with suggested programs. Creator is an upgrade from **You**, not a separate account.
 - **Athlete tabs:**
   - **Today:** the session, a week ring, and meals with eaten check-offs.
   - **Workouts:** set logging with previous bests, a rest timer, PR detection, and a celebration screen that can share to the feed.
@@ -96,14 +96,14 @@ Before a public release, replace the sample data and the placeholder payout and 
     - the training week is edited from Today’s progress tile, on the week screen
     - profile photo, stored on this phone
     - **My programs:** build and publish a free program. It shows on your profile, not in Discover. Creators can also set a price, and their programs are featured in Discover.
-- **Lifter Profile:** there are no Creator studio or Sales and payouts links. The "Switch to creator view" card stays, so a creator in athlete view can get back.
-- **Creator mode:** a teal theme with the gold Creator badge.
+- **You:** one profile. **Become a creator** unlocks pricing, Discover, the dashboard, and earnings. There is no athlete/creator tab switch.
+- **Creator tools** (after the upgrade): dashboard, programs, community replies, and earnings, opened from You. The gold Creator badge stays.
   - **Setup:** five steps covering profile, goals and specialties, style and audience, the payout placeholder, and review.
   - **Dashboard:** sample stats and a weekly revenue chart.
   - **Programs:** a multi-program builder (sessions, exercises, exercise library, optional meals you write yourself, price for creators, free preview, discount code), publish and unpublish, duplicate and delete. A program can be published with no meals.
   - **Community:** replies and pinned announcements.
   - **Earnings:** sample sales and payouts.
-  - **Profile:** Creator settings, a storefront preview, and the switch back to athlete view.
+  - **Profile:** one You screen, with creator settings and a storefront preview after the upgrade.
 
 ## Sample data and placeholders
 

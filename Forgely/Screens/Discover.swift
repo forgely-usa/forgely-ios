@@ -204,8 +204,8 @@ struct CreatorPageView: View {
                      name: state.creator.setup ? (state.creator.displayName.isEmpty ? (state.profile.name.isEmpty ? "You" : state.profile.name) : state.creator.displayName) : (state.profile.name.isEmpty ? "You" : state.profile.name),
                      handle: state.creator.setup ? (state.creator.handle.isEmpty ? handleFrom(state.creator.displayName) : state.creator.handle) : "@you",
                      hue: state.creator.setup ? 170 : 22,
-                     kind: state.creator.setup ? "creator" : "lifter",
-                     focus: state.creator.setup ? "Your studio" : "Lifter",
+                     kind: state.profile.isCreator ? "creator" : "lifter",
+                     focus: state.profile.isCreator ? "Your studio" : "Lifter",
                      bio: state.creator.bio.isEmpty ? state.profile.bio : state.creator.bio)
             : Logic.getPerson(state.profile, creatorId)
         Screen {
@@ -216,7 +216,7 @@ struct CreatorPageView: View {
                 Text(person.bio).foregroundStyle(theme.ink).multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity)
-            if isMe && (person.kind == "creator" || state.creator.setup) {
+            if isMe && state.profile.isCreator {
                 Fine("Storefront preview: this is what lifters see. Only published programs are listed for them.")
             } else if isMe {
                 Fine("Programs you publish show here. They are not listed in Discover.")

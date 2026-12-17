@@ -351,6 +351,8 @@ struct Profile: Codable, Hashable {
     /// Filename in Application Support, not image bytes.
     var avatarFile: String?
     var weekSchedule = WeekSchedule.standard
+    /// Unlocks pricing, Discover featuring, and the earnings dashboard. Not a separate account.
+    var isCreator = false
 
     init() {}
 
@@ -374,6 +376,7 @@ struct Profile: Codable, Hashable {
         bodyStatsSet = c.value(.bodyStatsSet, d.bodyStatsSet)
         avatarFile = c.value(.avatarFile, d.avatarFile)
         weekSchedule = c.value(.weekSchedule, d.weekSchedule).normalized()
+        isCreator = c.value(.isCreator, d.isCreator)
     }
 }
 
@@ -475,6 +478,24 @@ struct AppState: Codable, Hashable {
         statsSeeded = c.value(.statsSeeded, d.statsSeeded)
         accent = c.value(.accent, d.accent)
         appearance = c.value(.appearance, d.appearance)
+        AppState.reconcileIdentity(&profile, &creator)
+    }
+
+    /// One person, one name, photo, and bio. Lifter fields win; creator fields fill the gaps.
+    /// Anyone who already had creator setup or the creator role stays a creator.
+    static func reconcileIdentity(_ profile: inout Profile, _ creator: inout CreatorProfile) {
+        if profile.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            profile.name = creator.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        if profile.bio.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            profile.bio = creator.bio
+        }
+        if profile.avatarFile == nil || profile.avatarFile?.isEmpty == true {
+            profile.avatarFile = creator.avatarFile
+        }
+        if creator.setup || profile.role == .creator {
+            profile.isCreator = true
+        }
     }
 
     /// Older saves may omit sessions. Meals are optional and are never filled in with samples.

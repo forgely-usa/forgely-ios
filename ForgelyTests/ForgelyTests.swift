@@ -136,6 +136,78 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(state?.draft.mealPlan.count, 7)
         XCTAssertFalse(state?.draft.sessions.isEmpty ?? true)
         XCTAssertEqual(state?.weightLog, [])
+        XCTAssertEqual(state?.profile.weekSchedule, .standard)
+        XCTAssertNil(state?.profile.avatarFile)
+        XCTAssertNil(state?.creator.avatarFile)
+        XCTAssertEqual(state?.accent, .ember)
+        XCTAssertEqual(state?.appearance, .dark)
+    }
+
+    func testCustomWeekMovesSessionAndKeepsGroceryTotals() {
+        let program = Catalog.programs.first { $0.id == "ember" }!
+        var state = AppState()
+        state.week = 4
+        let before = Logic.buildGrocery(program, state, currentWeekKey: Logic.weekKey(program.id, state.week))
+        state.profile.weekSchedule = WeekSchedule.standard.swapping(2, 3)
+        XCTAssertEqual(Logic.trainingDay(program, weekday: 3, state.profile)?.name, "Legs")
+        XCTAssertEqual(Logic.trainingDay(program, weekday: 2, state.profile)?.name, "Upper")
+        XCTAssertEqual(state.profile.weekSchedule.weekday(forProgramDay: 2), 3)
+        let after = Logic.buildGrocery(program, state, currentWeekKey: Logic.weekKey(program.id, state.week))
+        func totals(_ lines: [Logic.GroceryLine]) -> [String: Double] {
+            var map: [String: Double] = [:]
+            for line in lines { map[line.ingredientId, default: 0] += line.amount }
+            return map
+        }
+        let left = totals(before)
+        let right = totals(after)
+        XCTAssertEqual(Set(left.keys), Set(right.keys))
+        for key in left.keys {
+            XCTAssertEqual(left[key] ?? 0, right[key] ?? 0, accuracy: 0.001, "quantity for \(key)")
+        }
+        XCTAssertEqual(Logic.weekdayOrder(program, Profile()), [0, 1, 2, 3, 4, 5, 6])
+        XCTAssertEqual(WeekSchedule(slots: [0, 0, 0, 0, 0, 0, 0]).normalized(), .standard)
+    }
+
+    func testCustomWeekRoundTripsAndLogsStayOnTheSession() throws {
+        let persistence = tempPersistence()
+        let store = AppStore(persistence: persistence)
+        store.onboard(lifter())
+        store.patchProfile { $0.weekSchedule = WeekSchedule.standard.swapping(4, 6) }
+        store.setAccent(.ocean)
+        store.setAppearance(.light)
+        store.state.profile.avatarFile = "avatar.jpg"
+        let program = Logic.getProgram(store.state, "ember") ?? Catalog.programs[0]
+        store.startProgram(program.id, price: program.price, weeks: program.weeks, purchase: true)
+        let legs = program.days.firstIndex { $0.name == "Legs" } ?? 2
+        let key = Logic.sessionKey(program.id, store.state.week, legs)
+        store.state.logs[key] = SessionLog(sets: [:], completed: true, startedAt: 1, finishedAt: 2)
+        let reloaded = AppStore(persistence: persistence)
+        XCTAssertEqual(reloaded.state.profile.weekSchedule, store.state.profile.weekSchedule)
+        XCTAssertEqual(reloaded.state.profile.avatarFile, "avatar.jpg")
+        XCTAssertEqual(reloaded.state.accent, .ocean)
+        XCTAssertEqual(reloaded.state.appearance, .light)
+        XCTAssertEqual(reloaded.state.logs[key]?.completed, true)
+        XCTAssertEqual(Logic.trainingDay(program, weekday: reloaded.state.profile.weekSchedule.weekday(forProgramDay: legs), reloaded.state.profile)?.name, "Legs")
+        persistence.clear()
+    }
+
+    func testDeletingAPostRemovesItsPhotoFile() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("forgely-media-\(UUID().uuidString)", isDirectory: true)
+        MediaFiles.rootOverride = folder
+        defer { MediaFiles.rootOverride = nil; try? FileManager.default.removeItem(at: folder) }
+        let name = try MediaFiles.write(Data("jpeg".utf8), name: "post.jpg")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: MediaFiles.fileURL(name).path))
+        let store = AppStore(state: AppState(), persistence: nil)
+        store.addPost(FeedPost(id: "p1", programId: "ember", authorId: "me", kind: "note", pinned: nil, time: "Now", text: "Photo", kudos: 0, stats: nil, image: name, comments: []))
+        store.deletePost("p1")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: MediaFiles.fileURL(name).path))
+        XCTAssertTrue(store.state.userPosts.isEmpty)
+        let avatar = try MediaFiles.write(Data("face".utf8), name: "../avatar.jpg")
+        XCTAssertFalse(avatar.contains("/"))
+        store.setAvatar(avatar, creator: false)
+        store.reset()
+        XCTAssertNil(store.state.profile.avatarFile)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: MediaFiles.directory().path))
     }
 
     func testOnboardingSeedsSampleAndStartEntry() {

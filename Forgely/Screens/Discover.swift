@@ -40,7 +40,7 @@ struct ProgramCard: View {
             VStack(alignment: .leading, spacing: 8) {
                 CoverView(program: program, height: 120)
                 HStack(spacing: 8) {
-                    AvatarView(name: creator.name, hue: creator.hue, size: 24)
+                    AvatarView(name: creator.name, hue: creator.hue, size: 24, photoFile: Logic.avatarFile(for: program.creatorId, state))
                     Text(creator.name).font(.system(size: 14, weight: .medium)).foregroundStyle(theme.muted)
                     if program.creatorId == "me" { CreatorBadge(small: true) }
                     Spacer()
@@ -73,7 +73,7 @@ struct ProgramDetailView: View {
                 Text(program.tagline).font(Fonts.display(22)).foregroundStyle(theme.ink)
                 Button { router.push(.creator(program.creatorId)) } label: {
                     HStack(spacing: 10) {
-                        AvatarView(name: creator.name, hue: creator.hue, size: 36)
+                        AvatarView(name: creator.name, hue: creator.hue, size: 36, photoFile: Logic.avatarFile(for: program.creatorId, state))
                         VStack(alignment: .leading) {
                             Text(creator.name).font(.system(size: 16, weight: .semibold)).foregroundStyle(theme.ink)
                             Text(creator.handle).font(.system(size: 13)).foregroundStyle(theme.muted)
@@ -114,7 +114,8 @@ struct ProgramDetailView: View {
                 Fine(program.price > 0 ? "One-time purchase." : "Free to follow.")
                 SectionHead("A week")
                 ForEach(0..<7, id: \.self) { index in
-                    let day = program.days[index]
+                    let slot = Logic.trainingSlot(program, weekday: index, state.profile) ?? index
+                    let day = program.days[min(slot, program.days.count - 1)]
                     HStack {
                         Text(WEEKDAY_SHORT[index]).font(.system(size: 13, weight: .bold)).foregroundStyle(theme.gold).frame(width: 40, alignment: .leading)
                         VStack(alignment: .leading) {
@@ -185,7 +186,7 @@ struct CreatorPageView: View {
             : Logic.getPerson(state.profile, creatorId)
         Screen {
             VStack(spacing: 8) {
-                AvatarView(name: person.name, hue: person.hue, size: 80)
+                AvatarView(name: person.name, hue: person.hue, size: 80, photoFile: isMe ? (state.creator.avatarFile ?? state.profile.avatarFile) : nil)
                 HStack { Text(person.name).font(Fonts.display(26)).foregroundStyle(theme.ink); if person.kind == "creator" { CreatorBadge(small: true) } }
                 Text(person.handle).foregroundStyle(theme.muted)
                 Text(person.bio).foregroundStyle(theme.ink).multilineTextAlignment(.center)

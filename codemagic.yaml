@@ -97,10 +97,17 @@ workflows:
           if [ -n "${APP_STORE_APPLE_ID:-}" ]; then
             LATEST=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" --all-versions || true)
           fi
+          # TestFlight already has 1.0 (9). Never upload that number or anything lower.
+          # If App Store Connect can be queried, use latest + 1. Otherwise use Codemagic's
+          # BUILD_NUMBER, then raise it to at least 10.
+          FLOOR=10
           if [[ "$LATEST" =~ ^[0-9]+$ ]]; then
             NEXT=$((LATEST + 1))
           else
-            NEXT=$BUILD_NUMBER
+            NEXT=${BUILD_NUMBER:-$FLOOR}
+          fi
+          if [ "$NEXT" -lt "$FLOOR" ]; then
+            NEXT=$FLOOR
           fi
           echo "Build number: $NEXT"
           # MARKETING_VERSION stays at the value in project.yml (1.0).

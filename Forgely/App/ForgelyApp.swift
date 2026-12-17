@@ -26,7 +26,7 @@ struct ForgelyApp: App {
     }
 }
 
-enum Tab: Hashable { case today, discover, feed, grocery, profile, dashboard, programs, earnings }
+enum Tab: Hashable { case today, discover, feed, profile, dashboard, programs, earnings }
 
 enum Route: Hashable {
     case program(String)
@@ -37,6 +37,9 @@ enum Route: Hashable {
     case workout(programId: String, week: Int, day: Int)
     case week
     case day(Int)
+    case shopping
+    case trainingWeek
+    case appearance
     case notifications
     case studio(String)
     case creatorSettings
@@ -86,11 +89,20 @@ final class Router {
 struct RootView: View {
     @Environment(AppStore.self) private var store
     @Environment(Router.self) private var router
+    @Environment(\.colorScheme) private var systemScheme
+
+    private var resolvedScheme: ColorScheme {
+        switch store.state.appearance {
+        case .light: .light
+        case .dark: .dark
+        case .system: systemScheme
+        }
+    }
 
     var body: some View {
         let inFlow = router.flow != nil || !store.state.onboarded
         let creatorTheme = (router.flow == nil && store.state.onboarded && store.state.profile.role == .creator) || router.flow == .creatorSetup
-        let theme: Theme = creatorTheme ? .creator : .athlete
+        let theme = Theme.make(creator: creatorTheme, accent: store.state.accent, scheme: resolvedScheme)
         ZStack(alignment: .bottom) {
             if inFlow {
                 OnboardingFlow()
@@ -107,7 +119,7 @@ struct RootView: View {
         }
         .overlay(alignment: .top) {
             if creatorTheme {
-                LinearGradient(colors: [Color(hex: 0x2fd6b6), Color(hex: 0xf2c46d)], startPoint: .leading, endPoint: .trailing)
+                LinearGradient(colors: [theme.accent, theme.gold], startPoint: .leading, endPoint: .trailing)
                     .frame(height: 3)
                     .ignoresSafeArea(edges: .top)
             }
@@ -115,7 +127,7 @@ struct RootView: View {
         .animation(.easeOut(duration: 0.2), value: store.toast)
         .environment(\.theme, theme)
         .tint(theme.accent)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(store.state.appearance == .system ? nil : resolvedScheme)
         .sheet(item: Binding(get: { store.celebration }, set: { store.celebration = $0 })) { celebration in
             CelebrationView(celebration: celebration).environment(\.theme, theme)
         }
@@ -134,6 +146,9 @@ struct RouteView: View {
         case let .workout(programId, week, day): WorkoutView(programId: programId, week: week, dayIndex: day)
         case .week: WeekView()
         case let .day(index): DayView(dayIndex: index)
+        case .shopping: GroceryView()
+        case .trainingWeek: TrainingWeekView()
+        case .appearance: AppearanceSettingsView()
         case .notifications: NotificationsView()
         case let .studio(id): StudioView(programId: id)
         case .creatorSettings: CreatorSettingsView()
@@ -162,12 +177,12 @@ struct AthleteTabs: View {
             TabStack(tab: .today) { TodayView() }.tabItem { Label("Today", systemImage: "flame") }.tag(Tab.today)
             TabStack(tab: .discover) { DiscoverView() }.tabItem { Label("Discover", systemImage: "safari") }.tag(Tab.discover)
             TabStack(tab: .feed) { FeedView() }.tabItem { Label("Feed", systemImage: "text.alignleft") }.tag(Tab.feed)
-            TabStack(tab: .grocery) { GroceryView() }.tabItem { Label("Grocery", systemImage: "bag") }.tag(Tab.grocery)
             TabStack(tab: .profile) { ProfileView() }.tabItem { Label("You", systemImage: "person") }.tag(Tab.profile)
         }
         .toolbarBackground(theme.card.opacity(0.96), for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
-        .onAppear { if ![.today, .discover, .feed, .grocery, .profile].contains(router.tab) { router.tab = .today } }
+        .toolbarColorScheme(theme.colorScheme == .dark ? .dark : .light, for: .tabBar)
+        .onAppear { if ![.today, .discover, .feed, .profile].contains(router.tab) { router.tab = .today } }
     }
 }
 
@@ -185,6 +200,7 @@ struct CreatorTabs: View {
         }
         .toolbarBackground(theme.card.opacity(0.96), for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
+        .toolbarColorScheme(theme.colorScheme == .dark ? .dark : .light, for: .tabBar)
         .onAppear { if ![.dashboard, .programs, .feed, .earnings, .profile].contains(router.tab) { router.tab = .dashboard } }
     }
 }

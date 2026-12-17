@@ -70,8 +70,8 @@ Upload requirements already in the project:
   - `ITSAppUsesNonExemptEncryption` is `NO`, so TestFlight won't ask about encryption.
   - The launch screen uses `UILaunchScreen` with `LaunchBackground` and `LaunchLogo`.
   - The app is portrait only.
-- **Version:** 1.0 (build 1 by default).
-- **Privacy strings:** none are needed, because the app doesn't use the camera, photo library, location, notifications, or HealthKit.
+- **Version:** 1.0 (build 10). Codemagic still replaces the build number at upload time, and will not go below 10, so the next TestFlight build is newer than 1.0 (9).
+- **Privacy strings:** none. Profile and feed photos use the system photo picker, which does not need a camera or photo-library permission. The app still does not use location, notifications, or HealthKit.
 
 Before a public release, replace the sample data and the placeholder payout and checkout screens with real services. You'll also need a privacy policy.
 
@@ -83,8 +83,8 @@ Before a public release, replace the sample data and the placeholder payout and 
   - **Workouts:** set logging with previous bests, a rest timer, PR detection, and a celebration screen that can share to the feed.
   - **Week and day views, and recipes:** each recipe has a servings scaler.
   - **Discover:** sample programs plus published creator programs, with program detail and a checkout confirmation.
-  - **Feed:** kudos, comments, hide and block.
-  - **Grocery:** the list is built from the week's meals, with aisles, check-offs, add and remove.
+  - **Feed:** kudos, comments, hide and block, and a photo on your own posts.
+  - **Shopping list:** opened from Today’s meals or the week view. Same list as before: aisles, check-offs, add and remove. It is not a tab.
   - **Profile:**
     - body stats card
     - weight log table, with change from the previous entry, add for any past date, and delete
@@ -92,7 +92,8 @@ Before a public release, replace the sample data and the placeholder payout and 
     - Epley estimated-1RM strength charts for bench, squat, deadlift and overhead press, with a lift picker, recent top sets and a log form
     - logged workout sets merged in automatically
     - sample history that is flagged and can be cleared
-    - personal records, notifications, edit setup and reset
+    - personal records, training week, appearance, notifications, edit setup and reset
+    - profile photo, stored on this phone
 - **Lifter Profile:** there are no Creator studio or Sales and payouts links. The "Switch to creator view" card stays, so a creator in athlete view can get back.
 - **Creator mode:** a teal theme with the gold Creator badge.
   - **Setup:** five steps covering profile, goals and specialties, style and audience, the payout placeholder, and review.
@@ -109,10 +110,11 @@ Before a public release, replace the sample data and the placeholder payout and 
 - If saved state has no body stats yet, it falls back to defaults: Prefer not to say, 175 cm, 75 kg.
 - Creator setup adds an **Iron Basics** sample program. Dashboard numbers, sales and payouts are generated sample figures.
 - Checkout records the unlock locally and charges nothing. The payout account is a placeholder that collects no bank, card or tax details.
-- Not ported yet: photo uploads (profile, meal and progress photos) and the system fonts. The web build uses the Outfit and Bricolage Grotesque fonts.
+- Profile photos and feed photos are saved as compressed JPEGs in Application Support, not inside the JSON. Reset this phone deletes them. Meal photos and the system fonts are still not ported. The web build uses the Outfit and Bricolage Grotesque fonts.
+- Appearance (Profile or the creator Profile) can switch the accent, including the original Ember orange, and choose System, Light, or Dark. Dark is the default.
 
 ## CI
 
-- **`.github/workflows/linux.yml`** runs on every push to `main` on Ubuntu. It turns any `*.b64` asset into its PNG, then runs the 13 unit tests (Epley, conversions, validation, persistence and migration, the store, and creator stats parity with the web build) against the model layer with `scripts/linux-tests.sh`. You can run that script locally with any Swift 5.9+ toolchain.
+- **`.github/workflows/linux.yml`** runs on every push to `main` on Ubuntu. It turns any `*.b64` asset into its PNG, then runs the unit tests (Epley, conversions, validation, persistence and migration, the training week, the store, and creator stats parity with the web build) against the model layer with `scripts/linux-tests.sh`. You can run that script locally with any Swift 5.9+ toolchain.
 - **`.github/workflows/ios.yml`** runs on macOS. It regenerates the project with XcodeGen, then builds and tests the full app in the iOS Simulator (`xcodebuild test`). It also captures demo screenshots with the `-demo <scene>` launch argument into `docs/screenshots/` and commits them back. Start it manually from the Actions tab. GitHub hadn't assigned a macOS runner to this new account when the repo was set up, so it isn't triggered on push yet.
 - `Forgely.xcodeproj` is committed. It was generated by XcodeGen 2.47.0 from `project.yml`.

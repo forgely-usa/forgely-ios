@@ -18,6 +18,71 @@ enum Units: String, Codable, CaseIterable { case imperial, metric }
 enum LiftId: String, Codable, CaseIterable, Identifiable { case bench, squat, deadlift, ohp; var id: String { rawValue } }
 enum PayoutCadence: String, Codable { case weekly, monthly }
 
+/// Accent presets. Ember is the original orange. Stored by raw value so older saves fall back to it.
+enum AccentColor: String, Codable, CaseIterable, Identifiable {
+    case ember, copper, gold, sage, teal, ocean, berry, violet
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .ember: "Ember"
+        case .copper: "Copper"
+        case .gold: "Gold"
+        case .sage: "Sage"
+        case .teal: "Teal"
+        case .ocean: "Ocean"
+        case .berry: "Berry"
+        case .violet: "Violet"
+        }
+    }
+}
+
+/// Dark is the default so existing installs stay as they look today until the user changes it.
+enum AppearanceMode: String, Codable, CaseIterable, Identifiable {
+    case system, light, dark
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .system: "System"
+        case .light: "Light"
+        case .dark: "Dark"
+        }
+    }
+}
+
+/// Which program day shows on each calendar weekday.
+/// `slots[0]` is Monday's program-day index. Identity is the program as written (Monday through Sunday),
+/// which is what every existing save keeps.
+struct WeekSchedule: Codable, Hashable {
+    var slots: [Int]
+
+    static let standard = WeekSchedule(slots: [0, 1, 2, 3, 4, 5, 6])
+
+    var isStandard: Bool { normalized().slots == Self.standard.slots }
+
+    func normalized() -> WeekSchedule {
+        guard slots.count == 7, Set(slots) == Set(0..<7) else { return .standard }
+        return self
+    }
+
+    func programDay(on weekday: Int) -> Int {
+        let slots = normalized().slots
+        guard slots.indices.contains(weekday) else { return min(max(weekday, 0), 6) }
+        return slots[weekday]
+    }
+
+    func weekday(forProgramDay day: Int) -> Int {
+        normalized().slots.firstIndex(of: day) ?? min(max(day, 0), 6)
+    }
+
+    /// Swap two weekdays, so a session (and its meals) moves to another day of the week.
+    func swapping(_ weekday: Int, _ other: Int) -> WeekSchedule {
+        var next = normalized()
+        guard next.slots.indices.contains(weekday), next.slots.indices.contains(other), weekday != other else { return next }
+        next.slots.swapAt(weekday, other)
+        return next
+    }
+}
+
 // MARK: - Sample catalog types
 
 struct Ingredient: Codable, Hashable { var id: String; var name: String; var amount: Double; var unit: String; var aisle: String }
@@ -192,6 +257,8 @@ struct CreatorProfile: Codable, Hashable {
     var levels: [Level] = [.beginner, .intermediate]
     var payoutName = ""
     var payoutCadence: PayoutCadence = .monthly
+    /// Filename in Application Support, not image bytes.
+    var avatarFile: String?
 
     init() {}
 
@@ -208,6 +275,7 @@ struct CreatorProfile: Codable, Hashable {
         levels = c.value(.levels, d.levels)
         payoutName = c.value(.payoutName, d.payoutName)
         payoutCadence = c.value(.payoutCadence, d.payoutCadence)
+        avatarFile = c.value(.avatarFile, d.avatarFile)
     }
 }
 
@@ -227,6 +295,9 @@ struct Profile: Codable, Hashable {
     var heightCm: Double = BodyDefaults.heightCm
     var weightKg: Double = BodyDefaults.weightKg
     var bodyStatsSet = false
+    /// Filename in Application Support, not image bytes.
+    var avatarFile: String?
+    var weekSchedule = WeekSchedule.standard
 
     init() {}
 
@@ -248,6 +319,8 @@ struct Profile: Codable, Hashable {
         heightCm = c.value(.heightCm, d.heightCm)
         weightKg = c.value(.weightKg, d.weightKg)
         bodyStatsSet = c.value(.bodyStatsSet, d.bodyStatsSet)
+        avatarFile = c.value(.avatarFile, d.avatarFile)
+        weekSchedule = c.value(.weekSchedule, d.weekSchedule).normalized()
     }
 }
 
@@ -308,6 +381,8 @@ struct AppState: Codable, Hashable {
     var weightLog: [WeightEntry] = []
     var liftLog: [LiftEntry] = []
     var statsSeeded = false
+    var accent: AccentColor = .ember
+    var appearance: AppearanceMode = .dark
 
     init() {}
 
@@ -341,6 +416,8 @@ struct AppState: Codable, Hashable {
         weightLog = c.value(.weightLog, d.weightLog)
         liftLog = c.value(.liftLog, d.liftLog)
         statsSeeded = c.value(.statsSeeded, d.statsSeeded)
+        accent = c.value(.accent, d.accent)
+        appearance = c.value(.appearance, d.appearance)
     }
 
     /// Mirrors normalizeDraft in store.tsx: a valid 7x4 meal plan and at least one session.

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // MARK: - Text styles
 
@@ -158,7 +159,7 @@ struct ScreenBackground: ViewModifier {
                 .ignoresSafeArea()
             )
             .toolbarBackground(theme.bg, for: .navigationBar)
-            .toolbarColorScheme(.dark, for: .navigationBar)
+            .toolbarColorScheme(theme.colorScheme == .dark ? .dark : .light, for: .navigationBar)
     }
 }
 
@@ -384,13 +385,46 @@ struct AvatarView: View {
     var name: String
     var hue: Double
     var size: CGFloat = 40
+    var photoFile: String? = nil
     var body: some View {
         let initials = name.split(separator: " ").prefix(2).compactMap { $0.first.map(String.init) }.joined()
         ZStack {
-            Circle().fill(LinearGradient(colors: [Color.hue(hue), Color.hue(hue + 30).opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing))
-            Text(initials.isEmpty ? "Y" : initials).font(.system(size: size * 0.38, weight: .bold)).foregroundStyle(.white)
+            if let photoFile, let image = LocalImages.uiImage(photoFile) {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Circle().fill(LinearGradient(colors: [Color.hue(hue), Color.hue(hue + 30).opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                Text(initials.isEmpty ? "Y" : initials).font(.system(size: size * 0.38, weight: .bold)).foregroundStyle(.white)
+            }
         }
         .frame(width: size, height: size)
+        .clipShape(Circle())
+    }
+}
+
+enum LocalImages {
+    /// Downscale and compress before anything is written. Avatars stay smaller than feed photos.
+    static func saveJPEG(_ data: Data, maxPixel: CGFloat) -> String? {
+        guard let jpeg = resizedJPEG(data, maxPixel: maxPixel, quality: 0.72), !jpeg.isEmpty else { return nil }
+        return try? MediaFiles.write(jpeg, name: Logic.uid("img") + ".jpg")
+    }
+
+    static func uiImage(_ name: String) -> UIImage? {
+        let url = MediaFiles.fileURL(name)
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return UIImage(contentsOfFile: url.path)
+    }
+
+    private static func resizedJPEG(_ data: Data, maxPixel: CGFloat, quality: CGFloat) -> Data? {
+        guard let image = UIImage(data: data), image.size.width > 0, image.size.height > 0 else { return nil }
+        let longest = max(image.size.width, image.size.height)
+        let scale = min(1, maxPixel / longest)
+        let size = CGSize(width: max(1, floor(image.size.width * scale)), height: max(1, floor(image.size.height * scale)))
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        let rendered = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+        return rendered.jpegData(compressionQuality: quality)
     }
 }
 

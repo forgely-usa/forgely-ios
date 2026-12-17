@@ -41,3 +41,40 @@ struct StatePersistence {
     func clear() { try? FileManager.default.removeItem(at: fileURL) }
 }
 
+/// JPEG files next to state.json. Posts and avatars store the filename only.
+enum MediaFiles {
+    /// Tests point this at a temp folder. The app leaves it nil and uses Application Support.
+    nonisolated(unsafe) static var rootOverride: URL?
+
+    static func supportDirectory() -> URL {
+        if let rootOverride { return rootOverride }
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
+        return base.appendingPathComponent("Forgely", isDirectory: true)
+    }
+
+    static func directory() -> URL {
+        supportDirectory().appendingPathComponent("images", isDirectory: true)
+    }
+
+    static func fileURL(_ name: String) -> URL {
+        directory().appendingPathComponent((name as NSString).lastPathComponent)
+    }
+
+    static func write(_ data: Data, name: String) throws -> String {
+        let safe = (name as NSString).lastPathComponent
+        guard !safe.isEmpty, safe != ".", safe != ".." else { throw CocoaError(.fileWriteInvalidFileName) }
+        try FileManager.default.createDirectory(at: directory(), withIntermediateDirectories: true)
+        try data.write(to: directory().appendingPathComponent(safe), options: .atomic)
+        return safe
+    }
+
+    static func delete(_ name: String?) {
+        guard let name, !name.isEmpty else { return }
+        try? FileManager.default.removeItem(at: fileURL(name))
+    }
+
+    static func deleteAll() {
+        try? FileManager.default.removeItem(at: directory())
+    }
+}
+

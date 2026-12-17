@@ -70,7 +70,7 @@ Upload requirements already in the project:
   - `ITSAppUsesNonExemptEncryption` is `NO`, so TestFlight won't ask about encryption.
   - The launch screen uses `UILaunchScreen` with `LaunchBackground` and `LaunchLogo`.
   - The app is portrait only.
-- **Version:** starts at 1.0.1 in the project. Each Codemagic upload also sets the version from the build number. Build 17 is **1.0.1**, 18 is **1.0.2**, through 25 as **1.0.9**, then 26 is **1.1**. The build number still will not go below 10. `VERSION_BASE_BUILD` in `codemagic.yaml` is 17, the first build on this scheme. The mapping lives in `scripts/marketing-version.sh` (`bash scripts/marketing-version.sh --self-check`).
+- **Version:** starts at 0.1 in the project. Each Codemagic upload also sets the version from the build number. Build 13 is **0.1**, 14 is **0.1.1**, through 22 as **0.1.9**, then 23 is **0.2**. The build number still will not go below 10. `VERSION_BASE_BUILD` in `codemagic.yaml` is 13, the first build on this scheme. The mapping lives in `scripts/marketing-version.sh` (`bash scripts/marketing-version.sh --self-check`).
 - **Privacy strings:** none. Profile and feed photos use the system photo picker, which does not need a camera or photo-library permission. The app still does not use location, notifications, or HealthKit.
 
 Before a public release, replace the sample data and the placeholder payout and checkout screens with real services. You'll also need a privacy policy.

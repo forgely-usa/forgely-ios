@@ -56,7 +56,6 @@ struct LifterOnboardingView: View {
     @State private var goal: Goal?
     @State private var experience: Experience?
     @State private var days = 4
-    @State private var weekSchedule = WeekSchedule.standard
     @State private var equipment: Equipment = .full
     @State private var diet: Diet = .any
     @State private var allergies: [String] = []
@@ -85,7 +84,6 @@ struct LifterOnboardingView: View {
         p.goal = goal
         p.experience = experience
         p.daysPerWeek = days
-        p.weekSchedule = weekSchedule.normalized()
         p.equipment = equipment
         p.diet = diet
         p.allergies = allergies
@@ -129,7 +127,6 @@ struct LifterOnboardingView: View {
         goal = s.onboarded ? s.profile.goal : nil
         experience = s.onboarded ? s.profile.experience : nil
         days = s.profile.daysPerWeek
-        weekSchedule = s.profile.weekSchedule.normalized()
         equipment = s.profile.equipment
         diet = s.profile.diet
         allergies = s.profile.allergies
@@ -176,8 +173,8 @@ struct LifterOnboardingView: View {
             BodyStatsFields(form: $body_)
         case 4:
             Kicker("Schedule")
-            Headline("Your week, and where you train.")
-            Lede("Pick how many days you want. Then move a row to put a session on another weekday, or to drop a rest day into the middle of the week. Meals move with that day.")
+            Headline("How often, and where you train.")
+            Lede("Pick how many days you want, and the equipment you have. The week starts Monday through Sunday. You can move a session to another weekday later from Today.")
             HStack(spacing: 10) {
                 ForEach([3, 4, 5, 6], id: \.self) { value in
                     Button { days = value } label: {
@@ -190,8 +187,7 @@ struct LifterOnboardingView: View {
                     .buttonStyle(.plain)
                 }
             }
-            Fine("\(days) days is used to suggest programs. The list is the week itself. Leave it in order and each program stays as it was written, Monday through Sunday.")
-            WeekScheduleEditor(schedule: $weekSchedule, program: Logic.getProgram(store.state, store.state.activeProgramId))
+            Fine("\(days) days is used to suggest programs.")
             ForEach(Equipment.allCases) { item in OptionRow(title: item.label, on: equipment == item) { equipment = item } }
         case 5:
             Kicker("Food")
@@ -274,57 +270,6 @@ struct BodyStatsFields: View {
             LabeledField(label: "", placeholder: "", text: $form.wt, keyboard: .decimalPad, suffix: BodyStats.weightUnit(form.units)).accessibilityIdentifier("weight")
             if touchedWeight, let error = parsed.weightError { FieldError(text: error) }
         }
-    }
-}
-
-struct WeekScheduleEditor: View {
-    @Environment(\.theme) private var theme
-    @Binding var schedule: WeekSchedule
-    var program: Program?
-
-    var body: some View {
-        let current = schedule.normalized()
-        VStack(spacing: 8) {
-            ForEach(0..<7, id: \.self) { weekday in
-                let slot = current.programDay(on: weekday)
-                let title = rowTitle(slot)
-                HStack(spacing: 10) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(WEEKDAYS[weekday]).font(.system(size: 13, weight: .semibold)).foregroundStyle(theme.gold)
-                        Text(title.name).font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.ink)
-                        Text(title.detail).font(.system(size: 13)).foregroundStyle(theme.muted).lineLimit(2)
-                    }
-                    Spacer(minLength: 8)
-                    VStack(spacing: 6) {
-                        Button { schedule = current.swapping(weekday, weekday - 1) } label: {
-                            Image(systemName: "chevron.up").frame(width: 36, height: 32)
-                        }
-                        .disabled(weekday == 0)
-                        .accessibilityLabel("Move \(title.name) earlier")
-                        Button { schedule = current.swapping(weekday, weekday + 1) } label: {
-                            Image(systemName: "chevron.down").frame(width: 36, height: 32)
-                        }
-                        .disabled(weekday == 6)
-                        .accessibilityLabel("Move \(title.name) later")
-                    }
-                    .buttonStyle(.ghostSmall)
-                    .foregroundStyle(theme.ink)
-                }
-                .card(padding: 14)
-            }
-            if !current.isStandard {
-                Button("Reset to Monday–Sunday") { schedule = .standard }.buttonStyle(.ghostFull)
-            }
-        }
-    }
-
-    private func rowTitle(_ slot: Int) -> (name: String, detail: String) {
-        if let program, program.days.indices.contains(slot) {
-            let day = program.days[slot]
-            if day.exercises.isEmpty { return (day.name, day.focus) }
-            return (day.name, "\(day.exercises.count) lifts · \(day.minutes) min")
-        }
-        return ("Day \(slot + 1) of the plan", "This day of the program, including its meals.")
     }
 }
 

@@ -147,6 +147,28 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(state?.appearance, .dark)
     }
 
+    func testOnboardingKeepsTheDefaultWeekAndALaterReorder() {
+        let store = AppStore(state: AppState(), persistence: nil)
+        var first = lifter()
+        first.daysPerWeek = 4
+        first.equipment = .home
+        XCTAssertEqual(first.weekSchedule, .standard)
+        store.onboard(first)
+        XCTAssertEqual(store.state.profile.weekSchedule, .standard)
+        XCTAssertEqual(store.state.profile.daysPerWeek, 4)
+        XCTAssertEqual(store.state.profile.equipment, .home)
+
+        let moved = WeekSchedule.standard.swapping(0, 2)
+        store.patchProfile { $0.weekSchedule = moved }
+        var again = store.state.profile
+        again.daysPerWeek = 5
+        again.equipment = .full
+        store.onboard(again)
+        XCTAssertEqual(store.state.profile.daysPerWeek, 5)
+        XCTAssertEqual(store.state.profile.equipment, .full)
+        XCTAssertEqual(store.state.profile.weekSchedule, moved)
+    }
+
     func testCustomWeekMovesSessionAndKeepsGroceryTotals() {
         let program = Catalog.programs.first { $0.id == "ember" }!
         var state = AppState()

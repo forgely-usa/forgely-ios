@@ -110,11 +110,10 @@ workflows:
             NEXT=$FLOOR
           fi
           echo "Build number: $NEXT"
-          # First upload that uses this marketing-version scheme.
-          # TestFlight already has build 10 as 1.0 (10). The next build, 11, is 0.1.
-          # 12 is 0.1.1, … 20 is 0.1.9, 21 is 0.2, and so on.
-          # n is never negative, so an unexpectedly low NEXT still ships as 0.1.
-          VERSION_BASE_BUILD=13
+          # First upload that uses this marketing-version scheme (above 1.0 so TestFlight surfaces it).
+          # Build 17 is 1.0.1, 18 is 1.0.2, … 25 is 1.0.9, 26 is 1.1, and so on.
+          # n is never negative, so an unexpectedly low NEXT still ships as 1.0.1.
+          VERSION_BASE_BUILD=17
           N=$((NEXT - VERSION_BASE_BUILD))
           if [ "$N" -lt 0 ]; then
             N=0

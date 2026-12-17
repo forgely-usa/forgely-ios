@@ -223,7 +223,6 @@ struct CreatorProfileView: View {
             .card(padding: 14)
             SwitchRoleCard()
             VStack(spacing: 0) {
-                LinkRow(title: "Training week") { router.push(.trainingWeek) }
                 LinkRow(title: "Appearance") { router.push(.appearance) }
                 LinkRow(title: "Creator settings") { router.push(.creatorSettings) }
                 LinkRow(title: "Public storefront preview") { router.push(.creator("me")) }

@@ -52,18 +52,17 @@ struct TodayView: View {
                 .font(.system(size: 16, weight: .semibold)).foregroundStyle(theme.accent2)
         }
         .buttonStyle(.plain)
-        HStack(alignment: .top, spacing: 16) {
-            RingView(done: progress.done, total: progress.total)
-            VStack(alignment: .leading, spacing: 6) {
-                Kicker("Week \(state.week) of \(program.weeks)")
-                Text("\(progress.done) of \(progress.total) sessions logged").font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.ink)
-                TextLink("See the week") { router.push(.week) }
-                HStack(spacing: 6) {
-                    ForEach(0..<7, id: \.self) { index in
-                        let daySlot = Logic.trainingSlot(program, weekday: index, state.profile) ?? index
-                        let done = state.logs[Logic.sessionKey(program.id, state.week, daySlot)]?.completed == true
-                        let rest = program.days[daySlot].exercises.isEmpty
-                        Button { router.push(.day(index)) } label: {
+        Button { router.push(.week) } label: {
+            HStack(alignment: .top, spacing: 12) {
+                RingView(done: progress.done, total: progress.total)
+                VStack(alignment: .leading, spacing: 6) {
+                    Kicker("Week \(state.week) of \(program.weeks)")
+                    Text("\(progress.done) of \(progress.total) sessions logged").font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.ink)
+                    HStack(spacing: 6) {
+                        ForEach(0..<7, id: \.self) { index in
+                            let daySlot = Logic.trainingSlot(program, weekday: index, state.profile) ?? index
+                            let done = state.logs[Logic.sessionKey(program.id, state.week, daySlot)]?.completed == true
+                            let rest = program.days[daySlot].exercises.isEmpty
                             VStack(spacing: 4) {
                                 Text(WEEKDAY_SHORT[index]).font(.system(size: 10, weight: index == today ? .bold : .regular))
                                     .foregroundStyle(index == today ? theme.ink : theme.muted)
@@ -72,12 +71,20 @@ struct TodayView: View {
                                     .frame(width: 12, height: 12)
                             }
                         }
-                        .buttonStyle(.plain)
                     }
                 }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(theme.faint)
+                    .padding(.top, 6)
             }
+            .card()
         }
-        .card()
+        .buttonStyle(PressableCardStyle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Program progress, Week \(state.week) of \(program.weeks). Double-tap to edit training week.")
+        .accessibilityAddTraits(.isButton)
         if !day.exercises.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 Kicker("Today’s work")
@@ -152,40 +159,49 @@ struct MealList: View {
     }
 }
 
+private struct PressableCardStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.82 : 1)
+            .scaleEffect(configuration.isPressed ? 0.985 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
 struct WeekView: View {
     @Environment(AppStore.self) private var store
     @Environment(Router.self) private var router
     @Environment(\.theme) private var theme
+    @State private var editing = false
+
     var body: some View {
         let state = store.state
+        let program = Logic.getProgram(state, state.activeProgramId)
         Screen {
-            if let program = Logic.getProgram(state, state.activeProgramId) {
+            if let program {
                 HStack {
-                    Button { store.setWeek(state.week - 1) } label: { Image(systemName: "chevron.left") }.buttonStyle(.ghostSmall).disabled(state.week <= 1)
+                    Button { store.setWeek(state.week - 1) } label: { Image(systemName: "chevron.left") }.buttonStyle(.ghostSmall).disabled(state.week <= 1 || editing)
                     Spacer()
                     Text("Week \(state.week) of \(program.weeks)").font(Fonts.display(20)).foregroundStyle(theme.ink)
                     Spacer()
-                    Button { store.setWeek(state.week + 1) } label: { Image(systemName: "chevron.right") }.buttonStyle(.ghostSmall).disabled(state.week >= program.weeks)
+                    Button { store.setWeek(state.week + 1) } label: { Image(systemName: "chevron.right") }.buttonStyle(.ghostSmall).disabled(state.week >= program.weeks || editing)
                 }
                 ShoppingListLink()
+                if editing {
+                    Fine("Move a day up or down. The workout, its meals, and anything you’ve logged move with it.")
+                }
+                let schedule = state.profile.weekSchedule.normalized()
                 ForEach(0..<7, id: \.self) { index in
-                    let daySlot = Logic.trainingSlot(program, weekday: index, state.profile) ?? index
-                    let day = program.days[daySlot]
+                    let daySlot = schedule.programDay(on: index)
+                    let day = program.days[min(daySlot, program.days.count - 1)]
                     let done = state.logs[Logic.sessionKey(program.id, state.week, daySlot)]?.completed == true
-                    Button { router.push(.day(index)) } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(WEEKDAYS[index]).font(.system(size: 13, weight: .semibold)).foregroundStyle(theme.gold)
-                                Text(day.name).font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.ink)
-                                Text(day.exercises.isEmpty ? day.focus : "\(day.exercises.count) lifts · \(day.minutes) min").font(.system(size: 14)).foregroundStyle(theme.muted).lineLimit(2)
-                            }
-                            Spacer()
-                            if done { Image(systemName: "checkmark.circle.fill").foregroundStyle(theme.accent) }
-                            Image(systemName: "chevron.right").foregroundStyle(theme.faint)
-                        }
-                        .card(padding: 14)
+                    weekRow(index: index, day: day, done: done, schedule: schedule)
+                }
+                if editing, !schedule.isStandard {
+                    Button("Reset to Monday–Sunday") {
+                        store.patchProfile { $0.weekSchedule = .standard }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.ghostFull)
                 }
             } else {
                 EmptyStateView(title: "No program yet", message: "Start a program to see the week.")
@@ -193,6 +209,59 @@ struct WeekView: View {
         }
         .navigationTitle("This week")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if program != nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(editing ? "Done" : "Edit") {
+                        withAnimation(.easeInOut(duration: 0.2)) { editing.toggle() }
+                    }
+                    .accessibilityLabel(editing ? "Done editing training week" : "Edit training week")
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func weekRow(index: Int, day: TrainingDay, done: Bool, schedule: WeekSchedule) -> some View {
+        if editing {
+            daySummary(index: index, day: day, done: done, schedule: schedule)
+        } else {
+            Button { router.push(.day(index)) } label: {
+                daySummary(index: index, day: day, done: done, schedule: schedule)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(WEEKDAYS[index]), \(day.name)")
+        }
+    }
+
+    private func daySummary(index: Int, day: TrainingDay, done: Bool, schedule: WeekSchedule) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(WEEKDAYS[index]).font(.system(size: 13, weight: .semibold)).foregroundStyle(theme.gold)
+                Text(day.name).font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.ink)
+                Text(day.exercises.isEmpty ? day.focus : "\(day.exercises.count) lifts · \(day.minutes) min").font(.system(size: 14)).foregroundStyle(theme.muted).lineLimit(2)
+            }
+            Spacer()
+            if done { Image(systemName: "checkmark.circle.fill").foregroundStyle(theme.accent) }
+            if editing {
+                VStack(spacing: 4) {
+                    Button {
+                        store.patchProfile { $0.weekSchedule = schedule.swapping(index, index - 1) }
+                    } label: { Image(systemName: "chevron.up").frame(width: 32, height: 28) }
+                    .disabled(index == 0)
+                    .accessibilityLabel("Move \(WEEKDAYS[index]) earlier")
+                    Button {
+                        store.patchProfile { $0.weekSchedule = schedule.swapping(index, index + 1) }
+                    } label: { Image(systemName: "chevron.down").frame(width: 32, height: 28) }
+                    .disabled(index == 6)
+                    .accessibilityLabel("Move \(WEEKDAYS[index]) later")
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(theme.ink)
+            } else {
+                Image(systemName: "chevron.right").foregroundStyle(theme.faint)
+            }
+        }
+        .card(padding: 14)
     }
 }
 

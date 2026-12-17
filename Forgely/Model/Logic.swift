@@ -327,6 +327,51 @@ enum Logic {
         return found
     }
 
+    /// The set that started the rest, and the next set still to do after it.
+    struct RestAnchor: Equatable {
+        var exerciseIndex: Int
+        var setIndex: Int
+        var nextExerciseIndex: Int?
+        var nextSetIndex: Int?
+    }
+
+    /// Where the rest timer is drawn: immediately above the next set, or under the last set of the session.
+    enum RestTimerRow: Equatable {
+        case beforeSet(exerciseIndex: Int, setIndex: Int)
+        case afterSet(exerciseIndex: Int, setIndex: Int)
+    }
+
+    /// `done[exercise][set]` is whether that set is logged. `completedExercise` / `completedSet` is the set just checked off.
+    /// The next set is the first not-done set after that one, including the first set of a later exercise.
+    static func restAnchor(done: [[Bool]], completedExercise: Int, completedSet: Int) -> RestAnchor? {
+        guard done.indices.contains(completedExercise), done[completedExercise].indices.contains(completedSet) else { return nil }
+        var exercise = completedExercise
+        var set = completedSet + 1
+        var nextExercise: Int?
+        var nextSet: Int?
+        while exercise < done.count {
+            if set < done[exercise].count {
+                if !done[exercise][set] {
+                    nextExercise = exercise
+                    nextSet = set
+                    break
+                }
+                set += 1
+            } else {
+                exercise += 1
+                set = 0
+            }
+        }
+        return RestAnchor(exerciseIndex: completedExercise, setIndex: completedSet, nextExerciseIndex: nextExercise, nextSetIndex: nextSet)
+    }
+
+    static func restTimerRow(for anchor: RestAnchor) -> RestTimerRow {
+        if let exerciseIndex = anchor.nextExerciseIndex, let setIndex = anchor.nextSetIndex {
+            return .beforeSet(exerciseIndex: exerciseIndex, setIndex: setIndex)
+        }
+        return .afterSet(exerciseIndex: anchor.exerciseIndex, setIndex: anchor.setIndex)
+    }
+
     static func sessionStats(_ log: SessionLog) -> (done: Int, total: Int, volume: Double) {
         var done = 0, total = 0, volume = 0.0
         for sets in log.sets.values {

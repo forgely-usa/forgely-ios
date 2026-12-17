@@ -74,7 +74,6 @@ struct ProfileView: View {
                 SwitchRoleCard().id("links")
                 // Lifter view: no Creator studio or Sales and payouts links here.
                 VStack(spacing: 0) {
-                    LinkRow(title: "Training week") { router.push(.trainingWeek) }
                     LinkRow(title: "Appearance") { router.push(.appearance) }
                     LinkRow(title: "Notifications") { router.push(.notifications) }
                     LinkRow(title: "Edit setup") {
@@ -146,31 +145,6 @@ struct AvatarPhotoButton: View {
                 await MainActor.run { store.setAvatar(name, creator: creator) }
             }
         }
-    }
-}
-
-struct TrainingWeekView: View {
-    @Environment(AppStore.self) private var store
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        let program = Logic.getProgram(store.state, store.state.activeProgramId)
-        Screen {
-            Kicker("Schedule")
-            Headline("Training week")
-            Lede(program.map { "Move a row on \($0.title). The workout, its meals, and anything you’ve logged move with it. Rest days stay where the program put them until you move those rows." }
-                 ?? "Move a row to rearrange the plan. Session names show up once you start a program. Today, logging, meals, and the shopping list follow this order.")
-            WeekScheduleEditor(
-                schedule: Binding(
-                    get: { store.state.profile.weekSchedule.normalized() },
-                    set: { next in store.patchProfile { $0.weekSchedule = next.normalized() } }
-                ),
-                program: program
-            )
-            Fine("Saved on this phone. Reset puts the program back to Monday through Sunday.")
-        }
-        .navigationTitle("Training week")
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

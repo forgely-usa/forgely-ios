@@ -260,6 +260,34 @@ final class StoreTests: XCTestCase {
 }
 
 final class LogicTests: XCTestCase {
+    func testRestTimerAnchorsAboveTheNextSet() {
+        let open = [[true, false, false], [false, false]]
+        let first = Logic.restAnchor(done: open, completedExercise: 0, completedSet: 0)
+        XCTAssertEqual(first?.nextExerciseIndex, 0)
+        XCTAssertEqual(first?.nextSetIndex, 1)
+        XCTAssertEqual(first.map(Logic.restTimerRow(for:)), .beforeSet(exerciseIndex: 0, setIndex: 1))
+
+        let endOfLift = [[true, true, true], [false, false]]
+        let across = Logic.restAnchor(done: endOfLift, completedExercise: 0, completedSet: 2)
+        XCTAssertEqual(across?.nextExerciseIndex, 1)
+        XCTAssertEqual(across?.nextSetIndex, 0)
+        XCTAssertEqual(across.map(Logic.restTimerRow(for:)), .beforeSet(exerciseIndex: 1, setIndex: 0))
+
+        let skipped = [[true, true, false], [false]]
+        let later = Logic.restAnchor(done: skipped, completedExercise: 0, completedSet: 0)
+        XCTAssertEqual(later?.nextSetIndex, 2)
+        XCTAssertEqual(later.map(Logic.restTimerRow(for:)), .beforeSet(exerciseIndex: 0, setIndex: 2))
+
+        let finished = [[true, true], [true]]
+        let last = Logic.restAnchor(done: finished, completedExercise: 1, completedSet: 0)
+        XCTAssertNil(last?.nextExerciseIndex)
+        XCTAssertNil(last?.nextSetIndex)
+        XCTAssertEqual(last.map(Logic.restTimerRow(for:)), .afterSet(exerciseIndex: 1, setIndex: 0))
+
+        XCTAssertNil(Logic.restAnchor(done: open, completedExercise: 3, completedSet: 0))
+        XCTAssertNil(Logic.restAnchor(done: open, completedExercise: 0, completedSet: 9))
+    }
+
     func testSampleDataLoads() {
         XCTAssertEqual(SampleData.shared.programs.count, 4)
         XCTAssertEqual(SampleData.shared.people.count, 12)

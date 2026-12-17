@@ -38,7 +38,6 @@ enum Route: Hashable {
     case week
     case day(Int)
     case shopping
-    case trainingWeek
     case appearance
     case notifications
     case studio(String)
@@ -147,7 +146,6 @@ struct RouteView: View {
         case .week: WeekView()
         case let .day(index): DayView(dayIndex: index)
         case .shopping: GroceryView()
-        case .trainingWeek: TrainingWeekView()
         case .appearance: AppearanceSettingsView()
         case .notifications: NotificationsView()
         case let .studio(id): StudioView(programId: id)

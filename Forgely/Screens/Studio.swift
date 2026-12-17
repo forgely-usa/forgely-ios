@@ -164,7 +164,7 @@ struct StudioView: View {
             List {
                 ForEach(Array(meals.enumerated()), id: \.element.id) { index, meal in
                     mealEditor(meal, index: index, count: meals.count, source: meals)
-                        .accessibilityAction(name: "Delete") {
+                        .accessibilityAction(named: "Delete") {
                             var next = meals
                             next.remove(at: index)
                             writeMeals(next)
@@ -211,11 +211,11 @@ struct StudioView: View {
             if meal.name.trimmingCharacters(in: .whitespaces).isEmpty {
                 Fine("Add a name to include this meal. The other fields can stay blank.")
             }
-            optionalNumber("Calories", meal.calories) { edit { $0.calories = $1 } }
+            optionalNumber("Calories", meal.calories) { value in edit { $0.calories = value } }
             HStack(spacing: 8) {
-                optionalNumber("Protein", meal.protein) { edit { $0.protein = $1 } }
-                optionalNumber("Carbs", meal.carbs) { edit { $0.carbs = $1 } }
-                optionalNumber("Fat", meal.fat) { edit { $0.fat = $1 } }
+                optionalNumber("Protein", meal.protein) { value in edit { $0.protein = value } }
+                optionalNumber("Carbs", meal.carbs) { value in edit { $0.carbs = value } }
+                optionalNumber("Fat", meal.fat) { value in edit { $0.fat = value } }
             }
             TextField("Ingredients, one per line", text: Binding(get: { meal.ingredients }, set: { v in edit { $0.ingredients = v } }), axis: .vertical)
                 .lineLimit(3...6).font(.system(size: 15)).foregroundStyle(theme.ink)
@@ -274,7 +274,7 @@ struct StudioView: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(theme.muted)
-                .accessibilityAction(name: "Delete") { deleteSessions(at: IndexSet(integer: i)) }
+                .accessibilityAction(named: "Delete") { deleteSessions(at: IndexSet(integer: i)) }
             }
             .onDelete { deleteSessions(at: $0) }
         }
@@ -313,7 +313,7 @@ struct StudioView: View {
                 List {
                     ForEach(Array(session.exercises.enumerated()), id: \.element.id) { i, exercise in
                         exerciseEditor(exercise, sessionIndex: index, index: i, count: session.exercises.count)
-                            .accessibilityAction(name: "Delete") {
+                            .accessibilityAction(named: "Delete") {
                                 patch { d in
                                     guard index < d.sessions.count, i < d.sessions[index].exercises.count else { return }
                                     d.sessions[index].exercises.remove(at: i)

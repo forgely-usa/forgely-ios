@@ -77,7 +77,7 @@ Before a public release, replace the sample data and the placeholder payout and 
 
 ## What's in the app
 
-- **Onboarding:** splash, then one setup for everyone (name, goal, experience, an **About you** step, schedule and equipment, diet and allergies). It ends with suggested programs. Creator is an upgrade from **The Forge**, not a separate account.
+- **Onboarding:** splash, then one setup for everyone (name, goal, experience, an **About you** step, how many days and what equipment, diet and allergies). New accounts start on the program’s Monday–Sunday order. It ends with suggested programs. Creator is an upgrade from **The Forge**, not a separate account.
 - **Tabs:** Today, Discover, Feed, The Forge, You. Feed is the center tab. Nothing was removed from the previous four; The Forge was added between Feed and You.
   - **Today:** the session, a week ring, and meals with eaten check-offs.
   - **Workouts:** set logging with previous bests, a rest timer, PR detection, and a celebration screen that can share to the feed.

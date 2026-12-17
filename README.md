@@ -58,7 +58,7 @@ What the workflow does:
 2. Runs `xcodegen generate`.
 3. Runs the unit tests on a simulator.
 4. Sets up App Store signing.
-5. Sets the build number.
+5. Sets the build number and the marketing version (0.1, then 0.1.1, and so on).
 6. Runs `xcode-project build-ipa`.
 7. Uploads to App Store Connect with `submit_to_testflight: true`. It does not submit to App Store review.
 
@@ -70,7 +70,7 @@ Upload requirements already in the project:
   - `ITSAppUsesNonExemptEncryption` is `NO`, so TestFlight won't ask about encryption.
   - The launch screen uses `UILaunchScreen` with `LaunchBackground` and `LaunchLogo`.
   - The app is portrait only.
-- **Version:** 1.0 (build 10). Codemagic still replaces the build number at upload time, and will not go below 10, so the next TestFlight build is newer than 1.0 (9).
+- **Version:** starts at 0.1 in the project. Each Codemagic upload also sets the version from the build number. Build 11 is **0.1**, 12 is **0.1.1**, through 20 as **0.1.9**, then 21 is **0.2**. The build number still will not go below 10. `VERSION_BASE_BUILD` in `codemagic.yaml` is 11, the first build on this scheme. The mapping lives in `scripts/marketing-version.sh` (`bash scripts/marketing-version.sh --self-check`).
 - **Privacy strings:** none. Profile and feed photos use the system photo picker, which does not need a camera or photo-library permission. The app still does not use location, notifications, or HealthKit.
 
 Before a public release, replace the sample data and the placeholder payout and checkout screens with real services. You'll also need a privacy policy.

@@ -1,5 +1,26 @@
 import SwiftUI
 import PhotosUI
+import UIKit
+
+private struct ActiveRest: Equatable {
+    var ends: Date
+    var exerciseIndex: Int
+    var setIndex: Int
+}
+
+private struct RestFrameKey: PreferenceKey {
+    static var defaultValue: CGRect? = nil
+    static func reduce(value: inout CGRect?, nextValue: () -> CGRect?) {
+        if let next = nextValue() { value = next }
+    }
+}
+
+private struct ViewportHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
 
 struct WorkoutView: View {
     @Environment(AppStore.self) private var store
@@ -10,10 +31,23 @@ struct WorkoutView: View {
     var dayIndex: Int
 
     @State private var seed: SessionLog?
-    @State private var restEnds: Date?
+    @State private var activeRest: ActiveRest?
     @State private var askFinish = false
+    @State private var restFrame: CGRect?
+    @State private var viewportHeight: CGFloat = 0
 
     private var key: String { Logic.sessionKey(programId, week, dayIndex) }
+    private let restTimerID = "rest-timer"
+
+    private var restIsOnScreen: Bool {
+        guard let restFrame, viewportHeight > 0 else { return true }
+        return restFrame.maxY > 12 && restFrame.minY < viewportHeight - 12
+    }
+
+    private var restIsAbove: Bool {
+        guard let restFrame else { return false }
+        return restFrame.maxY <= 12
+    }
 
     var body: some View {
         let state = store.state
@@ -22,16 +56,45 @@ struct WorkoutView: View {
                 let day = program.days[dayIndex]
                 let log = state.logs[key] ?? seed ?? makeSeed(program, day, state)
                 let stats = Logic.sessionStats(log)
-                Screen {
+                let done = day.exercises.map { exercise in (log.sets[exercise.id] ?? []).map(\.done) }
+                let anchor = activeRest.flatMap { Logic.restAnchor(done: done, completedExercise: $0.exerciseIndex, completedSet: $0.setIndex) }
+                let timerRow = anchor.map(Logic.restTimerRow(for:))
+                session(program, day, log, stats, timerRow)
+            } else {
+                Screen { EmptyStateView(title: "Rest day", message: "Nothing to log today. Meals stay on plan.") }
+            }
+        }
+        .navigationTitle("Session")
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: activeRest?.ends) {
+            guard let ends = activeRest?.ends else { return }
+            let remaining = ends.timeIntervalSinceNow
+            if remaining > 0 {
+                try? await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000))
+            }
+            guard !Task.isCancelled, activeRest?.ends == ends else { return }
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            activeRest = nil
+        }
+    }
+
+    @ViewBuilder private func session(_ program: Program, _ day: TrainingDay, _ log: SessionLog, _ stats: (done: Int, total: Int, volume: Double), _ timerRow: Logic.RestTimerRow?) -> some View {
+        let state = store.state
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
                     Kicker("Week \(week) · \(WEEKDAY_SHORT[state.profile.weekSchedule.normalized().weekday(forProgramDay: dayIndex)])")
                     Headline(day.name)
                     Lede(day.focus)
                     Text("\(stats.done) of \(stats.total) sets done").font(.system(size: 15, weight: .semibold)).foregroundStyle(theme.accent2)
-                    if let restEnds { RestBanner(ends: restEnds) { self.restEnds = nil } }
-                    ForEach(day.exercises) { exercise in
+                    ForEach(Array(day.exercises.enumerated()), id: \.element.id) { exerciseIndex, exercise in
                         ExerciseCard(exercise: exercise, sets: log.sets[exercise.id] ?? [], last: Logic.previousBest(state.logs, programId, week, dayIndex, exercise, state.profile.experience),
+                                     timerBeforeSet: beforeSet(timerRow, exerciseIndex),
+                                     timerAfterSet: afterSet(timerRow, exerciseIndex),
+                                     restEnds: activeRest?.ends,
                                      onChange: { index, update in store.patchSet(key: key, exerciseId: exercise.id, index: index, seed: log, update: update) },
-                                     onDone: { done in if done { restEnds = Date().addingTimeInterval(TimeInterval(exercise.restSec)) } },
+                                     onDone: { index, done in markSet(exerciseIndex, index, done, restSec: exercise.restSec) },
+                                     onSkipRest: { activeRest = nil },
                                      onAddSet: { store.addSet(key: key, exerciseId: exercise.id, seed: log) })
                     }
                     if askFinish && stats.done < stats.total {
@@ -52,12 +115,59 @@ struct WorkoutView: View {
                         .accessibilityIdentifier("finishSession")
                     }
                 }
-            } else {
-                Screen { EmptyStateView(title: "Rest day", message: "Nothing to log today. Meals stay on plan.") }
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                .padding(.bottom, 40)
+                .animation(.easeInOut(duration: 0.28), value: timerRow)
             }
+            .coordinateSpace(name: "workoutScroll")
+            .scrollDismissesKeyboard(.interactively)
+            .screenBackground()
+            .background(GeometryReader { geo in
+                Color.clear.preference(key: ViewportHeightKey.self, value: geo.size.height)
+            })
+            .onPreferenceChange(RestFrameKey.self) { restFrame = $0 }
+            .onPreferenceChange(ViewportHeightKey.self) { viewportHeight = $0 }
+            .onChange(of: timerRow) { _, row in
+                guard row != nil else { return }
+                DispatchQueue.main.async {
+                    withAnimation(.easeInOut(duration: 0.35)) {
+                        proxy.scrollTo(restTimerID, anchor: .center)
+                    }
+                }
+            }
+            .overlay(alignment: restIsAbove ? .top : .bottom) {
+                if let ends = activeRest?.ends, !restIsOnScreen {
+                    RestBanner(ends: ends, compact: true, onClose: { activeRest = nil }, onReveal: {
+                        withAnimation(.easeInOut(duration: 0.35)) {
+                            proxy.scrollTo(restTimerID, anchor: .center)
+                        }
+                    })
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .transition(.opacity)
+                }
+            }
+            .animation(.easeInOut(duration: 0.2), value: restIsOnScreen)
         }
-        .navigationTitle("Session")
-        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func beforeSet(_ row: Logic.RestTimerRow?, _ exerciseIndex: Int) -> Int? {
+        guard case let .beforeSet(exercise, set) = row, exercise == exerciseIndex else { return nil }
+        return set
+    }
+
+    private func afterSet(_ row: Logic.RestTimerRow?, _ exerciseIndex: Int) -> Int? {
+        guard case let .afterSet(exercise, set) = row, exercise == exerciseIndex else { return nil }
+        return set
+    }
+
+    private func markSet(_ exerciseIndex: Int, _ setIndex: Int, _ done: Bool, restSec: Int) {
+        if done, restSec > 0 {
+            activeRest = ActiveRest(ends: Date().addingTimeInterval(TimeInterval(restSec)), exerciseIndex: exerciseIndex, setIndex: setIndex)
+        } else if activeRest?.exerciseIndex == exerciseIndex, activeRest?.setIndex == setIndex {
+            activeRest = nil
+        }
     }
 
     private func makeSeed(_ program: Program, _ day: TrainingDay, _ state: AppState) -> SessionLog {
@@ -112,8 +222,12 @@ private struct ExerciseCard: View {
     var exercise: Exercise
     var sets: [SetEntry]
     var last: (weight: Double, reps: Int, fromHistory: Bool)?
+    var timerBeforeSet: Int?
+    var timerAfterSet: Int?
+    var restEnds: Date?
     var onChange: (Int, (inout SetEntry) -> Void) -> Void
-    var onDone: (Bool) -> Void
+    var onDone: (Int, Bool) -> Void
+    var onSkipRest: () -> Void
     var onAddSet: () -> Void
 
     var body: some View {
@@ -123,6 +237,11 @@ private struct ExerciseCard: View {
             Text(exercise.cue).font(.system(size: 14)).foregroundStyle(theme.faint)
             if let last { Text("\(last.fromHistory ? "Last time" : "Suggested start"): \(Logic.loadLine(last.weight, last.reps))").font(.system(size: 13, weight: .medium)).foregroundStyle(theme.gold) }
             ForEach(Array(sets.enumerated()), id: \.offset) { index, set in
+                if timerBeforeSet == index, let restEnds {
+                    RestBanner(ends: restEnds, onClose: onSkipRest)
+                        .id("rest-timer")
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                }
                 HStack(spacing: 10) {
                     Text("\(index + 1)").font(.system(size: 14, weight: .bold)).foregroundStyle(theme.muted).frame(width: 18)
                     Stepperish(value: set.weight, step: 5, unit: "lb") { value in onChange(index) { $0.weight = value } }
@@ -131,12 +250,17 @@ private struct ExerciseCard: View {
                     Button {
                         let next = !set.done
                         onChange(index) { $0.done = next }
-                        onDone(next)
+                        onDone(index, next)
                     } label: {
                         Image(systemName: set.done ? "checkmark.circle.fill" : "circle").font(.system(size: 28)).foregroundStyle(set.done ? theme.accent : theme.faint)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Set \(index + 1) done")
+                }
+                if timerAfterSet == index, let restEnds {
+                    RestBanner(ends: restEnds, onClose: onSkipRest)
+                        .id("rest-timer")
+                        .transition(.opacity.combined(with: .move(edge: .top)))
                 }
             }
             Button("Add set", action: onAddSet).buttonStyle(.ghostSmall)
@@ -171,19 +295,41 @@ private struct Stepperish: View {
 private struct RestBanner: View {
     @Environment(\.theme) private var theme
     var ends: Date
+    var compact = false
     var onClose: () -> Void
+    var onReveal: (() -> Void)? = nil
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let remaining = max(0, ends.timeIntervalSince(context.date))
-            HStack {
-                Image(systemName: "timer")
-                Text(remaining > 0 ? "Rest \(Logic.formatRest(Int(remaining.rounded(.up))))" : "Rest done. Next set.")
-                    .font(.system(size: 16, weight: .semibold))
-                Spacer()
+            let label = remaining > 0 ? "Rest \(Logic.formatRest(Int(remaining.rounded(.up))))" : "Rest done"
+            HStack(spacing: 8) {
+                if let onReveal {
+                    Button(action: onReveal) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "timer")
+                            Text(label).font(.system(size: 15, weight: .semibold))
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(label). Show the timer by the next set")
+                } else {
+                    Image(systemName: "timer")
+                    Text(label).font(.system(size: 16, weight: .semibold))
+                        .accessibilityLabel(label)
+                }
+                Spacer(minLength: 8)
                 Button("Skip", action: onClose).buttonStyle(.ghostSmall)
             }
             .foregroundStyle(theme.ink)
-            .card(padding: 12, highlight: true)
+            .card(padding: compact ? 10 : 12, highlight: true)
+            .accessibilityIdentifier(compact ? "restTimerCompact" : "restTimer")
+            .background {
+                if !compact {
+                    GeometryReader { geo in
+                        Color.clear.preference(key: RestFrameKey.self, value: geo.frame(in: .named("workoutScroll")))
+                    }
+                }
+            }
         }
     }
 }

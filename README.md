@@ -92,7 +92,8 @@ Before a public release, replace the sample data and the placeholder payout and 
     - Epley estimated-1RM strength charts for bench, squat, deadlift and overhead press, with a lift picker, recent top sets and a log form
     - logged workout sets merged in automatically
     - sample history that is flagged and can be cleared
-    - personal records, training week, appearance, notifications, edit setup and reset
+    - personal records, appearance, notifications, edit setup and reset
+    - the training week is edited from Today’s progress tile, on the week screen
     - profile photo, stored on this phone
 - **Lifter Profile:** there are no Creator studio or Sales and payouts links. The "Switch to creator view" card stays, so a creator in athlete view can get back.
 - **Creator mode:** a teal theme with the gold Creator badge.

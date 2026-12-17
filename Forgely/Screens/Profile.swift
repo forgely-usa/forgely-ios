@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 
 struct ProfileView: View {
     @Environment(AppStore.self) private var store
@@ -15,7 +16,7 @@ struct ProfileView: View {
                 Kicker("Lifter")
                 Headline("You")
                 VStack(spacing: 8) {
-                    AvatarView(name: p.name.isEmpty ? "You" : p.name, hue: 22, size: 76)
+                    AvatarPhotoButton(name: p.name.isEmpty ? "You" : p.name, hue: 22, file: p.avatarFile, creator: false)
                     Text(p.name.isEmpty ? "Your name" : p.name).font(Fonts.display(24)).foregroundStyle(theme.ink)
                     Text(p.bio).foregroundStyle(theme.muted).multilineTextAlignment(.center)
                     TextLink("Edit name and bio") { editing = true }
@@ -73,6 +74,8 @@ struct ProfileView: View {
                 SwitchRoleCard().id("links")
                 // Lifter view: no Creator studio or Sales and payouts links here.
                 VStack(spacing: 0) {
+                    LinkRow(title: "Training week") { router.push(.trainingWeek) }
+                    LinkRow(title: "Appearance") { router.push(.appearance) }
                     LinkRow(title: "Notifications") { router.push(.notifications) }
                     LinkRow(title: "Edit setup") {
                         router.onboardingStartStep = 0
@@ -99,6 +102,122 @@ struct ProfileView: View {
             }
         } message: {
             Text("This clears your program, logs, stats, and creator studio on this phone.")
+        }
+    }
+}
+
+struct AvatarPhotoButton: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.theme) private var theme
+    var name: String
+    var hue: Double
+    var file: String?
+    var creator: Bool
+    @State private var item: PhotosPickerItem?
+
+    var body: some View {
+        VStack(spacing: 8) {
+            PhotosPicker(selection: $item, matching: .images) {
+                ZStack(alignment: .bottomTrailing) {
+                    AvatarView(name: name, hue: hue, size: 76, photoFile: file)
+                    Image(systemName: "camera.fill")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(theme.btnInk)
+                        .frame(width: 28, height: 28)
+                        .background(Circle().fill(theme.accent))
+                        .overlay(Circle().stroke(theme.bg, lineWidth: 2))
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(file == nil ? "Add profile photo" : "Change profile photo")
+            if file != nil {
+                Button("Remove photo") { store.setAvatar(nil, creator: creator) }
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(theme.muted)
+            } else {
+                Text("Add a photo").font(.system(size: 13)).foregroundStyle(theme.faint)
+            }
+        }
+        .onChange(of: item) { _, picked in
+            guard let picked else { return }
+            Task {
+                guard let data = try? await picked.loadTransferable(type: Data.self),
+                      let name = LocalImages.saveJPEG(data, maxPixel: 512) else { return }
+                await MainActor.run { store.setAvatar(name, creator: creator) }
+            }
+        }
+    }
+}
+
+struct TrainingWeekView: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let program = Logic.getProgram(store.state, store.state.activeProgramId)
+        Screen {
+            Kicker("Schedule")
+            Headline("Training week")
+            Lede(program.map { "Move a row on \($0.title). The workout, its meals, and anything you’ve logged move with it. Rest days stay where the program put them until you move those rows." }
+                 ?? "Move a row to rearrange the plan. Session names show up once you start a program. Today, logging, meals, and the shopping list follow this order.")
+            WeekScheduleEditor(
+                schedule: Binding(
+                    get: { store.state.profile.weekSchedule.normalized() },
+                    set: { next in store.patchProfile { $0.weekSchedule = next.normalized() } }
+                ),
+                program: program
+            )
+            Fine("Saved on this phone. Reset puts the program back to Monday through Sunday.")
+        }
+        .navigationTitle("Training week")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct AppearanceSettingsView: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Screen {
+            Kicker("Settings")
+            Headline("Appearance")
+            Lede("Pick a color and a mode. Forgely updates right away, and the choice stays on this phone. Creator view keeps its own background and uses the color on buttons and links.")
+            SectionHead("Mode")
+            ForEach(AppearanceMode.allCases) { mode in
+                OptionRow(title: mode.label, copy: modeCopy(mode), on: store.state.appearance == mode) {
+                    store.setAppearance(mode)
+                }
+            }
+            SectionHead("Accent")
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 14) {
+                ForEach(AccentColor.allCases) { accent in
+                    let on = store.state.accent == accent
+                    Button { store.setAccent(accent) } label: {
+                        VStack(spacing: 6) {
+                            Circle().fill(Theme.swatch(accent))
+                                .frame(width: 46, height: 46)
+                                .overlay(Circle().stroke(on ? theme.ink : theme.line, lineWidth: on ? 3 : 1))
+                                .padding(3)
+                            Text(accent.label).font(.system(size: 12, weight: on ? .bold : .regular)).foregroundStyle(on ? theme.ink : theme.muted)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(accent.label)
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+            Fine("Ember is the original orange. Dark is how the app looks until you change it. Buttons, rings, and links pick up the color immediately.")
+        }
+        .navigationTitle("Appearance")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func modeCopy(_ mode: AppearanceMode) -> String {
+        switch mode {
+        case .system: "Match the iPhone’s Light or Dark setting."
+        case .light: "Warm paper background."
+        case .dark: "The original Forgely look."
         }
     }
 }

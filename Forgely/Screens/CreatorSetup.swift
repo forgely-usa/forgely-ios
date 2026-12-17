@@ -205,7 +205,7 @@ struct CreatorProfileView: View {
         Screen {
             CreatorHead(kicker: "Creator", title: "Profile")
             VStack(spacing: 8) {
-                AvatarView(name: name, hue: 170, size: 76)
+                AvatarPhotoButton(name: name, hue: 170, file: c.avatarFile, creator: true)
                 Text(name).font(Fonts.display(24)).foregroundStyle(theme.ink)
                 Text(c.handle.isEmpty ? handleFrom(c.displayName) : c.handle).foregroundStyle(theme.muted)
                 Text(c.bio.isEmpty ? state.profile.bio : c.bio).foregroundStyle(theme.ink).multilineTextAlignment(.center)
@@ -223,6 +223,8 @@ struct CreatorProfileView: View {
             .card(padding: 14)
             SwitchRoleCard()
             VStack(spacing: 0) {
+                LinkRow(title: "Training week") { router.push(.trainingWeek) }
+                LinkRow(title: "Appearance") { router.push(.appearance) }
                 LinkRow(title: "Creator settings") { router.push(.creatorSettings) }
                 LinkRow(title: "Public storefront preview") { router.push(.creator("me")) }
                 LinkRow(title: "Notifications") { router.push(.notifications) }

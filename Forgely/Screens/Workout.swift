@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 
 struct WorkoutView: View {
     @Environment(AppStore.self) private var store
@@ -22,7 +23,7 @@ struct WorkoutView: View {
                 let log = state.logs[key] ?? seed ?? makeSeed(program, day, state)
                 let stats = Logic.sessionStats(log)
                 Screen {
-                    Kicker("Week \(week) · \(WEEKDAY_SHORT[dayIndex])")
+                    Kicker("Week \(week) · \(WEEKDAY_SHORT[state.profile.weekSchedule.normalized().weekday(forProgramDay: dayIndex)])")
                     Headline(day.name)
                     Lede(day.focus)
                     Text("\(stats.done) of \(stats.total) sets done").font(.system(size: 15, weight: .semibold)).foregroundStyle(theme.accent2)
@@ -193,6 +194,9 @@ struct CelebrationView: View {
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
     var celebration: Celebration
+    @State private var photoItem: PhotosPickerItem?
+    @State private var photoName: String?
+    @State private var shared = false
     var body: some View {
         VStack(spacing: 16) {
             Spacer()
@@ -202,9 +206,19 @@ struct CelebrationView: View {
             if !celebration.exercise.isEmpty { Text(celebration.exercise).foregroundStyle(theme.muted) }
             Text(celebration.big).font(Fonts.display(40)).foregroundStyle(theme.accent2)
             Text(celebration.sub).foregroundStyle(theme.muted)
+            if let photoName {
+                PostPhoto(name: photoName, height: 140)
+            }
+            PhotosPicker(selection: $photoItem, matching: .images) {
+                Label(photoName == nil ? "Add a photo" : "Replace photo", systemImage: "photo")
+            }
+            .buttonStyle(.ghost)
             Spacer()
             Button("Share to the program feed") {
-                store.addPost(celebration.post)
+                shared = true
+                var post = celebration.post
+                post.image = photoName
+                store.addPost(post)
                 store.notify("Shared to the program feed.")
                 store.celebration = nil
                 router.go(.feed)
@@ -216,5 +230,19 @@ struct CelebrationView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.bg.ignoresSafeArea())
         .presentationDetents([.large])
+        .onChange(of: photoItem) { _, picked in
+            guard let picked else { return }
+            Task {
+                guard let data = try? await picked.loadTransferable(type: Data.self),
+                      let name = LocalImages.saveJPEG(data, maxPixel: 1600) else { return }
+                await MainActor.run {
+                    if let old = photoName { MediaFiles.delete(old) }
+                    photoName = name
+                }
+            }
+        }
+        .onDisappear {
+            if !shared, let photoName { MediaFiles.delete(photoName) }
+        }
     }
 }

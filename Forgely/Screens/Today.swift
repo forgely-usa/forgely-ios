@@ -40,9 +40,11 @@ struct TodayView: View {
 
     @ViewBuilder private func content(_ program: Program, _ state: AppState) -> some View {
         let today = Logic.weekdayIndex()
-        let day = program.days[today]
+        let slot = Logic.trainingSlot(program, weekday: today, state.profile) ?? today
+        let day = program.days[slot]
         let progress = Logic.weekProgress(program, state.logs, state.week)
-        let nextIndex = day.exercises.isEmpty ? Logic.nextTrainingIndex(program, today) : today
+        let nextWeekday = day.exercises.isEmpty ? Logic.nextTrainingWeekday(program, from: today, state.profile) : today
+        let nextSlot = Logic.trainingSlot(program, weekday: nextWeekday, state.profile) ?? nextWeekday
         Text(Logic.formatToday()).font(.system(size: 15)).foregroundStyle(theme.muted)
         Headline("\(greeting()), \(state.profile.name.split(separator: " ").first.map(String.init) ?? "lifter").", size: 30)
         Button { router.push(.program(program.id)) } label: {
@@ -58,8 +60,9 @@ struct TodayView: View {
                 TextLink("See the week") { router.push(.week) }
                 HStack(spacing: 6) {
                     ForEach(0..<7, id: \.self) { index in
-                        let done = state.logs[Logic.sessionKey(program.id, state.week, index)]?.completed == true
-                        let rest = program.days[index].exercises.isEmpty
+                        let daySlot = Logic.trainingSlot(program, weekday: index, state.profile) ?? index
+                        let done = state.logs[Logic.sessionKey(program.id, state.week, daySlot)]?.completed == true
+                        let rest = program.days[daySlot].exercises.isEmpty
                         Button { router.push(.day(index)) } label: {
                             VStack(spacing: 4) {
                                 Text(WEEKDAY_SHORT[index]).font(.system(size: 10, weight: index == today ? .bold : .regular))
@@ -84,8 +87,8 @@ struct TodayView: View {
                 ForEach(day.exercises.prefix(4)) { exercise in
                     Text("• \(exercise.name)").font(.system(size: 15)).foregroundStyle(theme.ink)
                 }
-                Button(state.logs[Logic.sessionKey(program.id, state.week, today)]?.completed == true ? "Review session" : "Start session") {
-                    router.push(.workout(programId: program.id, week: state.week, day: today))
+                Button(state.logs[Logic.sessionKey(program.id, state.week, slot)]?.completed == true ? "Review session" : "Start session") {
+                    router.push(.workout(programId: program.id, week: state.week, day: slot))
                 }
                 .buttonStyle(.primaryFull)
                 .padding(.top, 6)
@@ -96,15 +99,16 @@ struct TodayView: View {
                 Kicker("Today")
                 Text("Rest").font(Fonts.display(24)).foregroundStyle(theme.ink)
                 Text(day.focus).foregroundStyle(theme.muted)
-                Button("Open \(WEEKDAY_SHORT[nextIndex]) · \(program.days[nextIndex].name)") {
-                    router.push(.workout(programId: program.id, week: state.week, day: nextIndex))
+                Button("Open \(WEEKDAY_SHORT[nextWeekday]) · \(program.days[nextSlot].name)") {
+                    router.push(.workout(programId: program.id, week: state.week, day: nextSlot))
                 }
                 .buttonStyle(.primaryFull)
             }
             .card()
         }
-        SectionHead("Today’s meals", trailing: "\(Logic.plannedProtein(program, state.profile, today))g protein planned")
-        MealList(program: program, dayIndex: today)
+        SectionHead("Today’s meals", trailing: "\(Logic.plannedProtein(program, state.profile, slot))g protein planned")
+        MealList(program: program, dayIndex: slot)
+        ShoppingListLink()
     }
 }
 
@@ -163,9 +167,11 @@ struct WeekView: View {
                     Spacer()
                     Button { store.setWeek(state.week + 1) } label: { Image(systemName: "chevron.right") }.buttonStyle(.ghostSmall).disabled(state.week >= program.weeks)
                 }
+                ShoppingListLink()
                 ForEach(0..<7, id: \.self) { index in
-                    let day = program.days[index]
-                    let done = state.logs[Logic.sessionKey(program.id, state.week, index)]?.completed == true
+                    let daySlot = Logic.trainingSlot(program, weekday: index, state.profile) ?? index
+                    let day = program.days[daySlot]
+                    let done = state.logs[Logic.sessionKey(program.id, state.week, daySlot)]?.completed == true
                     Button { router.push(.day(index)) } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 3) {
@@ -199,8 +205,10 @@ struct DayView: View {
         let state = store.state
         Screen {
             if let program = Logic.getProgram(state, state.activeProgramId) {
-                let day = program.days[dayIndex]
-                Kicker(WEEKDAYS[dayIndex])
+                let weekday = min(max(dayIndex, 0), 6)
+                let slot = Logic.trainingSlot(program, weekday: weekday, state.profile) ?? weekday
+                let day = program.days[min(slot, program.days.count - 1)]
+                Kicker(WEEKDAYS[weekday])
                 Headline(day.name)
                 Lede(day.focus)
                 if !day.exercises.isEmpty {
@@ -212,13 +220,13 @@ struct DayView: View {
                         }
                         .card(padding: 14)
                     }
-                    Button("Open session") { router.push(.workout(programId: program.id, week: state.week, day: dayIndex)) }.buttonStyle(.primaryFull)
+                    Button("Open session") { router.push(.workout(programId: program.id, week: state.week, day: slot)) }.buttonStyle(.primaryFull)
                 }
-                SectionHead("Meals", trailing: "\(Logic.plannedProtein(program, state.profile, dayIndex))g protein")
-                MealList(program: program, dayIndex: dayIndex)
+                SectionHead("Meals", trailing: "\(Logic.plannedProtein(program, state.profile, slot))g protein")
+                MealList(program: program, dayIndex: slot)
             }
         }
-        .navigationTitle(WEEKDAY_SHORT[dayIndex])
+        .navigationTitle(WEEKDAY_SHORT[min(max(dayIndex, 0), WEEKDAY_SHORT.count - 1)])
         .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -230,7 +238,7 @@ struct NotificationsView: View {
         @Bindable var store = store
         let state = store.state
         let program = Logic.getProgram(state, state.activeProgramId)
-        let today = program.map { $0.days[Logic.weekdayIndex()] }
+        let today = program.flatMap { Logic.trainingDay($0, weekday: Logic.weekdayIndex(), state.profile) }
         var items: [(String, String, String)] = []
         if state.notifs.plan {
             items.append(("plan", "Today is ready", today.map { "\($0.exercises.isEmpty ? "Rest" : $0.name) and \($0.meals.count) meals are on the plan." } ?? "Pick a program to fill the day."))

@@ -283,6 +283,7 @@ final class AppStore {
         var next = creator
         next.setup = true
         next.displayName = name
+        next.avatarFile = s.creator.avatarFile
         s.creator = next
         s.creatorSeeded = true
         s.profile.name = name
@@ -299,9 +300,35 @@ final class AppStore {
 
     func setRole(_ role: Role) { state.profile.role = role }
 
+    func setAccent(_ accent: AccentColor) { state.accent = accent }
+
+    func setAppearance(_ appearance: AppearanceMode) { state.appearance = appearance }
+
+    func setAvatar(_ filename: String?, creator: Bool) {
+        var s = state
+        if creator {
+            if let old = s.creator.avatarFile, old != filename { MediaFiles.delete(old) }
+            s.creator.avatarFile = filename
+        } else {
+            if let old = s.profile.avatarFile, old != filename { MediaFiles.delete(old) }
+            s.profile.avatarFile = filename
+        }
+        state = s
+    }
+
+    func deletePost(_ postId: String) {
+        guard let post = state.userPosts.first(where: { $0.id == postId }) else { return }
+        MediaFiles.delete(post.image)
+        state.userPosts.removeAll { $0.id == postId }
+        state.extraComments[postId] = nil
+        state.kudos[postId] = nil
+        state.hiddenPostIds.removeAll { $0 == postId }
+    }
+
     func reset() {
         celebration = nil
         toast = nil
+        MediaFiles.deleteAll()
         persistence?.clear()
         state = AppState()
     }

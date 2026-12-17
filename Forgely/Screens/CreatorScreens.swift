@@ -221,9 +221,9 @@ struct CommunityView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $composer) {
-            ComposeSheet(title: "Post to your program", button: "Post as creator", allowPin: true) { text, pinned in
+            ComposeSheet(title: "Post to your program", button: "Post as creator", allowPin: true) { text, pinned, image in
                 if let current {
-                    store.addPost(FeedPost(id: Logic.uid("post"), programId: current, authorId: "me", kind: "note", pinned: pinned ? true : nil, time: "Just now", text: text, kudos: 0, stats: nil, image: nil, comments: []))
+                    store.addPost(FeedPost(id: Logic.uid("post"), programId: current, authorId: "me", kind: "note", pinned: pinned ? true : nil, time: "Just now", text: text, kudos: 0, stats: nil, image: image, comments: []))
                     store.notify("Announcement posted.")
                 }
                 composer = false

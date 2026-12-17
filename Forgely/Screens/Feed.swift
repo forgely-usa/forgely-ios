@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 
 struct FeedView: View {
     @Environment(AppStore.self) private var store
@@ -29,9 +30,9 @@ struct FeedView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $composing) {
-            ComposeSheet(title: "Post to the feed", button: "Post", allowPin: false) { text, _ in
+            ComposeSheet(title: "Post to the feed", button: "Post", allowPin: false) { text, _, image in
                 if let id = store.state.activeProgramId {
-                    store.addPost(FeedPost(id: Logic.uid("post"), programId: id, authorId: "me", kind: "note", pinned: nil, time: "Just now", text: text, kudos: 0, stats: nil, image: nil, comments: []))
+                    store.addPost(FeedPost(id: Logic.uid("post"), programId: id, authorId: "me", kind: "note", pinned: nil, time: "Just now", text: text, kudos: 0, stats: nil, image: image, comments: []))
                     store.notify("Posted to the feed.")
                 }
                 composing = false
@@ -54,7 +55,7 @@ struct PostCard: View {
         let comments = Logic.allComments(post, state)
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                AvatarView(name: author.name, hue: author.hue, size: 38)
+                AvatarView(name: author.name, hue: author.hue, size: 38, photoFile: Logic.avatarFile(for: post.authorId, state))
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 6) {
                         Text(author.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(theme.ink)
@@ -69,9 +70,16 @@ struct PostCard: View {
                         Button("Hide this post") { store.hidePost(post.id); store.notify("Post hidden.") }
                         Button("Block \(author.name)", role: .destructive) { store.blockAuthor(post.authorId); store.notify("\(author.name) is blocked.") }
                     } label: { Image(systemName: "ellipsis").foregroundStyle(theme.muted).frame(width: 30, height: 30) }
+                } else if state.userPosts.contains(where: { $0.id == post.id }) {
+                    Menu {
+                        Button("Delete post", role: .destructive) { store.deletePost(post.id); store.notify("Post deleted.") }
+                    } label: { Image(systemName: "ellipsis").foregroundStyle(theme.muted).frame(width: 30, height: 30) }
                 }
             }
             Text(post.text).foregroundStyle(theme.ink).fixedSize(horizontal: false, vertical: true)
+            if let name = post.image {
+                PostPhoto(name: name)
+            }
             if let stats = post.stats, !stats.isEmpty {
                 HStack(spacing: 0) {
                     ForEach(stats, id: \.label) { stat in
@@ -172,7 +180,7 @@ struct CommentRow: View {
     var body: some View {
         let author = Logic.getPerson(store.state.profile, comment.authorId)
         HStack(alignment: .top, spacing: 10) {
-            AvatarView(name: author.name, hue: author.hue, size: 30)
+            AvatarView(name: author.name, hue: author.hue, size: 30, photoFile: Logic.avatarFile(for: comment.authorId, store.state))
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(author.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(theme.ink)
@@ -188,15 +196,34 @@ struct CommentRow: View {
     }
 }
 
+struct PostPhoto: View {
+    var name: String
+    var height: CGFloat = 220
+    var body: some View {
+        if let image = LocalImages.uiImage(name) {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+                .frame(maxWidth: .infinity)
+                .frame(height: height)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .accessibilityLabel("Photo")
+        }
+    }
+}
+
 struct ComposeSheet: View {
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
     var title: String
     var button: String
     var allowPin: Bool
-    var onPost: (String, Bool) -> Void
+    var onPost: (String, Bool, String?) -> Void
     @State private var text = ""
     @State private var pinned = true
+    @State private var photoItem: PhotosPickerItem?
+    @State private var photoName: String?
+    @State private var posted = false
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
@@ -211,8 +238,26 @@ struct ComposeSheet: View {
                 .overlay(RoundedRectangle(cornerRadius: 16).stroke(theme.line))
                 .foregroundStyle(theme.ink)
                 .accessibilityIdentifier("composeText")
+            if let photoName {
+                PostPhoto(name: photoName, height: 160)
+                Button("Remove photo") {
+                    MediaFiles.delete(photoName)
+                    self.photoName = nil
+                    photoItem = nil
+                }
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(theme.muted)
+            } else {
+                PhotosPicker(selection: $photoItem, matching: .images) {
+                    Label("Add a photo", systemImage: "photo")
+                }
+                .buttonStyle(.ghost)
+            }
             if allowPin { ToggleRow(label: "Pin to the top of the feed", on: $pinned) }
-            Button(button) { onPost(text.trimmingCharacters(in: .whitespacesAndNewlines), pinned) }
+            Button(button) {
+                posted = true
+                onPost(text.trimmingCharacters(in: .whitespacesAndNewlines), pinned, photoName)
+            }
                 .buttonStyle(.primaryFull)
                 .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Spacer()
@@ -220,5 +265,19 @@ struct ComposeSheet: View {
         .padding(24)
         .background(theme.bg.ignoresSafeArea())
         .presentationDetents([.medium, .large])
+        .onChange(of: photoItem) { _, picked in
+            guard let picked else { return }
+            Task {
+                guard let data = try? await picked.loadTransferable(type: Data.self),
+                      let name = LocalImages.saveJPEG(data, maxPixel: 1600) else { return }
+                await MainActor.run {
+                    if let old = photoName { MediaFiles.delete(old) }
+                    photoName = name
+                }
+            }
+        }
+        .onDisappear {
+            if !posted, let photoName { MediaFiles.delete(photoName) }
+        }
     }
 }

@@ -205,7 +205,11 @@ enum Logic {
     static func buildGrocery(_ program: Program, _ state: AppState, currentWeekKey: String) -> [GroceryLine] {
         var order: [String] = []
         var map: [String: GroceryLine] = [:]
-        for day in program.days {
+        // Walk the user's week so combined quantities follow the days they actually see.
+        // A reorder keeps the same meals, so totals stay the same and only the first-seen order moves.
+        let dayIndexes = weekdayOrder(program, state.profile)
+        for index in dayIndexes {
+            let day = program.days[index]
             for meal in day.meals {
                 let recipe = recipeForMeal(meal, state.profile)
                 let chosen = Double(state.servings[recipe.id] ?? recipe.servings)
@@ -226,6 +230,32 @@ enum Logic {
             lines.append(GroceryLine(key: "added:\(item.id)", ingredientId: item.id, name: item.name, aisle: item.aisle.isEmpty ? "Other" : item.aisle, amount: 1, unit: "count", added: true))
         }
         return lines
+    }
+
+    /// Program-day indexes in calendar order (Monday first), after the user's week arrangement.
+    static func weekdayOrder(_ program: Program, _ profile: Profile) -> [Int] {
+        guard program.days.count == 7 else { return Array(program.days.indices) }
+        return (0..<7).map { profile.weekSchedule.normalized().programDay(on: $0) }
+    }
+
+    static func trainingSlot(_ program: Program, weekday: Int, _ profile: Profile) -> Int? {
+        guard !program.days.isEmpty else { return nil }
+        let slot = program.days.count == 7 ? profile.weekSchedule.normalized().programDay(on: weekday) : min(max(weekday, 0), program.days.count - 1)
+        return program.days.indices.contains(slot) ? slot : nil
+    }
+
+    static func trainingDay(_ program: Program, weekday: Int, _ profile: Profile) -> TrainingDay? {
+        guard let slot = trainingSlot(program, weekday: weekday, profile) else { return nil }
+        return program.days[slot]
+    }
+
+    /// Filename for the signed-in person's picture. Other people stay on their initials.
+    static func avatarFile(for authorId: String, _ state: AppState) -> String? {
+        guard authorId == "me" else { return nil }
+        if state.profile.role == .creator {
+            return state.creator.avatarFile ?? state.profile.avatarFile
+        }
+        return state.profile.avatarFile ?? state.creator.avatarFile
     }
 
     // MARK: Training
@@ -327,12 +357,12 @@ enum Logic {
         return (done, total)
     }
 
-    static func nextTrainingIndex(_ program: Program, _ from: Int) -> Int {
+    static func nextTrainingWeekday(_ program: Program, from weekday: Int, _ profile: Profile) -> Int {
         for step in 1...7 {
-            let index = (from + step) % 7
-            if index < program.days.count, !program.days[index].exercises.isEmpty { return index }
+            let index = (weekday + step) % 7
+            if let day = trainingDay(program, weekday: index, profile), !day.exercises.isEmpty { return index }
         }
-        return from
+        return weekday
     }
 
     static func plannedProtein(_ program: Program, _ profile: Profile, _ dayIndex: Int) -> Int {

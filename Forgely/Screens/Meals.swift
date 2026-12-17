@@ -55,6 +55,28 @@ struct RecipeView: View {
     }
 }
 
+struct ShoppingListLink: View {
+    @Environment(Router.self) private var router
+    @Environment(\.theme) private var theme
+    var body: some View {
+        Button { router.push(.shopping) } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "bag.fill").font(.system(size: 18, weight: .semibold)).foregroundStyle(theme.btnInk)
+                    .frame(width: 40, height: 40).background(Circle().fill(theme.accent))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Shopping list").font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.ink)
+                    Text("This week’s meals, grouped by aisle").font(.system(size: 13)).foregroundStyle(theme.muted)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").foregroundStyle(theme.faint)
+            }
+            .card(padding: 14)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("shoppingList")
+    }
+}
+
 struct GroceryView: View {
     @Environment(AppStore.self) private var store
     @Environment(Router.self) private var router
@@ -65,7 +87,7 @@ struct GroceryView: View {
         let state = store.state
         Screen {
             Kicker("This week")
-            Headline("Grocery")
+            Headline("Shopping list")
             if let program = Logic.getProgram(state, state.activeProgramId) {
                 let weekKey = Logic.weekKey(program.id, state.week)
                 let lines = Logic.buildGrocery(program, state, currentWeekKey: weekKey)
@@ -114,6 +136,7 @@ struct GroceryView: View {
                     .card()
             }
         }
-        .toolbar(.hidden, for: .navigationBar)
+        .navigationTitle("Shopping list")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

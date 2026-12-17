@@ -8,7 +8,6 @@ struct OnboardingFlow: View {
             Group {
                 switch router.flow ?? .splash {
                 case .splash: SplashView()
-                case .role: RoleChoiceView()
                 case .lifter: LifterOnboardingView(startStep: router.onboardingStartStep)
                 case .creatorSetup: CreatorSetupView()
                 }
@@ -33,9 +32,9 @@ struct SplashView: View {
             Spacer()
             Button(store.state.onboarded ? "Continue" : "Get started") {
                 if store.state.onboarded {
-                    router.reset(to: store.state.profile.role == .creator && store.state.creator.setup ? .dashboard : .today)
+                    router.reset(to: .today)
                 } else {
-                    router.flow = .role
+                    router.flow = .lifter
                 }
             }
             .buttonStyle(.primaryFull)
@@ -44,56 +43,6 @@ struct SplashView: View {
         }
         .padding(24)
         .screenBackground()
-    }
-}
-
-struct RoleChoiceView: View {
-    @Environment(AppStore.self) private var store
-    @Environment(Router.self) private var router
-    @Environment(\.theme) private var theme
-    var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack { LogoMark(size: 40); Spacer() }
-            Kicker("Welcome to Forgely")
-            Headline("How will you use it?")
-            roleCard(title: "I’m here to train", copy: "Follow a program, log sets, eat the plan, and post in the feed.", icon: "dumbbell.fill", creator: false) {
-                store.patchProfile { $0.role = .lifter }
-                router.onboardingStartStep = 0
-                router.flow = .lifter
-            }
-            roleCard(title: "I’m a creator / coach", copy: "Build and price programs, run the community, and see earnings.", icon: "star.fill", creator: true) {
-                store.patchProfile { $0.role = .creator }
-                router.setupFromSwitch = false
-                router.flow = .creatorSetup
-            }
-            Spacer()
-            Fine("You can switch between athlete and creator views any time from your profile.")
-        }
-        .padding(24)
-        .screenBackground()
-    }
-
-    private func roleCard(title: String, copy: String, icon: String, creator: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(alignment: .top, spacing: 14) {
-                Image(systemName: icon)
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundStyle(creator ? Color(hex: 0x04201b) : theme.btnInk)
-                    .frame(width: 46, height: 46)
-                    .background(Circle().fill(creator ? Color(hex: 0x2fd6b6) : theme.accent))
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text(title).font(Fonts.display(21)).foregroundStyle(theme.ink)
-                        if creator { CreatorBadge(small: true) }
-                    }
-                    Text(copy).font(.system(size: 15)).foregroundStyle(theme.muted).multilineTextAlignment(.leading)
-                }
-                Spacer(minLength: 0)
-            }
-            .card(highlight: creator)
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(creator ? "roleCreator" : "roleLifter")
     }
 }
 
@@ -195,7 +144,7 @@ struct LifterOnboardingView: View {
     }
 
     private func back() {
-        if step > 0 { step -= 1 } else if store.state.onboarded { router.reset(to: .profile) } else { router.flow = .role }
+        if step > 0 { step -= 1 } else if store.state.onboarded { router.reset(to: .profile) } else { router.flow = .splash }
     }
 
     private func next() {

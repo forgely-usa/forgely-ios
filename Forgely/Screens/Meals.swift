@@ -13,7 +13,9 @@ struct RecipeView: View {
                     PlateView(colors: recipe.plate, size: 84)
                     VStack(alignment: .leading, spacing: 4) {
                         Headline(recipe.name, size: 26)
-                        Text("\(recipe.minutes) min · \(recipe.calories) cal · \(recipe.protein)g protein").font(.system(size: 14)).foregroundStyle(theme.muted)
+                        if let line = nutritionLine(recipe), !line.isEmpty {
+                            Text(line).font(.system(size: 14)).foregroundStyle(theme.muted)
+                        }
                     }
                 }
                 Lede(recipe.blurb)
@@ -25,6 +27,7 @@ struct RecipeView: View {
                     Button { store.setServings(recipe.id, servings + 1) } label: { Image(systemName: "plus") }.buttonStyle(.ghostSmall).disabled(servings >= 8)
                 }
                 .card(padding: 14)
+                if !recipe.ingredients.isEmpty {
                 SectionHead("Ingredients")
                 VStack(spacing: 0) {
                     ForEach(recipe.ingredients, id: \.id) { item in
@@ -38,12 +41,15 @@ struct RecipeView: View {
                     }
                 }
                 .card(padding: 14)
+                }
+                if !recipe.steps.isEmpty {
                 SectionHead("Steps")
                 ForEach(Array(recipe.steps.enumerated()), id: \.offset) { index, step in
                     HStack(alignment: .top, spacing: 12) {
                         Text("\(index + 1)").font(.system(size: 15, weight: .bold)).foregroundStyle(theme.btnInk).frame(width: 28, height: 28).background(Circle().fill(theme.accent))
                         Text(step).foregroundStyle(theme.ink).fixedSize(horizontal: false, vertical: true)
                     }
+                }
                 }
                 if !recipe.allergens.isEmpty { Fine("Contains: \(recipe.allergens.joined(separator: ", ")).") }
             } else {
@@ -53,6 +59,16 @@ struct RecipeView: View {
         .navigationTitle("Recipe")
         .navigationBarTitleDisplayMode(.inline)
     }
+}
+
+func nutritionLine(_ recipe: Recipe) -> String? {
+    var bits: [String] = []
+    if recipe.minutes > 0 { bits.append("\(recipe.minutes) min") }
+    if recipe.calories > 0 { bits.append("\(recipe.calories) cal") }
+    if recipe.protein > 0 { bits.append("\(recipe.protein)g protein") }
+    if let carbs = recipe.carbs { bits.append("\(carbs)g carbs") }
+    if let fat = recipe.fat { bits.append("\(fat)g fat") }
+    return bits.isEmpty ? nil : bits.joined(separator: " · ")
 }
 
 struct ShoppingListLink: View {
@@ -89,6 +105,9 @@ struct GroceryView: View {
             Kicker("This week")
             Headline("Shopping list")
             if let program = Logic.getProgram(state, state.activeProgramId) {
+                if !Logic.hasMeals(program) {
+                    Fine("This program doesn’t include meals.")
+                } else {
                 let weekKey = Logic.weekKey(program.id, state.week)
                 let lines = Logic.buildGrocery(program, state, currentWeekKey: weekKey)
                 let checked = lines.filter { state.groceryChecked[$0.key] == true }.count
@@ -130,7 +149,9 @@ struct GroceryView: View {
                         .card(padding: 14)
                     }
                 }
-                Fine("Built from every meal this week, scaled to your servings. Like ingredients are combined.")
+                if lines.isEmpty { Fine("No ingredients on this week’s meals yet. You can still add your own.") }
+                else { Fine("Built from every meal this week, scaled to your servings. Like ingredients are combined.") }
+                }
             } else {
                 EmptyStateView(title: "No list yet", message: "Start a program and the week’s meals turn into a list.", actionTitle: "Browse programs") { router.go(.discover) }
                     .card()

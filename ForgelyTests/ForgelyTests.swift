@@ -133,7 +133,11 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(state?.profile.units, .imperial)
         XCTAssertEqual(state?.profile.bodyStatsSet, false)
         XCTAssertEqual(state?.draft.title, "Old Block")
-        XCTAssertEqual(state?.draft.mealPlan.count, 7)
+        XCTAssertEqual(state?.draft.mealPlan.count, 0)
+        XCTAssertNil(state?.draft.customMeals)
+        let program = draftToProgram("old", state!.draft, "Old", priced: false)
+        XCTAssertFalse(Logic.hasMeals(program))
+        XCTAssertEqual(program.price, 0)
         XCTAssertFalse(state?.draft.sessions.isEmpty ?? true)
         XCTAssertEqual(state?.weightLog, [])
         XCTAssertEqual(state?.profile.weekSchedule, .standard)
@@ -243,19 +247,54 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(rows.first?.e1rm ?? 0, 247.5, accuracy: 0.01)
     }
 
-    func testCreatorSetupAndRoleSwitch() {
+    func testOnboardingStaysAStandardUser() {
         let store = AppStore(state: AppState(), persistence: nil)
+        store.onboard(lifter())
+        XCTAssertFalse(store.state.profile.isCreator)
+        XCTAssertFalse(Logic.isCreator(store.state))
+        XCTAssertEqual(store.state.profile.name, "Matt")
+    }
+
+    func testProfileMergePrefersLifterAndKeepsCreators() {
+        let legacy = #"{"version":1,"onboarded":true,"profile":{"name":"Matt","role":"creator","bio":"Lifter bio","avatarFile":"lifter.jpg","goal":"muscle"},"creator":{"setup":true,"displayName":"Coach","bio":"Studio bio","avatarFile":"creator.jpg"}}"#
+        let state = StatePersistence.decode(Data(legacy.utf8))
+        XCTAssertEqual(state?.profile.name, "Matt")
+        XCTAssertEqual(state?.profile.bio, "Lifter bio")
+        XCTAssertEqual(state?.profile.avatarFile, "lifter.jpg")
+        XCTAssertTrue(state?.profile.isCreator == true)
+        XCTAssertEqual(state?.creator.displayName, "Coach")
+
+        let fallback = #"{"version":1,"onboarded":true,"profile":{"name":"","role":"lifter","bio":"","goal":"muscle"},"creator":{"setup":true,"displayName":"Coach","bio":"Studio bio","avatarFile":"creator.jpg"}}"#
+        let filled = StatePersistence.decode(Data(fallback.utf8))
+        XCTAssertEqual(filled?.profile.name, "Coach")
+        XCTAssertEqual(filled?.profile.bio, "Studio bio")
+        XCTAssertEqual(filled?.profile.avatarFile, "creator.jpg")
+        XCTAssertTrue(filled?.profile.isCreator == true)
+    }
+
+    func testCreatorSetupUnlocksPricingAndDiscover() {
+        let store = AppStore(state: AppState(), persistence: nil)
+        store.onboard(lifter())
+        var draft = blankDraft()
+        draft.title = "Garage"
+        draft.published = true
+        draft.price = 29
+        store.addProgram("garage", draft)
+        XCTAssertFalse(Logic.catalog(store.state).contains { $0.id == "garage" })
+        XCTAssertEqual(Logic.getProgram(store.state, "garage")?.price, 0)
+
         var c = CreatorProfile()
         c.displayName = "Coach Test"
         c.goals = ["mobility", "fat-loss"]
         c.levels = [.beginner, .intermediate, .advanced]
         store.completeCreatorSetup(c)
-        XCTAssertEqual(store.state.profile.role, .creator)
+        XCTAssertTrue(store.state.profile.isCreator)
         XCTAssertTrue(store.state.creator.setup)
+        XCTAssertEqual(store.state.profile.name, "Coach Test")
         XCTAssertNotNil(store.state.extraDrafts[SEED_PROGRAM_ID])
         XCTAssertTrue(Logic.catalog(store.state).contains { $0.id == SEED_PROGRAM_ID }, "seed program is published to Discover")
-        store.setRole(.lifter)
-        XCTAssertTrue(store.state.creator.setup, "switching views keeps creator data")
+        XCTAssertTrue(Logic.catalog(store.state).contains { $0.id == "garage" })
+        XCTAssertEqual(Logic.getProgram(store.state, "garage")?.price, 29)
     }
 }
 
@@ -286,6 +325,78 @@ final class LogicTests: XCTestCase {
 
         XCTAssertNil(Logic.restAnchor(done: open, completedExercise: 3, completedSet: 0))
         XCTAssertNil(Logic.restAnchor(done: open, completedExercise: 0, completedSet: 9))
+    }
+
+    func testMealsAreOptionalAndEmptyByDefault() {
+        let fresh = blankMeal()
+        XCTAssertEqual(fresh.name, "")
+        XCTAssertNil(fresh.calories)
+        XCTAssertNil(fresh.protein)
+        XCTAssertNil(fresh.carbs)
+        XCTAssertNil(fresh.fat)
+        XCTAssertEqual(fresh.ingredients, "")
+        XCTAssertTrue(fresh.everyDay)
+
+        let draft = blankDraft()
+        XCTAssertEqual(draft.customMeals, [])
+        XCTAssertEqual(draft.price, 0)
+        var published = draft
+        published.title = "Lifts only"
+        published.published = true
+        let program = draftToProgram("lifts", published, "Matt", priced: false)
+        XCTAssertFalse(Logic.hasMeals(program))
+        XCTAssertTrue(Logic.buildGrocery(program, AppState(), currentWeekKey: "lifts:1").isEmpty)
+
+        var named = blankMeal()
+        named.name = "Oats"
+        named.ingredients = "Rolled oats\nMilk"
+        named.everyDay = false
+        named.days = [0, 2]
+        var withMeals = draft
+        withMeals.customMeals = [blankMeal(), named]
+        let fed = draftToProgram("fed", withMeals, "Matt")
+        XCTAssertEqual(fed.days[0].meals.map(\.recipeId), [named.id])
+        XCTAssertTrue(fed.days[1].meals.isEmpty)
+        XCTAssertEqual(fed.days[2].meals.count, 1)
+        XCTAssertEqual(Logic.buildGrocery(fed, AppState(), currentWeekKey: "fed:1").map(\.name).sorted(), ["Milk", "Rolled oats"])
+    }
+
+    func testLegacyMealPlanStillPublishes() {
+        var draft = blankDraft()
+        draft.customMeals = nil
+        draft.mealPlan = [["forge-oats"], [], [], [], [], [], []]
+        let program = draftToProgram("legacy", draft, "Coach")
+        XCTAssertEqual(program.days[0].meals.map(\.recipeId), ["forge-oats"])
+        XCTAssertTrue(program.days[1].meals.isEmpty)
+        XCTAssertTrue(Logic.hasMeals(program))
+    }
+
+    func testNonCreatorProgramsStayOffDiscover() {
+        var state = AppState()
+        state.profile.role = .lifter
+        state.creator.setup = false
+        var draft = blankDraft()
+        draft.title = "Garage days"
+        draft.published = true
+        draft.price = 49
+        state.extraDrafts["garage"] = draft
+        let discover = Logic.catalog(state)
+        XCTAssertFalse(discover.contains { $0.id == "garage" })
+        XCTAssertFalse(discover.contains { $0.id == "nina-home" || $0.id == "omar-return" })
+        let mine = Logic.programsForPerson("me", state)
+        XCTAssertEqual(mine.map(\.id), ["garage"])
+        XCTAssertEqual(mine.first?.price, 0)
+        let nina = Logic.programsForPerson("nina-park", state)
+        XCTAssertEqual(nina.map(\.id), ["nina-home"])
+        XCTAssertEqual(nina.first?.price, 0)
+        XCTAssertFalse(Logic.isCreator(state))
+
+        state.profile.isCreator = true
+        state.creator.setup = true
+        XCTAssertTrue(Logic.catalog(state).contains { $0.id == "garage" })
+        XCTAssertEqual(Logic.getProgram(state, "garage")?.price, 49)
+        XCTAssertTrue(Logic.catalog(state).contains { $0.id == "ember" })
+        XCTAssertFalse(Logic.catalog(state).contains { $0.id == "nina-home" })
     }
 
     func testSampleDataLoads() {

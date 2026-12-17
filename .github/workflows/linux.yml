@@ -40,4 +40,6 @@ jobs:
     container: swift:6.0
     steps:
       - uses: actions/checkout@v4
+      - name: Marketing version mapping
+        run: bash scripts/marketing-version.sh --self-check
       - run: bash scripts/linux-tests.sh /tmp/forgely-pkg

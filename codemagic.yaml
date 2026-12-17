@@ -110,9 +110,21 @@ workflows:
             NEXT=$FLOOR
           fi
           echo "Build number: $NEXT"
-          # MARKETING_VERSION stays at the value in project.yml (1.0).
+          # First upload that uses this marketing-version scheme.
+          # TestFlight already has build 10 as 1.0 (10). The next build, 11, is 0.1.
+          # 12 is 0.1.1, … 20 is 0.1.9, 21 is 0.2, and so on.
+          # n is never negative, so an unexpectedly low NEXT still ships as 0.1.
+          VERSION_BASE_BUILD=11
+          N=$((NEXT - VERSION_BASE_BUILD))
+          if [ "$N" -lt 0 ]; then
+            N=0
+          fi
+          MARKETING=$(bash scripts/marketing-version.sh "$N")
+          echo "Marketing version: $MARKETING (n=$N, base=$VERSION_BASE_BUILD)"
           sed -i '' -E "s/CURRENT_PROJECT_VERSION = [^;]+;/CURRENT_PROJECT_VERSION = ${NEXT};/g" "$XCODE_PROJECT/project.pbxproj"
+          sed -i '' -E "s/MARKETING_VERSION = [^;]+;/MARKETING_VERSION = ${MARKETING};/g" "$XCODE_PROJECT/project.pbxproj"
           grep -n "CURRENT_PROJECT_VERSION" "$XCODE_PROJECT/project.pbxproj"
+          grep -n "MARKETING_VERSION" "$XCODE_PROJECT/project.pbxproj"
 
       - name: Build signed ipa
         script: |

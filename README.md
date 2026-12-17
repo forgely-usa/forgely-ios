@@ -58,7 +58,7 @@ What the workflow does:
 2. Runs `xcodegen generate`.
 3. Runs the unit tests on a simulator.
 4. Sets up App Store signing.
-5. Sets the build number.
+5. Sets the build number and the marketing version (0.1, then 0.1.1, and so on).
 6. Runs `xcode-project build-ipa`.
 7. Uploads to App Store Connect with `submit_to_testflight: true`. It does not submit to App Store review.
 
@@ -70,19 +70,19 @@ Upload requirements already in the project:
   - `ITSAppUsesNonExemptEncryption` is `NO`, so TestFlight won't ask about encryption.
   - The launch screen uses `UILaunchScreen` with `LaunchBackground` and `LaunchLogo`.
   - The app is portrait only.
-- **Version:** 1.0 (build 10). Codemagic still replaces the build number at upload time, and will not go below 10, so the next TestFlight build is newer than 1.0 (9).
+- **Version:** starts at 0.1 in the project. Each Codemagic upload also sets the version from the build number. Build 11 is **0.1**, 12 is **0.1.1**, through 20 as **0.1.9**, then 21 is **0.2**. The build number still will not go below 10. `VERSION_BASE_BUILD` in `codemagic.yaml` is 11, the first build on this scheme. The mapping lives in `scripts/marketing-version.sh` (`bash scripts/marketing-version.sh --self-check`).
 - **Privacy strings:** none. Profile and feed photos use the system photo picker, which does not need a camera or photo-library permission. The app still does not use location, notifications, or HealthKit.
 
 Before a public release, replace the sample data and the placeholder payout and checkout screens with real services. You'll also need a privacy policy.
 
 ## What's in the app
 
-- **Onboarding:** splash, a role choice (lifter or creator), and lifter onboarding. Onboarding covers name, goal, experience, an **About you** step (gender, height and weight with validation and an imperial/metric toggle), schedule and equipment, and diet and allergies. It ends with suggested programs.
+- **Onboarding:** splash, then one setup for everyone (name, goal, experience, an **About you** step, schedule and equipment, diet and allergies). It ends with suggested programs. Creator is an upgrade from **You**, not a separate account.
 - **Athlete tabs:**
   - **Today:** the session, a week ring, and meals with eaten check-offs.
   - **Workouts:** set logging with previous bests, a rest timer, PR detection, and a celebration screen that can share to the feed.
   - **Week and day views, and recipes:** each recipe has a servings scaler.
-  - **Discover:** sample programs plus published creator programs, with program detail and a checkout confirmation.
+  - **Discover:** sample programs plus programs published by creators, with program detail and a checkout confirmation. Free programs from lifters are not listed here.
   - **Feed:** kudos, comments, hide and block, and a photo on your own posts.
   - **Shopping list:** opened from Today’s meals or the week view. Same list as before: aisles, check-offs, add and remove. It is not a tab.
   - **Profile:**
@@ -95,14 +95,15 @@ Before a public release, replace the sample data and the placeholder payout and 
     - personal records, appearance, notifications, edit setup and reset
     - the training week is edited from Today’s progress tile, on the week screen
     - profile photo, stored on this phone
-- **Lifter Profile:** there are no Creator studio or Sales and payouts links. The "Switch to creator view" card stays, so a creator in athlete view can get back.
-- **Creator mode:** a teal theme with the gold Creator badge.
+    - **My programs:** build and publish a free program. It shows on your profile, not in Discover. Creators can also set a price, and their programs are featured in Discover.
+- **You:** one profile. **Become a creator** unlocks pricing, Discover, the dashboard, and earnings. There is no athlete/creator tab switch.
+- **Creator tools** (after the upgrade): dashboard, programs, community replies, and earnings, opened from You. The gold Creator badge stays.
   - **Setup:** five steps covering profile, goals and specialties, style and audience, the payout placeholder, and review.
   - **Dashboard:** sample stats and a weekly revenue chart.
-  - **Programs:** a multi-program builder (sessions, exercises, exercise library, a 7-day meal plan, recipe, price, free preview, discount code), publish and unpublish, duplicate and delete.
+  - **Programs:** a multi-program builder (sessions, exercises, exercise library, optional meals you write yourself, price for creators, free preview, discount code), publish and unpublish, duplicate and delete. A program can be published with no meals.
   - **Community:** replies and pinned announcements.
   - **Earnings:** sample sales and payouts.
-  - **Profile:** Creator settings, a storefront preview, and the switch back to athlete view.
+  - **Profile:** one You screen, with creator settings and a storefront preview after the upgrade.
 
 ## Sample data and placeholders
 

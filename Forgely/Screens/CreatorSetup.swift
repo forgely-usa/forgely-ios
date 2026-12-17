@@ -68,9 +68,9 @@ struct CreatorSetupView: View {
             guard !loaded else { return }
             loaded = true
             let c = store.state.creator
-            name = c.displayName.isEmpty ? store.state.profile.name : c.displayName
+            name = store.state.profile.name.isEmpty ? c.displayName : store.state.profile.name
             handle = c.handle
-            bio = c.bio
+            bio = store.state.profile.bio.isEmpty ? c.bio : store.state.profile.bio
             goals = c.goals
             styles = c.styles
             equipment = c.equipment
@@ -81,7 +81,7 @@ struct CreatorSetupView: View {
     }
 
     private func back() {
-        if step > 0 { step -= 1 } else if router.setupFromSwitch { router.reset(to: .profile) } else { router.flow = .role }
+        if step > 0 { step -= 1 } else { router.reset(to: store.state.onboarded ? .profile : .today); router.flow = store.state.onboarded ? nil : .splash }
     }
 
     private func next() {
@@ -98,7 +98,7 @@ struct CreatorSetupView: View {
         creator.payoutName = payoutName.trimmingCharacters(in: .whitespaces)
         creator.payoutCadence = cadence
         store.completeCreatorSetup(creator)
-        router.reset(to: .dashboard)
+        router.reset(to: .profile)
     }
 
     @ViewBuilder private var content: some View {
@@ -221,7 +221,6 @@ struct CreatorProfileView: View {
                 StatTile(value: "\(stats.completions)", label: "Completions")
             }
             .card(padding: 14)
-            SwitchRoleCard()
             VStack(spacing: 0) {
                 LinkRow(title: "Appearance") { router.push(.appearance) }
                 LinkRow(title: "Creator settings") { router.push(.creatorSettings) }

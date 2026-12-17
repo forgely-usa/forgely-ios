@@ -36,9 +36,15 @@ struct DashboardView: View {
             }
             .card()
             HStack(spacing: 8) {
-                Button("New program") { router.go(.programs) }.buttonStyle(.primarySmall)
-                Button("Community") { router.go(.feed) }.buttonStyle(.ghostSmall)
-                Button("Earnings") { router.go(.earnings) }.buttonStyle(.ghostSmall)
+                Button("New program") {
+                    let id = Logic.uid("prog")
+                    var draft = blankDraft()
+                    draft.goal = goalFromTags(Array(state.creator.goals.prefix(2)), fallback: state.profile.goal)
+                    store.addProgram(id, draft)
+                    router.push(.studio(id))
+                }.buttonStyle(.primarySmall)
+                Button("Community") { router.push(.community) }.buttonStyle(.ghostSmall)
+                Button("Earnings") { router.push(.payouts) }.buttonStyle(.ghostSmall)
             }
             SectionHead("Your programs")
             ForEach(stats.programs) { stat in
@@ -171,7 +177,7 @@ struct CommunityView: View {
                 if current != nil { Button("Announce") { composer = true }.buttonStyle(.primarySmall) }
             }
             if mine.isEmpty {
-                EmptyStateView(title: "No live programs", message: "Publish a program to open its feed.", actionTitle: "Go to programs") { router.go(.programs) }.card()
+                EmptyStateView(title: "No live programs", message: "Publish a program to open its feed.", actionTitle: "Go to programs") { router.reset(to: .profile) }.card()
             } else if let current {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -264,7 +270,7 @@ struct EarningsView: View {
                 .card(padding: 14)
             }
             if sales.isEmpty {
-                EmptyStateView(title: "No paid sales yet", message: "Set a price on a published program to see sales here.", actionTitle: "Go to programs") { router.go(.programs) }
+                EmptyStateView(title: "No paid sales yet", message: "Set a price on a published program to see sales here.", actionTitle: "Go to programs") { router.reset(to: .profile) }
             } else {
                 SectionHead("Recent sales")
                 VStack(spacing: 0) {

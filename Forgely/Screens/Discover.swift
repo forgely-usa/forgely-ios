@@ -136,6 +136,26 @@ struct ProgramDetailView: View {
         }
         .navigationTitle("Program")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let program = Logic.getProgram(store.state, programId), !Logic.isMine(store.state, program.id) {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button("Hide this program") {
+                            store.hideProgram(program.id)
+                            store.notify("Program hidden.")
+                            router.pop()
+                        }
+                        Button("Report") {
+                            store.reportProgram(program.id)
+                            store.notify("Reported. Nothing is sent off this phone.")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                    }
+                    .accessibilityLabel("Program actions")
+                }
+            }
+        }
     }
 }
 
@@ -180,8 +200,12 @@ struct CreatorPageView: View {
         let state = store.state
         let isMe = creatorId == "me"
         let person: Person = isMe
-            ? Person(id: "me", name: state.creator.displayName.isEmpty ? (state.profile.name.isEmpty ? "You" : state.profile.name) : state.creator.displayName,
-                     handle: state.creator.handle.isEmpty ? handleFrom(state.creator.displayName) : state.creator.handle, hue: 170, kind: "creator", focus: "Your studio",
+            ? Person(id: "me",
+                     name: state.creator.setup ? (state.creator.displayName.isEmpty ? (state.profile.name.isEmpty ? "You" : state.profile.name) : state.creator.displayName) : (state.profile.name.isEmpty ? "You" : state.profile.name),
+                     handle: state.creator.setup ? (state.creator.handle.isEmpty ? handleFrom(state.creator.displayName) : state.creator.handle) : "@you",
+                     hue: state.creator.setup ? 170 : 22,
+                     kind: state.profile.isCreator ? "creator" : "lifter",
+                     focus: state.profile.isCreator ? "Your studio" : "Lifter",
                      bio: state.creator.bio.isEmpty ? state.profile.bio : state.creator.bio)
             : Logic.getPerson(state.profile, creatorId)
         Screen {
@@ -192,9 +216,15 @@ struct CreatorPageView: View {
                 Text(person.bio).foregroundStyle(theme.ink).multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity)
-            if isMe { Fine("Storefront preview: this is what lifters see. Only published programs are listed for them.") }
+            if isMe && state.profile.isCreator {
+                Fine("Storefront preview: this is what lifters see. Only published programs are listed for them.")
+            } else if isMe {
+                Fine("Programs you publish show here. They are not listed in Discover.")
+            }
+            let programs = Logic.programsForPerson(creatorId, state)
             SectionHead("Programs")
-            ForEach(Logic.programsForCreator(creatorId, state)) { program in ProgramCard(program: program) }
+            if programs.isEmpty { Fine("No published programs yet.") }
+            ForEach(programs) { program in ProgramCard(program: program) }
         }
         .navigationTitle(isMe ? "Storefront preview" : person.name)
         .navigationBarTitleDisplayMode(.inline)

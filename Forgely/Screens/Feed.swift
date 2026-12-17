@@ -18,6 +18,7 @@ struct FeedView: View {
                 Spacer()
                 if state.activeProgramId != nil { Button("Post") { composing = true }.buttonStyle(.primarySmall) }
             }
+            CommunityStrip(communities: Logic.myCommunities(state))
             if let program = Logic.getProgram(state, state.activeProgramId) {
                 Text("Everyone on \(program.title), week by week.").foregroundStyle(theme.muted)
                 let posts = Logic.feedFor(state, program.id)
@@ -38,6 +39,95 @@ struct FeedView: View {
                 composing = false
             }
         }
+    }
+}
+
+struct CommunityStrip: View {
+    @Environment(Router.self) private var router
+    @Environment(\.theme) private var theme
+    var communities: [Logic.CommunityListing]
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(alignment: .top, spacing: 14) {
+                ForEach(communities) { community in
+                    Button { router.push(.community(community.id)) } label: {
+                        VStack(spacing: 6) {
+                            ZStack(alignment: .bottomTrailing) {
+                                AvatarView(name: community.title, hue: community.hue, size: 56)
+                                    .padding(3)
+                                    .overlay(Circle().stroke(community.owned ? theme.accent : theme.line, lineWidth: community.owned ? 2.5 : 1))
+                                if community.owned {
+                                    Image(systemName: "hammer.fill")
+                                        .font(.system(size: 9, weight: .bold))
+                                        .foregroundStyle(theme.btnInk)
+                                        .padding(4)
+                                        .background(Circle().fill(theme.accent))
+                                }
+                            }
+                            Text(community.title)
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(theme.ink)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.center)
+                                .frame(width: 72)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(community.owned ? "\(community.title), your community" : community.title)
+                }
+                Button { router.push(.findCommunities) } label: {
+                    VStack(spacing: 6) {
+                        Image(systemName: "plus")
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundStyle(theme.accent)
+                            .frame(width: 56, height: 56)
+                            .background(Circle().stroke(theme.line, lineWidth: 1))
+                        Text("Find")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(theme.ink)
+                            .frame(width: 72)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Find a community")
+            }
+            .padding(.vertical, 4)
+        }
+    }
+}
+
+struct FindCommunitiesView: View {
+    @Environment(AppStore.self) private var store
+    @Environment(Router.self) private var router
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let list = Logic.communitiesToJoin(store.state)
+        Screen {
+            Kicker("Communities")
+            Headline("Find")
+            Lede("Join a program’s feed. You can read it here without switching the program on Today.")
+            if list.isEmpty {
+                Fine("You’re already in every community on this phone.")
+            }
+            ForEach(list) { community in
+                HStack(spacing: 12) {
+                    AvatarView(name: community.title, hue: community.hue, size: 44)
+                    Text(community.title).font(.system(size: 16, weight: .semibold)).foregroundStyle(theme.ink)
+                    Spacer()
+                    Button("Join") {
+                        store.joinCommunity(community.id)
+                        store.notify("Joined \(community.title).")
+                        router.pop()
+                    }
+                    .buttonStyle(.primarySmall)
+                }
+                .card(padding: 12)
+            }
+        }
+        .navigationTitle("Find")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

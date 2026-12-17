@@ -85,24 +85,23 @@ enum DemoScene: String {
             router.profileAnchor = "strength"
             return (DemoScene.lifterState(), router)
         case .creatorDashboard:
-            router.tab = .profile
-            router.paths[.profile] = [.dashboard]
+            router.tab = .forge
+            router.paths[.forge] = [.dashboard]
             return (DemoScene.creatorState(), router)
         case .creatorPrograms:
-            router.tab = .profile
-            router.profileAnchor = "links"
+            router.tab = .forge
             return (DemoScene.creatorState(), router)
         case .studio:
-            router.tab = .profile
-            router.paths[.profile] = [.studio(SEED_PROGRAM_ID)]
+            router.tab = .forge
+            router.paths[.forge] = [.studio(SEED_PROGRAM_ID)]
             return (DemoScene.creatorState(), router)
         case .community:
-            router.tab = .profile
-            router.paths[.profile] = [.community]
+            router.tab = .feed
+            router.paths[.feed] = [.community(SEED_PROGRAM_ID)]
             return (DemoScene.creatorState(), router)
         case .earnings:
-            router.tab = .profile
-            router.paths[.profile] = [.payouts]
+            router.tab = .forge
+            router.paths[.forge] = [.payouts]
             return (DemoScene.creatorState(), router)
         case .creatorProfile:
             router.tab = .profile

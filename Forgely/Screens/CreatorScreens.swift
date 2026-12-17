@@ -43,7 +43,13 @@ struct DashboardView: View {
                     store.addProgram(id, draft)
                     router.push(.studio(id))
                 }.buttonStyle(.primarySmall)
-                Button("Community") { router.push(.community) }.buttonStyle(.ghostSmall)
+                Button("Community") {
+                    if let id = Logic.draftList(state).first(where: { $0.draft.published })?.id {
+                        router.push(.community(id))
+                    } else {
+                        router.go(.feed)
+                    }
+                }.buttonStyle(.ghostSmall)
                 Button("Earnings") { router.push(.payouts) }.buttonStyle(.ghostSmall)
             }
             SectionHead("Your programs")
@@ -161,6 +167,7 @@ struct CommunityView: View {
     @Environment(AppStore.self) private var store
     @Environment(Router.self) private var router
     @Environment(\.theme) private var theme
+    var focusId: String
     @State private var programId: String?
     @State private var composer = false
     @State private var replyingTo: String?
@@ -169,16 +176,15 @@ struct CommunityView: View {
     var body: some View {
         let state = store.state
         let mine = Logic.draftList(state).filter { $0.draft.published }
-        let current = programId ?? mine.first?.id
+        let current = programId ?? focusId
+        let owns = mine.contains { $0.id == current }
         Screen {
             HStack(alignment: .bottom) {
-                CreatorHead(kicker: "Community", title: "Your feeds")
+                CreatorHead(kicker: "Community", title: Logic.getProgram(state, current)?.title ?? "Community")
                 Spacer()
-                if current != nil { Button("Announce") { composer = true }.buttonStyle(.primarySmall) }
+                if owns { Button("Announce") { composer = true }.buttonStyle(.primarySmall) }
             }
-            if mine.isEmpty {
-                EmptyStateView(title: "No live programs", message: "Publish a program to open its feed.", actionTitle: "Go to programs") { router.reset(to: .profile) }.card()
-            } else if let current {
+            if owns && mine.count > 1 {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(mine, id: \.id) { item in
@@ -186,52 +192,56 @@ struct CommunityView: View {
                         }
                     }
                 }
+            }
+            if Logic.getProgram(state, current) != nil {
                 let posts = Logic.feedFor(state, current)
-                let pending: [(FeedPost, Comment)] = posts.flatMap { post in
-                    Logic.allComments(post, state).filter { comment in
-                        comment.authorId != "me" && !Logic.allComments(post, state).contains { $0.replyTo == comment.id && $0.authorId == "me" }
-                    }.map { (post, $0) }
-                }
-                SectionHead("Needs your reply", trailing: "\(pending.count)")
-                ForEach(pending, id: \.1.id) { post, comment in
-                    VStack(alignment: .leading, spacing: 8) {
-                        CommentRow(comment: comment)
-                        Text("On: \(post.text)").font(.system(size: 12)).foregroundStyle(theme.faint).lineLimit(1)
-                        if replyingTo == comment.id {
-                            HStack(spacing: 8) {
-                                TextField("Write a reply", text: $reply)
-                                    .padding(.horizontal, 12).frame(height: 40)
-                                    .background(RoundedRectangle(cornerRadius: 12).fill(theme.bgDeep))
-                                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(theme.line))
-                                    .accessibilityIdentifier("replyField")
-                                Button("Send") {
-                                    store.addComment(post.id, reply, replyTo: comment.id)
-                                    reply = ""
-                                    replyingTo = nil
-                                    store.notify("Reply posted.")
-                                }
-                                .buttonStyle(.primarySmall)
-                                .disabled(reply.trimmingCharacters(in: .whitespaces).isEmpty)
-                            }
-                        } else {
-                            Button("Reply") { replyingTo = comment.id; reply = "" }.buttonStyle(.ghostSmall)
-                        }
+                if owns {
+                    let pending: [(FeedPost, Comment)] = posts.flatMap { post in
+                        Logic.allComments(post, state).filter { comment in
+                            comment.authorId != "me" && !Logic.allComments(post, state).contains { $0.replyTo == comment.id && $0.authorId == "me" }
+                        }.map { (post, $0) }
                     }
-                    .card(padding: 14)
+                    SectionHead("Needs your reply", trailing: "\(pending.count)")
+                    ForEach(pending, id: \.1.id) { post, comment in
+                        VStack(alignment: .leading, spacing: 8) {
+                            CommentRow(comment: comment)
+                            Text("On: \(post.text)").font(.system(size: 12)).foregroundStyle(theme.faint).lineLimit(1)
+                            if replyingTo == comment.id {
+                                HStack(spacing: 8) {
+                                    TextField("Write a reply", text: $reply)
+                                        .padding(.horizontal, 12).frame(height: 40)
+                                        .background(RoundedRectangle(cornerRadius: 12).fill(theme.bgDeep))
+                                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(theme.line))
+                                        .accessibilityIdentifier("replyField")
+                                    Button("Send") {
+                                        store.addComment(post.id, reply, replyTo: comment.id)
+                                        reply = ""
+                                        replyingTo = nil
+                                        store.notify("Reply posted.")
+                                    }
+                                    .buttonStyle(.primarySmall)
+                                    .disabled(reply.trimmingCharacters(in: .whitespaces).isEmpty)
+                                }
+                            } else {
+                                Button("Reply") { replyingTo = comment.id; reply = "" }.buttonStyle(.ghostSmall)
+                            }
+                        }
+                        .card(padding: 14)
+                    }
+                    if pending.isEmpty { Fine("All caught up.") }
                 }
-                if pending.isEmpty { Fine("All caught up.") }
-                SectionHead("Program feed")
+                SectionHead(owns ? "Program feed" : "Posts")
                 ForEach(posts) { post in PostCard(post: post) }
-                if posts.isEmpty { EmptyStateView(title: "Quiet in here", message: "Post an announcement to start the conversation.") }
+                if posts.isEmpty { EmptyStateView(title: "Quiet in here", message: owns ? "Post an announcement to start the conversation." : "No posts in this community yet.") }
+            } else {
+                EmptyStateView(title: "Community not found", message: "It may have been hidden.", actionTitle: "Back to The Forge") { router.go(.forge) }.card()
             }
         }
         .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $composer) {
             ComposeSheet(title: "Post to your program", button: "Post as creator", allowPin: true) { text, pinned, image in
-                if let current {
-                    store.addPost(FeedPost(id: Logic.uid("post"), programId: current, authorId: "me", kind: "note", pinned: pinned ? true : nil, time: "Just now", text: text, kudos: 0, stats: nil, image: image, comments: []))
-                    store.notify("Announcement posted.")
-                }
+                store.addPost(FeedPost(id: Logic.uid("post"), programId: current, authorId: "me", kind: "note", pinned: pinned ? true : nil, time: "Just now", text: text, kudos: 0, stats: nil, image: image, comments: []))
+                store.notify("Announcement posted.")
                 composer = false
             }
         }
@@ -270,7 +280,7 @@ struct EarningsView: View {
                 .card(padding: 14)
             }
             if sales.isEmpty {
-                EmptyStateView(title: "No paid sales yet", message: "Set a price on a published program to see sales here.", actionTitle: "Go to programs") { router.reset(to: .profile) }
+                EmptyStateView(title: "No paid sales yet", message: "Set a price on a published program to see sales here.", actionTitle: "Go to The Forge") { router.go(.forge) }
             } else {
                 SectionHead("Recent sales")
                 VStack(spacing: 0) {

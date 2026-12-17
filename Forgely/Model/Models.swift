@@ -415,6 +415,8 @@ struct AppState: Codable, Hashable {
     var profile = Profile()
     var activeProgramId: String?
     var ownedIds: [String] = []
+    /// Program feeds the user joined without starting the program.
+    var joinedProgramIds: [String] = []
     var week = 4
     var logs: [String: SessionLog] = [:]
     var meals: [String: MealMark] = [:]
@@ -452,6 +454,7 @@ struct AppState: Codable, Hashable {
         profile = c.value(.profile, d.profile)
         activeProgramId = c.value(.activeProgramId, d.activeProgramId)
         ownedIds = c.value(.ownedIds, d.ownedIds)
+        joinedProgramIds = c.value(.joinedProgramIds, d.joinedProgramIds)
         week = c.value(.week, d.week)
         logs = c.value(.logs, d.logs)
         meals = c.value(.meals, d.meals)

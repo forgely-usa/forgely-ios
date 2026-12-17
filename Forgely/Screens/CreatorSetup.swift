@@ -81,7 +81,7 @@ struct CreatorSetupView: View {
     }
 
     private func back() {
-        if step > 0 { step -= 1 } else { router.reset(to: store.state.onboarded ? .profile : .today); router.flow = store.state.onboarded ? nil : .splash }
+        if step > 0 { step -= 1 } else { router.reset(to: store.state.onboarded ? .forge : .today); router.flow = store.state.onboarded ? nil : .splash }
     }
 
     private func next() {
@@ -98,7 +98,7 @@ struct CreatorSetupView: View {
         creator.payoutName = payoutName.trimmingCharacters(in: .whitespaces)
         creator.payoutCadence = cadence
         store.completeCreatorSetup(creator)
-        router.reset(to: .profile)
+        router.reset(to: .forge)
     }
 
     @ViewBuilder private var content: some View {

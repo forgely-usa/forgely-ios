@@ -99,6 +99,8 @@ struct Recipe: Codable, Hashable, Identifiable {
     var plate: [String]
     var ingredients: [Ingredient]
     var steps: [String]
+    var carbs: Int? = nil
+    var fat: Int? = nil
 }
 
 struct MealSwaps: Codable, Hashable { var vegetarian: String?; var vegan: String? }
@@ -146,6 +148,8 @@ struct Program: Codable, Hashable, Identifiable {
     var tags: [String]?
     var mealPrep: String?
     var freePreview: Bool?
+    /// Recipes written in the program builder. Catalog programs leave this nil.
+    var extraRecipes: [Recipe]? = nil
 }
 
 struct Person: Codable, Hashable, Identifiable {
@@ -192,6 +196,48 @@ struct DraftSession: Codable, Hashable, Identifiable { var id: String; var name:
 
 struct Specialty: Codable, Hashable, Identifiable { var id: String; var label: String; var blurb: String }
 
+/// A meal the creator typed in. Name is the only field that publishes the meal. Nil macros mean “not set”.
+struct DraftMeal: Codable, Hashable, Identifiable {
+    var id: String
+    var name: String
+    var calories: Int?
+    var protein: Int?
+    var carbs: Int?
+    var fat: Int?
+    var ingredients: String
+    var notes: String
+    /// When true, the meal is on every day. Otherwise it is only on `days` (0 = Monday).
+    var everyDay: Bool
+    var days: [Int]
+
+    init(id: String, name: String = "", calories: Int? = nil, protein: Int? = nil, carbs: Int? = nil, fat: Int? = nil, ingredients: String = "", notes: String = "", everyDay: Bool = true, days: [Int] = []) {
+        self.id = id
+        self.name = name
+        self.calories = calories
+        self.protein = protein
+        self.carbs = carbs
+        self.fat = fat
+        self.ingredients = ingredients
+        self.notes = notes
+        self.everyDay = everyDay
+        self.days = days
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? c.decode(String.self, forKey: .id)) ?? Logic.uid("meal")
+        name = (try? c.decode(String.self, forKey: .name)) ?? ""
+        calories = try c.decodeIfPresent(Int.self, forKey: .calories)
+        protein = try c.decodeIfPresent(Int.self, forKey: .protein)
+        carbs = try c.decodeIfPresent(Int.self, forKey: .carbs)
+        fat = try c.decodeIfPresent(Int.self, forKey: .fat)
+        ingredients = (try? c.decode(String.self, forKey: .ingredients)) ?? ""
+        notes = (try? c.decode(String.self, forKey: .notes)) ?? ""
+        everyDay = (try? c.decode(Bool.self, forKey: .everyDay)) ?? true
+        days = (try? c.decode([Int].self, forKey: .days)) ?? []
+    }
+}
+
 // MARK: - Persisted state
 
 struct CreatorDraft: Codable, Hashable {
@@ -216,6 +262,8 @@ struct CreatorDraft: Codable, Hashable {
     var recipeServings = 4
     var recipeIngredients = ""
     var recipeSteps = ""
+    /// Nil means an older draft that still uses `mealPlan`. An empty array means the program has no meals.
+    var customMeals: [DraftMeal]? = nil
 
     init() {}
 
@@ -243,6 +291,11 @@ struct CreatorDraft: Codable, Hashable {
         recipeServings = c.value(.recipeServings, d.recipeServings)
         recipeIngredients = c.value(.recipeIngredients, d.recipeIngredients)
         recipeSteps = c.value(.recipeSteps, d.recipeSteps)
+        if c.contains(.customMeals) {
+            customMeals = (try? c.decodeIfPresent([DraftMeal].self, forKey: .customMeals)) ?? []
+        } else {
+            customMeals = nil
+        }
     }
 }
 
@@ -369,6 +422,8 @@ struct AppState: Codable, Hashable {
     var kudos: [String: Bool] = [:]
     var extraComments: [String: [Comment]] = [:]
     var hiddenPostIds: [String] = []
+    var hiddenProgramIds: [String] = []
+    var reportedProgramIds: [String] = []
     var blockedAuthorIds: [String] = []
     var userPosts: [FeedPost] = []
     var prs: [PR] = []
@@ -404,6 +459,8 @@ struct AppState: Codable, Hashable {
         kudos = c.value(.kudos, d.kudos)
         extraComments = c.value(.extraComments, d.extraComments)
         hiddenPostIds = c.value(.hiddenPostIds, d.hiddenPostIds)
+        hiddenProgramIds = c.value(.hiddenProgramIds, d.hiddenProgramIds)
+        reportedProgramIds = c.value(.reportedProgramIds, d.reportedProgramIds)
         blockedAuthorIds = c.value(.blockedAuthorIds, d.blockedAuthorIds)
         userPosts = c.value(.userPosts, d.userPosts)
         prs = c.value(.prs, d.prs)
@@ -420,12 +477,10 @@ struct AppState: Codable, Hashable {
         appearance = c.value(.appearance, d.appearance)
     }
 
-    /// Mirrors normalizeDraft in store.tsx: a valid 7x4 meal plan and at least one session.
+    /// Older saves may omit sessions. Meals are optional and are never filled in with samples.
     static func normalize(_ draft: CreatorDraft) -> CreatorDraft {
         var next = draft
         if next.sessions.isEmpty { next.sessions = [blankSession(name: "Day 1", focus: "The first session.")] }
-        let ok = next.mealPlan.count == 7 && next.mealPlan.allSatisfy { $0.count == 4 }
-        if !ok { next.mealPlan = defaultMealPlan() }
         return next
     }
 }

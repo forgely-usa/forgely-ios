@@ -113,9 +113,11 @@ struct TodayView: View {
             }
             .card()
         }
-        SectionHead("Today’s meals", trailing: "\(Logic.plannedProtein(program, state.profile, slot))g protein planned")
-        MealList(program: program, dayIndex: slot)
-        ShoppingListLink()
+        if !day.meals.isEmpty {
+            SectionHead("Today’s meals", trailing: "\(Logic.plannedProtein(program, state.profile, slot))g protein planned")
+            MealList(program: program, dayIndex: slot)
+        }
+        if Logic.hasMeals(program) { ShoppingListLink() }
     }
 }
 
@@ -129,7 +131,7 @@ struct MealList: View {
         let state = store.state
         VStack(spacing: 10) {
             ForEach(program.days[dayIndex].meals) { meal in
-                let recipe = Logic.recipeForMeal(meal, state.profile)
+                let recipe = Logic.recipeForMeal(meal, state.profile, extras: program.extraRecipes)
                 let key = Logic.mealKey(program.id, state.week, meal.id)
                 let eaten = state.meals[key]?.eaten == true
                 HStack(spacing: 12) {
@@ -186,7 +188,7 @@ struct WeekView: View {
                     Spacer()
                     Button { store.setWeek(state.week + 1) } label: { Image(systemName: "chevron.right") }.buttonStyle(.ghostSmall).disabled(state.week >= program.weeks || editing)
                 }
-                ShoppingListLink()
+                if Logic.hasMeals(program) { ShoppingListLink() }
                 if editing {
                     Fine("Move a day up or down. The workout, its meals, and anything you’ve logged move with it.")
                 }
@@ -291,8 +293,10 @@ struct DayView: View {
                     }
                     Button("Open session") { router.push(.workout(programId: program.id, week: state.week, day: slot)) }.buttonStyle(.primaryFull)
                 }
-                SectionHead("Meals", trailing: "\(Logic.plannedProtein(program, state.profile, slot))g protein")
-                MealList(program: program, dayIndex: slot)
+                if !day.meals.isEmpty {
+                    SectionHead("Meals", trailing: "\(Logic.plannedProtein(program, state.profile, slot))g protein")
+                    MealList(program: program, dayIndex: slot)
+                }
             }
         }
         .navigationTitle(WEEKDAY_SHORT[min(max(dayIndex, 0), WEEKDAY_SHORT.count - 1)])
@@ -310,7 +314,10 @@ struct NotificationsView: View {
         let today = program.flatMap { Logic.trainingDay($0, weekday: Logic.weekdayIndex(), state.profile) }
         var items: [(String, String, String)] = []
         if state.notifs.plan {
-            items.append(("plan", "Today is ready", today.map { "\($0.exercises.isEmpty ? "Rest" : $0.name) and \($0.meals.count) meals are on the plan." } ?? "Pick a program to fill the day."))
+            items.append(("plan", "Today is ready", today.map { day in
+                let work = day.exercises.isEmpty ? "Rest" : day.name
+                return day.meals.isEmpty ? "\(work) is on the plan." : "\(work) and \(day.meals.count) meals are on the plan."
+            } ?? "Pick a program to fill the day."))
         }
         if state.notifs.social {
             items.append(("kudos", "Casey Nguyen", "gave kudos on a session in the feed."))

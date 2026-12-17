@@ -120,20 +120,40 @@ enum Logic {
 
     static func isMine(_ state: AppState, _ id: String) -> Bool { draftById(state, id) != nil }
 
+    /// Creator setup, not the current athlete/creator tab. Creators are featured in Discover and can set a price.
+    static func isCreator(_ state: AppState) -> Bool { state.creator.setup }
+
+    static func authorIsCreator(_ creatorId: String) -> Bool {
+        if creatorId == "me" { return false }
+        return Catalog.people.first { $0.id == creatorId }?.kind == "creator"
+    }
+
+    /// Discover: the user’s own programs only when they are a creator, plus sample programs by creators.
     static func catalog(_ state: AppState) -> [Program] {
-        let mine = draftList(state).filter { $0.draft.published }.map { draftToProgram($0.id, $0.draft, state.profile.name) }
-        return mine + Catalog.programs
+        let mine = isCreator(state) ? publishedMine(state) : []
+        let sample = Catalog.programs.filter { authorIsCreator($0.creatorId) }
+        return (mine + sample).filter { !state.hiddenProgramIds.contains($0.id) }
+    }
+
+    static func publishedMine(_ state: AppState) -> [Program] {
+        draftList(state).filter(\.draft.published).map { draftToProgram($0.id, $0.draft, state.profile.name, priced: isCreator(state)) }
+    }
+
+    /// Programs listed on a person’s profile, including free programs from lifters.
+    static func programsForPerson(_ personId: String, _ state: AppState) -> [Program] {
+        let mine = personId == "me" ? publishedMine(state) : []
+        let sample = Catalog.programs.filter { $0.creatorId == personId }
+        return (mine + sample).filter { !state.hiddenProgramIds.contains($0.id) }
     }
 
     static func getProgram(_ state: AppState, _ id: String?) -> Program? {
         guard let id else { return nil }
-        if let draft = draftById(state, id) { return draftToProgram(id, draft, state.profile.name) }
+        if let draft = draftById(state, id) { return draftToProgram(id, draft, state.profile.name, priced: isCreator(state)) }
         return Catalog.programs.first { $0.id == id }
     }
 
     static func programsForCreator(_ creatorId: String, _ state: AppState) -> [Program] {
-        let mine = draftList(state).filter { creatorId == "me" || $0.draft.published }.map { draftToProgram($0.id, $0.draft, state.profile.name) }
-        return (mine + Catalog.programs).filter { $0.creatorId == creatorId }
+        programsForPerson(creatorId, state)
     }
 
     static func getPerson(_ profile: Profile, _ id: String) -> Person {
@@ -150,6 +170,7 @@ enum Logic {
     }
 
     static func suggestPrograms(_ profile: Profile, _ list: [Program] = Catalog.programs) -> [Program] {
+        let list = list.filter { authorIsCreator($0.creatorId) }
         let scored = list.map { program -> (Program, Double) in
             var score = 0.0
             if program.goal == profile.goal { score += 5 }
@@ -172,7 +193,10 @@ enum Logic {
         return bits.joined(separator: " · ")
     }
 
-    static func recipeForMeal(_ meal: MealSlot, _ profile: Profile) -> Recipe {
+    static func hasMeals(_ program: Program) -> Bool { program.days.contains { !$0.meals.isEmpty } }
+
+    static func recipeForMeal(_ meal: MealSlot, _ profile: Profile, extras: [Recipe]? = nil) -> Recipe {
+        if let extra = extras?.first(where: { $0.id == meal.recipeId }) { return extra }
         let preferred: String
         switch profile.diet {
         case .vegan: preferred = meal.swaps?.vegan ?? meal.swaps?.vegetarian ?? meal.recipeId
@@ -211,7 +235,7 @@ enum Logic {
         for index in dayIndexes {
             let day = program.days[index]
             for meal in day.meals {
-                let recipe = recipeForMeal(meal, state.profile)
+                let recipe = recipeForMeal(meal, state.profile, extras: program.extraRecipes)
                 let chosen = Double(state.servings[recipe.id] ?? recipe.servings)
                 let multiplier = chosen / Double(max(1, recipe.servings))
                 for item in recipe.ingredients {
@@ -412,7 +436,7 @@ enum Logic {
 
     static func plannedProtein(_ program: Program, _ profile: Profile, _ dayIndex: Int) -> Int {
         guard dayIndex < program.days.count else { return 0 }
-        return program.days[dayIndex].meals.reduce(0) { $0 + recipeForMeal($1, profile).protein }
+        return program.days[dayIndex].meals.reduce(0) { $0 + recipeForMeal($1, profile, extras: program.extraRecipes).protein }
     }
 
     // MARK: Feed

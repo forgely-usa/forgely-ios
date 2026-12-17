@@ -238,6 +238,14 @@ final class AppStore {
 
     func hidePost(_ postId: String) { if !state.hiddenPostIds.contains(postId) { state.hiddenPostIds.append(postId) } }
 
+    func hideProgram(_ programId: String) {
+        if !state.hiddenProgramIds.contains(programId) { state.hiddenProgramIds.append(programId) }
+    }
+
+    func reportProgram(_ programId: String) {
+        if !state.reportedProgramIds.contains(programId) { state.reportedProgramIds.append(programId) }
+    }
+
     func blockAuthor(_ authorId: String) {
         guard authorId != "me", !state.blockedAuthorIds.contains(authorId) else { return }
         state.blockedAuthorIds.append(authorId)

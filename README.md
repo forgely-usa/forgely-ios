@@ -82,7 +82,7 @@ Before a public release, replace the sample data and the placeholder payout and 
   - **Today:** the session, a week ring, and meals with eaten check-offs.
   - **Workouts:** set logging with previous bests, a rest timer, PR detection, and a celebration screen that can share to the feed.
   - **Week and day views, and recipes:** each recipe has a servings scaler.
-  - **Discover:** sample programs plus published creator programs, with program detail and a checkout confirmation.
+  - **Discover:** sample programs plus programs published by creators, with program detail and a checkout confirmation. Free programs from lifters are not listed here.
   - **Feed:** kudos, comments, hide and block, and a photo on your own posts.
   - **Shopping list:** opened from Today’s meals or the week view. Same list as before: aisles, check-offs, add and remove. It is not a tab.
   - **Profile:**
@@ -95,11 +95,12 @@ Before a public release, replace the sample data and the placeholder payout and 
     - personal records, appearance, notifications, edit setup and reset
     - the training week is edited from Today’s progress tile, on the week screen
     - profile photo, stored on this phone
+    - **My programs:** build and publish a free program. It shows on your profile, not in Discover. Creators can also set a price, and their programs are featured in Discover.
 - **Lifter Profile:** there are no Creator studio or Sales and payouts links. The "Switch to creator view" card stays, so a creator in athlete view can get back.
 - **Creator mode:** a teal theme with the gold Creator badge.
   - **Setup:** five steps covering profile, goals and specialties, style and audience, the payout placeholder, and review.
   - **Dashboard:** sample stats and a weekly revenue chart.
-  - **Programs:** a multi-program builder (sessions, exercises, exercise library, a 7-day meal plan, recipe, price, free preview, discount code), publish and unpublish, duplicate and delete.
+  - **Programs:** a multi-program builder (sessions, exercises, exercise library, optional meals you write yourself, price for creators, free preview, discount code), publish and unpublish, duplicate and delete. A program can be published with no meals.
   - **Community:** replies and pinned announcements.
   - **Earnings:** sample sales and payouts.
   - **Profile:** Creator settings, a storefront preview, and the switch back to athlete view.

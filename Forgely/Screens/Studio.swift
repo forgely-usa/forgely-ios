@@ -9,10 +9,7 @@ struct StudioView: View {
     var programId: String
     @State private var sessionIndex = 0
     @State private var libraryOpen = false
-    @State private var mealPick: MealPick?
     @State private var confirmDelete = false
-
-    struct MealPick: Identifiable, Hashable { var day: Int; var slot: Int; var id: String { "\(day)-\(slot)" } }
 
     var body: some View {
         Group {
@@ -88,56 +85,38 @@ struct StudioView: View {
                 sessionEditor(draft.sessions[index], index: index, count: draft.sessions.count)
             }
 
-            SectionHead("Meals")
-            Fine("A 7-day plan from the recipe library. Tap a meal to swap it.")
-            ForEach(0..<7, id: \.self) { day in
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(WEEKDAYS[day]).font(.system(size: 13, weight: .semibold)).foregroundStyle(theme.gold)
-                    ForEach(0..<4, id: \.self) { slot in
-                        let id = day < draft.mealPlan.count && slot < draft.mealPlan[day].count ? draft.mealPlan[day][slot] : ""
-                        Button { mealPick = MealPick(day: day, slot: slot) } label: {
-                            HStack {
-                                Text(SLOT_NAMES[slot]).font(.system(size: 13)).foregroundStyle(theme.muted).frame(width: 74, alignment: .leading)
-                                Text(Catalog.recipe(id)?.name ?? "Pick a recipe").foregroundStyle(theme.ink).font(.system(size: 15))
-                                Spacer()
-                                Image(systemName: "chevron.right").font(.system(size: 12)).foregroundStyle(theme.faint)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .card(padding: 12)
-            }
-            LabeledField(label: "Meal-prep notes", placeholder: "e.g. Sunday: cook the stew and a tray of chicken", text: text(\.mealPrep), axis: .vertical)
-
-            SectionHead("Your recipe")
-            LabeledField(label: "Recipe name", placeholder: "Your signature meal", text: text(\.recipeName))
-            HStack(spacing: 12) {
-                numberStepper("Minutes", value: draft.recipeMinutes, range: 5...180, step: 5) { v in patch { $0.recipeMinutes = v } }
-                numberStepper("Servings", value: draft.recipeServings, range: 1...12) { v in patch { $0.recipeServings = v } }
-            }
-            LabeledField(label: "Ingredients (one per line)", placeholder: "1.5 lb chicken breast", text: text(\.recipeIngredients), axis: .vertical)
-            LabeledField(label: "Steps (one per line)", placeholder: "Heat the oven to 425°F.", text: text(\.recipeSteps), axis: .vertical)
+            mealSection(draft)
+            LabeledField(label: "Meal-prep notes (optional)", placeholder: "e.g. Sunday: cook the stew and a tray of chicken", text: text(\.mealPrep), axis: .vertical)
 
             SectionHead("Price")
-            let split = Logic.payoutSplit(draft.price)
-            HStack(spacing: 10) {
-                Chip(label: "Free", on: draft.price == 0) { patch { $0.price = 0 } }
-                Chip(label: "Paid", on: draft.price > 0) { patch { if $0.price == 0 { $0.price = 39 } } }
-            }
-            if draft.price > 0 {
-                LabeledField(label: "Price (USD)", placeholder: "39", text: Binding(get: { Logic.trimNumber(draft.price) }, set: { raw in
-                    let value = Double(raw.filter { $0.isNumber || $0 == "." }) ?? 1
-                    patch { $0.price = min(500, max(1, value)) }
-                }), keyboard: .decimalPad, suffix: "$")
-                Fine("You receive \(Logic.usd(split.creator)) per sale after the 20% fee (\(Logic.usd(split.fee))).")
-                ToggleRow(label: "Free preview of week 1", on: Binding(get: { draft.freePreview }, set: { v in patch { $0.freePreview = v } }))
-                LabeledField(label: "Discount code (optional)", placeholder: "e.g. LAUNCH20", text: Binding(get: { draft.discountCode }, set: { v in patch { $0.discountCode = v.uppercased() } }))
+            if Logic.isCreator(store.state) {
+                let split = Logic.payoutSplit(draft.price)
+                HStack(spacing: 10) {
+                    Chip(label: "Free", on: draft.price == 0) { patch { $0.price = 0 } }
+                    Chip(label: "Paid", on: draft.price > 0) { patch { if $0.price == 0 { $0.price = 39 } } }
+                }
+                if draft.price > 0 {
+                    LabeledField(label: "Price (USD)", placeholder: "39", text: Binding(get: { Logic.trimNumber(draft.price) }, set: { raw in
+                        let value = Double(raw.filter { $0.isNumber || $0 == "." }) ?? 1
+                        patch { $0.price = min(500, max(1, value)) }
+                    }), keyboard: .decimalPad, suffix: "$")
+                    Fine("You receive \(Logic.usd(split.creator)) per sale after the 20% fee (\(Logic.usd(split.fee))).")
+                    ToggleRow(label: "Free preview of week 1", on: Binding(get: { draft.freePreview }, set: { v in patch { $0.freePreview = v } }))
+                    LabeledField(label: "Discount code (optional)", placeholder: "e.g. LAUNCH20", text: Binding(get: { draft.discountCode }, set: { v in patch { $0.discountCode = v.uppercased() } }))
+                }
+            } else {
+                Chip(label: "Free", on: true) {}
+                Fine("Become a creator to sell programs and be featured in Discover.")
             }
 
-            Button(draft.published ? "Save and keep live" : "Publish to Discover") {
-                patch { $0.published = true }
-                store.notify("\(draft.title.isEmpty ? "Untitled program" : draft.title) is live in Discover.")
+            Button(publishTitle(draft)) {
+                let creator = Logic.isCreator(store.state)
+                patch {
+                    $0.published = true
+                    if !creator { $0.price = 0 }
+                }
+                let name = draft.title.isEmpty ? "Untitled program" : draft.title
+                store.notify(creator ? "\(name) is live in Discover." : "\(name) is on your profile.")
             }
             .buttonStyle(.primaryFull)
             .accessibilityIdentifier("publish")
@@ -155,15 +134,6 @@ struct StudioView: View {
                 libraryOpen = false
             }
         }
-        .sheet(item: $mealPick) { pick in
-            MealPickerSheet(title: "\(WEEKDAY_SHORT[pick.day]) · \(SLOT_NAMES[pick.slot])") { recipeId in
-                patch { d in
-                    if d.mealPlan.count != 7 { d.mealPlan = defaultMealPlan() }
-                    d.mealPlan[pick.day][pick.slot] = recipeId
-                }
-                mealPick = nil
-            }
-        }
         .confirmationDialog("Delete this program?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
                 store.deleteProgram(programId)
@@ -171,6 +141,106 @@ struct StudioView: View {
                 router.pop()
             }
         } message: { Text("It disappears from Discover and your studio on this phone.") }
+    }
+
+    private func publishTitle(_ draft: CreatorDraft) -> String {
+        if draft.published { return "Save and keep live" }
+        return Logic.isCreator(store.state) ? "Publish to Discover" : "Publish to my profile"
+    }
+
+    private func editorMeals(_ draft: CreatorDraft) -> [DraftMeal] {
+        draft.customMeals ?? importedMeals(from: draft.mealPlan)
+    }
+
+    private func writeMeals(_ meals: [DraftMeal]) {
+        patch {
+            $0.customMeals = meals
+            $0.mealPlan = []
+        }
+    }
+
+    @ViewBuilder private func mealSection(_ draft: CreatorDraft) -> some View {
+        let meals = editorMeals(draft)
+        SectionHead("Meals", trailing: meals.isEmpty ? "Optional" : "\(meals.count)")
+        Fine("Optional. Add as many as you want, for every day or for certain days. A program with no meals can still be published.")
+        if meals.isEmpty {
+            Fine("No meals yet.")
+        }
+        ForEach(Array(meals.enumerated()), id: \.element.id) { index, meal in
+            mealEditor(meal, index: index, count: meals.count, source: meals)
+        }
+        Button {
+            var next = meals
+            next.append(blankMeal())
+            writeMeals(next)
+        } label: { Label("Add a meal", systemImage: "plus") }
+        .buttonStyle(.ghostSmall)
+        .accessibilityIdentifier("addMeal")
+    }
+
+    private func mealEditor(_ meal: DraftMeal, index: Int, count: Int, source: [DraftMeal]) -> some View {
+        func edit(_ update: @escaping (inout DraftMeal) -> Void) {
+            var next = source
+            guard index < next.count else { return }
+            update(&next[index])
+            writeMeals(next)
+        }
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                TextField("Meal name", text: Binding(get: { meal.name }, set: { v in edit { $0.name = v } }))
+                    .font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.ink)
+                Button { var next = source; if index > 0 { next.swapAt(index, index - 1); writeMeals(next) } } label: { Image(systemName: "arrow.up") }
+                    .disabled(index == 0).accessibilityLabel("Move meal up")
+                Button { var next = source; if index < count - 1 { next.swapAt(index, index + 1); writeMeals(next) } } label: { Image(systemName: "arrow.down") }
+                    .disabled(index == count - 1).accessibilityLabel("Move meal down")
+                Button { var next = source; next.remove(at: index); writeMeals(next) } label: { Image(systemName: "trash") }
+                    .accessibilityLabel("Remove meal")
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(theme.muted)
+            if meal.name.trimmingCharacters(in: .whitespaces).isEmpty {
+                Fine("Add a name to include this meal. The other fields can stay blank.")
+            }
+            optionalNumber("Calories", meal.calories) { edit { $0.calories = $1 } }
+            HStack(spacing: 8) {
+                optionalNumber("Protein", meal.protein) { edit { $0.protein = $1 } }
+                optionalNumber("Carbs", meal.carbs) { edit { $0.carbs = $1 } }
+                optionalNumber("Fat", meal.fat) { edit { $0.fat = $1 } }
+            }
+            TextField("Ingredients, one per line", text: Binding(get: { meal.ingredients }, set: { v in edit { $0.ingredients = v } }), axis: .vertical)
+                .lineLimit(3...6).font(.system(size: 15)).foregroundStyle(theme.ink)
+            TextField("Notes", text: Binding(get: { meal.notes }, set: { v in edit { $0.notes = v } }), axis: .vertical)
+                .lineLimit(2...4).font(.system(size: 15)).foregroundStyle(theme.ink)
+            ToggleRow(label: "Every day", on: Binding(get: { meal.everyDay }, set: { v in edit { $0.everyDay = v } }))
+            if !meal.everyDay {
+                FlowLayout {
+                    ForEach(0..<7, id: \.self) { day in
+                        let on = meal.days.contains(day)
+                        Chip(label: WEEKDAY_SHORT[day], on: on) {
+                            edit { meal in
+                                if on { meal.days.removeAll { $0 == day } }
+                                else { meal.days.append(day); meal.days.sort() }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 16).fill(theme.bgDeep.opacity(0.6)))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(theme.line))
+    }
+
+    private func optionalNumber(_ placeholder: String, _ value: Int?, _ set: @escaping (Int?) -> Void) -> some View {
+        TextField(placeholder, text: Binding(get: { value.map(String.init) ?? "" }, set: { raw in
+            let digits = raw.filter(\.isNumber)
+            set(digits.isEmpty ? nil : Int(digits))
+        }))
+        .keyboardType(.numberPad)
+        .font(.system(size: 15)).foregroundStyle(theme.ink)
+        .padding(.horizontal, 10).frame(height: 40)
+        .background(RoundedRectangle(cornerRadius: 10).fill(theme.bgDeep))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(theme.line))
     }
 
     @ViewBuilder private func sessionEditor(_ session: DraftSession, index: Int, count: Int) -> some View {
@@ -285,28 +355,3 @@ private struct LibrarySheet: View {
     }
 }
 
-private struct MealPickerSheet: View {
-    @Environment(\.theme) private var theme
-    var title: String
-    var onPick: (String) -> Void
-    var body: some View {
-        NavigationStack {
-            List(Catalog.recipes) { recipe in
-                Button { onPick(recipe.id) } label: {
-                    HStack(spacing: 12) {
-                        PlateView(colors: recipe.plate, size: 36)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(recipe.name).foregroundStyle(theme.ink)
-                            Text("\(recipe.protein)g protein · \(recipe.minutes) min").font(.system(size: 13)).foregroundStyle(theme.muted)
-                        }
-                    }
-                }
-                .listRowBackground(theme.card)
-            }
-            .scrollContentBackground(.hidden)
-            .background(theme.bg)
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-        }
-    }
-}

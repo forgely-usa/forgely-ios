@@ -71,6 +71,7 @@ struct ProfileView: View {
                     }
                     .card(padding: 14)
                 }
+                myPrograms
                 SwitchRoleCard().id("links")
                 // Lifter view: no Creator studio or Sales and payouts links here.
                 VStack(spacing: 0) {
@@ -101,6 +102,41 @@ struct ProfileView: View {
             }
         } message: {
             Text("This clears your program, logs, stats, and creator studio on this phone.")
+        }
+    }
+
+    private var myPrograms: some View {
+        let state = store.state
+        let mine = Logic.draftList(state).filter { item in
+            if item.id == DRAFT_ID && !state.creator.setup && !item.draft.published { return false }
+            return true
+        }
+        return VStack(alignment: .leading, spacing: 10) {
+            SectionHead("My programs")
+            Button {
+                let id = Logic.uid("prog")
+                var draft = blankDraft()
+                draft.tags = Array(state.creator.goals.prefix(2))
+                draft.goal = goalFromTags(draft.tags, fallback: state.profile.goal)
+                store.addProgram(id, draft)
+                router.push(.studio(id))
+            } label: { Label("Build a program", systemImage: "plus") }
+            .buttonStyle(.primaryFull)
+            .accessibilityIdentifier("buildProgram")
+            ForEach(mine, id: \.id) { item in
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.draft.title.isEmpty ? "Untitled program" : item.draft.title).font(.system(size: 16, weight: .semibold)).foregroundStyle(theme.ink)
+                        Text(item.draft.published ? "On your profile" : "Draft").font(.system(size: 13)).foregroundStyle(theme.muted)
+                    }
+                    Spacer()
+                    Button("Edit") { router.push(.studio(item.id)) }.buttonStyle(.ghostSmall)
+                }
+                .card(padding: 12)
+            }
+            Fine(state.creator.setup
+                 ? "You’re a creator, so a published program is in Discover and can have a price."
+                 : "A program you publish is free and shows on your profile. It is not listed in Discover.")
         }
     }
 }

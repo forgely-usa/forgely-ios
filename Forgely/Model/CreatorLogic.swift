@@ -2,8 +2,6 @@ import Foundation
 
 // Port of creatorData.ts, creatorStats.ts and the draft helpers in data.ts.
 
-func defaultMealPlan() -> [[String]] { SampleData.shared.defaultDraft.mealPlan }
-
 func blankSession(name: String = "Day 1", focus: String = "") -> DraftSession {
     DraftSession(id: Logic.uid("sess"), name: name, focus: focus, exercises: [])
 }
@@ -11,8 +9,31 @@ func blankSession(name: String = "Day 1", focus: String = "") -> DraftSession {
 func blankDraft() -> CreatorDraft {
     var draft = CreatorDraft()
     draft.sessions = [blankSession(name: "Day 1", focus: "The first session.")]
-    draft.mealPlan = defaultMealPlan()
+    draft.mealPlan = []
+    draft.customMeals = []
+    draft.price = 0
     return draft
+}
+
+func blankMeal() -> DraftMeal { DraftMeal(id: Logic.uid("meal")) }
+
+/// Turns a saved recipe-id grid into editable meals. Used only so an older draft can be edited without losing it.
+func importedMeals(from plan: [[String]]) -> [DraftMeal] {
+    var order: [String] = []
+    var days: [String: Set<Int>] = [:]
+    for (day, slots) in plan.enumerated() {
+        for id in slots where Catalog.recipe(id) != nil {
+            if days[id] == nil { order.append(id) }
+            days[id, default: []].insert(day)
+        }
+    }
+    return order.map { id in
+        let recipe = Catalog.recipe(id)!
+        let listed = (days[id] ?? []).sorted()
+        let every = listed.count >= 7
+        let lines = recipe.ingredients.map { "\(Logic.formatQty($0.amount, $0.unit)) \($0.name)" }
+        return DraftMeal(id: "legacy-\(id)", name: recipe.name, calories: recipe.calories, protein: recipe.protein, carbs: recipe.carbs, fat: recipe.fat, ingredients: lines.joined(separator: "\n"), notes: recipe.blurb, everyDay: every, days: every ? [] : listed)
+    }
 }
 
 func seedDraft() -> CreatorDraft { SampleData.shared.seedDraft }
@@ -71,21 +92,41 @@ func coverFor(_ id: String) -> CoverColors {
     return COVERS[Int(h % UInt32(COVERS.count))]
 }
 
-func programIncludes(_ weeks: Int) -> [String] {
-    ["\(weeks) weeks of training", "Meals for every day, tied to the work", "Recipes with a servings scaler", "A grocery list that combines like ingredients", "The feed of everyone on this program"]
+func programIncludes(_ weeks: Int, hasMeals: Bool) -> [String] {
+    var lines = ["\(weeks) weeks of training"]
+    if hasMeals {
+        lines.append("Meals on the days the creator added them")
+        lines.append("A shopping list from those meals")
+    }
+    lines.append("The feed of everyone on this program")
+    return lines
 }
 
-func draftToProgram(_ id: String, _ draft: CreatorDraft, _ authorName: String) -> Program {
+func recipe(from meal: DraftMeal) -> Recipe {
+    let lines = meal.ingredients.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    let ingredients = lines.enumerated().map { index, line in
+        Ingredient(id: "\(meal.id)-\(index)", name: line, amount: 1, unit: "count", aisle: "Other")
+    }
+    let note = meal.notes.trimmingCharacters(in: .whitespacesAndNewlines)
+    return Recipe(id: meal.id, name: meal.name, blurb: note, minutes: 0, servings: 1, calories: meal.calories ?? 0, protein: meal.protein ?? 0, allergens: [], plate: ["#c4a484", "#8d9a6a", "#e6d3a3"], ingredients: ingredients, steps: note.isEmpty ? [] : [note], carbs: meal.carbs, fat: meal.fat)
+}
+
+func visibleMeals(_ meals: [DraftMeal]) -> [DraftMeal] {
+    meals.filter { !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+}
+
+func meals(on day: Int, _ meals: [DraftMeal]) -> [DraftMeal] {
+    visibleMeals(meals).filter { $0.everyDay || $0.days.contains(day) }
+}
+
+func draftToProgram(_ id: String, _ draft: CreatorDraft, _ authorName: String, priced: Bool = true) -> Program {
     let trainDays = SampleData.shared.trainDays[String(min(7, max(1, draft.daysPerWeek)))] ?? [0, 2, 4]
     let sessions = draft.sessions.filter { !$0.exercises.isEmpty }
-    let slotKeys = ["b", "l", "d", "s"]
+    let custom = draft.customMeals
+    let publishedMeals = custom.map(visibleMeals) ?? []
+    let extras = custom == nil ? nil : publishedMeals.map(recipe(from:))
     let days: [TrainingDay] = (0..<7).map { index in
-        let picks = index < draft.mealPlan.count ? draft.mealPlan[index] : []
-        let meals: [MealSlot] = SLOT_NAMES.enumerated().map { slotIndex, slotName in
-            let wanted = slotIndex < picks.count ? picks[slotIndex] : ""
-            let recipeId = Catalog.recipe(wanted) != nil ? wanted : "forge-oats"
-            return MealSlot(id: "\(id)-\(index)-\(slotKeys[slotIndex])", slot: slotName, recipeId: recipeId, swaps: nil)
-        }
+        let meals = mealsForDay(index, draft: draft, programId: id, custom: publishedMeals)
         let order = trainDays.firstIndex(of: index)
         if let order, !sessions.isEmpty {
             let session = sessions[order % sessions.count]
@@ -97,19 +138,40 @@ func draftToProgram(_ id: String, _ draft: CreatorDraft, _ authorName: String) -
             return TrainingDay(name: session.name.isEmpty ? "Day \(order + 1)" : session.name, focus: session.focus.isEmpty ? "Today’s session." : session.focus, minutes: max(30, built.count * 12), rest: nil, exercises: built, meals: meals)
         }
         let prep = draft.mealPrep.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "\n").first ?? ""
-        let focus = index == 6 && !prep.isEmpty ? prep : order != nil ? "Session not built yet. Meals are on the plan." : "Recovery. Meals stay on plan."
+        let focus: String
+        if index == 6 && !prep.isEmpty { focus = prep }
+        else if order != nil { focus = meals.isEmpty ? "Session not built yet." : "Session not built yet. Meals are on the plan." }
+        else { focus = meals.isEmpty ? "Recovery." : "Recovery. Meals stay on plan." }
         return TrainingDay(name: "Rest", focus: focus, minutes: 0, rest: true, exercises: [], meals: meals)
     }
+    let hasMeals = days.contains { !$0.meals.isEmpty }
     let title = draft.title.trimmingCharacters(in: .whitespaces)
     let tagline = draft.tagline.trimmingCharacters(in: .whitespaces)
     let description = draft.description.trimmingCharacters(in: .whitespacesAndNewlines)
     let author = authorName.isEmpty ? "you" : authorName
+    let price = priced ? max(0, draft.price) : 0
     return Program(id: id, title: title.isEmpty ? "Untitled program" : title,
                    tagline: tagline.isEmpty ? "A draft from \(author)." : tagline,
                    description: description.isEmpty ? "\(authorName.isEmpty ? "You" : authorName) is still building this program." : description,
                    creatorId: "me", goal: draft.goal, level: draft.level, weeks: draft.weeks, daysPerWeek: draft.daysPerWeek,
-                   equipment: draft.equipment, price: max(0, draft.price), includes: programIncludes(draft.weeks), cover: coverFor(id),
-                   days: days, tags: draft.tags, mealPrep: draft.mealPrep, freePreview: draft.freePreview)
+                   equipment: draft.equipment, price: price, includes: programIncludes(draft.weeks, hasMeals: hasMeals), cover: coverFor(id),
+                   days: days, tags: draft.tags, mealPrep: draft.mealPrep.isEmpty ? nil : draft.mealPrep, freePreview: draft.freePreview, extraRecipes: extras)
+}
+
+private func mealsForDay(_ index: Int, draft: CreatorDraft, programId: String, custom: [DraftMeal]) -> [MealSlot] {
+    if draft.customMeals != nil {
+        return meals(on: index, custom).map { meal in
+            MealSlot(id: "\(programId)-\(index)-\(meal.id)", slot: "Meal", recipeId: meal.id, swaps: nil)
+        }
+    }
+    let picks = index < draft.mealPlan.count ? draft.mealPlan[index] : []
+    let slotKeys = ["b", "l", "d", "s"]
+    return picks.enumerated().compactMap { slotIndex, wanted in
+        guard Catalog.recipe(wanted) != nil else { return nil }
+        let name = slotIndex < SLOT_NAMES.count ? SLOT_NAMES[slotIndex] : "Meal"
+        let key = slotIndex < slotKeys.count ? slotKeys[slotIndex] : "m\(slotIndex)"
+        return MealSlot(id: "\(programId)-\(index)-\(key)", slot: name, recipeId: wanted, swaps: nil)
+    }
 }
 
 func creatorSamplePosts(_ programId: String, _ title: String, _ draft: CreatorDraft?) -> [FeedPost] {

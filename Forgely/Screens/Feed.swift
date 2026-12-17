@@ -57,10 +57,14 @@ struct PostCard: View {
             HStack(spacing: 10) {
                 AvatarView(name: author.name, hue: author.hue, size: 38, photoFile: Logic.avatarFile(for: post.authorId, state))
                 VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 6) {
-                        Text(author.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(theme.ink)
-                        if author.kind == "creator" { CreatorBadge(small: true) }
+                    Button { router.push(.creator(author.id)) } label: {
+                        HStack(spacing: 6) {
+                            Text(author.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(theme.ink)
+                            if author.kind == "creator" { CreatorBadge(small: true) }
+                        }
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("View \(author.name)’s profile")
                     Text("\(post.time) · \(kindLabel(post.kind))").font(.system(size: 12)).foregroundStyle(theme.muted)
                 }
                 Spacer()

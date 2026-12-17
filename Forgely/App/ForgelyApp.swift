@@ -26,7 +26,7 @@ struct ForgelyApp: App {
     }
 }
 
-enum Tab: Hashable { case today, discover, feed, profile, dashboard, programs, earnings }
+enum Tab: Hashable { case today, discover, feed, forge, profile, dashboard, programs, earnings }
 
 enum Route: Hashable {
     case program(String)
@@ -44,7 +44,8 @@ enum Route: Hashable {
     case creatorSettings
     case payouts
     case dashboard
-    case community
+    case community(String)
+    case findCommunities
 }
 
 enum FlowStage: Hashable { case splash, lifter, creatorSetup }
@@ -144,7 +145,8 @@ struct RouteView: View {
         case .creatorSettings: CreatorSettingsView()
         case .payouts: EarningsView(pushed: true)
         case .dashboard: DashboardView()
-        case .community: CommunityView()
+        case let .community(id): CommunityView(focusId: id)
+        case .findCommunities: FindCommunitiesView()
         }
     }
 }
@@ -169,12 +171,13 @@ struct AthleteTabs: View {
             TabStack(tab: .today) { TodayView() }.tabItem { Label("Today", systemImage: "flame") }.tag(Tab.today)
             TabStack(tab: .discover) { DiscoverView() }.tabItem { Label("Discover", systemImage: "safari") }.tag(Tab.discover)
             TabStack(tab: .feed) { FeedView() }.tabItem { Label("Feed", systemImage: "text.alignleft") }.tag(Tab.feed)
+            TabStack(tab: .forge) { ForgeView() }.tabItem { Label("The Forge", systemImage: "hammer.fill") }.tag(Tab.forge)
             TabStack(tab: .profile) { ProfileView() }.tabItem { Label("You", systemImage: "person") }.tag(Tab.profile)
         }
         .toolbarBackground(theme.card.opacity(0.96), for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
         .toolbarColorScheme(theme.colorScheme == .dark ? .dark : .light, for: .tabBar)
-        .onAppear { if ![.today, .discover, .feed, .profile].contains(router.tab) { router.tab = .today } }
+        .onAppear { if ![.today, .discover, .feed, .forge, .profile].contains(router.tab) { router.tab = .today } }
     }
 }
 

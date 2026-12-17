@@ -77,15 +77,17 @@ Before a public release, replace the sample data and the placeholder payout and 
 
 ## What's in the app
 
-- **Onboarding:** splash, then one setup for everyone (name, goal, experience, an **About you** step, schedule and equipment, diet and allergies). It ends with suggested programs. Creator is an upgrade from **You**, not a separate account.
-- **Athlete tabs:**
+- **Onboarding:** splash, then one setup for everyone (name, goal, experience, an **About you** step, schedule and equipment, diet and allergies). It ends with suggested programs. Creator is an upgrade from **The Forge**, not a separate account.
+- **Tabs:** Today, Discover, Feed, The Forge, You. Feed is the center tab. Nothing was removed from the previous four; The Forge was added between Feed and You.
   - **Today:** the session, a week ring, and meals with eaten check-offs.
   - **Workouts:** set logging with previous bests, a rest timer, PR detection, and a celebration screen that can share to the feed.
   - **Week and day views, and recipes:** each recipe has a servings scaler.
   - **Discover:** sample programs plus programs published by creators, with program detail and a checkout confirmation. Free programs from lifters are not listed here.
-  - **Feed:** kudos, comments, hide and block, and a photo on your own posts.
+  - **Feed:** communities you own or joined sit in a row at the top, with Find to join another. Then kudos, comments, hide and block, and a photo on your own posts.
+  - **The Forge:** My programs and Build a program. Non-creators also see Become a creator. After the upgrade: Dashboard, Earnings, Creator settings, and the public storefront preview. A published program’s community is opened from its row or from Feed.
+  - **You:** one profile. Appearance, notifications, edit setup, reset, body stats, PRs, and the profile photo. No program builder and no community list.
   - **Shopping list:** opened from Today’s meals or the week view. Same list as before: aisles, check-offs, add and remove. It is not a tab.
-  - **Profile:**
+  - **Profile details on You:**
     - body stats card
     - weight log table, with change from the previous entry, add for any past date, and delete
     - weight chart
@@ -95,15 +97,13 @@ Before a public release, replace the sample data and the placeholder payout and 
     - personal records, appearance, notifications, edit setup and reset
     - the training week is edited from Today’s progress tile, on the week screen
     - profile photo, stored on this phone
-    - **My programs:** build and publish a free program. It shows on your profile, not in Discover. Creators can also set a price, and their programs are featured in Discover.
-- **You:** one profile. **Become a creator** unlocks pricing, Discover, the dashboard, and earnings. There is no athlete/creator tab switch.
-- **Creator tools** (after the upgrade): dashboard, programs, community replies, and earnings, opened from You. The gold Creator badge stays.
-  - **Setup:** five steps covering profile, goals and specialties, style and audience, the payout placeholder, and review.
+- **You:** one profile. There is no athlete/creator tab switch. **Become a creator** lives on The Forge and unlocks pricing, Discover, the dashboard, and earnings.
+- **Creator tools** (after the upgrade, on The Forge): dashboard, programs, and earnings. Replies and announcements stay on the community screen for a program you own. The gold Creator badge stays.
+  - **Setup:** five steps covering profile, goals and specialties, style and audience, the payout placeholder, and review. Finishing returns to The Forge.
   - **Dashboard:** sample stats and a weekly revenue chart.
-  - **Programs:** a multi-program builder (sessions, exercises, exercise library, optional meals you write yourself, price for creators, free preview, discount code), publish and unpublish, duplicate and delete. A program can be published with no meals.
-  - **Community:** replies and pinned announcements.
+  - **Programs:** a multi-program builder (sessions, exercises, exercise library, optional meals you write yourself, price for creators, free preview, discount code), publish and unpublish, duplicate and delete. A program can be published with no meals. A free program from a lifter shows on their profile, not in Discover. Creators can set a price, and their programs are featured in Discover.
+  - **Community:** replies and pinned announcements, opened from Feed or from a published program on The Forge.
   - **Earnings:** sample sales and payouts.
-  - **Profile:** one You screen, with creator settings and a storefront preview after the upgrade.
 
 ## Sample data and placeholders
 
@@ -113,7 +113,7 @@ Before a public release, replace the sample data and the placeholder payout and 
 - Creator setup adds an **Iron Basics** sample program. Dashboard numbers, sales and payouts are generated sample figures.
 - Checkout records the unlock locally and charges nothing. The payout account is a placeholder that collects no bank, card or tax details.
 - Profile photos and feed photos are saved as compressed JPEGs in Application Support, not inside the JSON. Reset this phone deletes them. Meal photos and the system fonts are still not ported. The web build uses the Outfit and Bricolage Grotesque fonts.
-- Appearance (Profile or the creator Profile) can switch the accent, including the original Ember orange, and choose System, Light, or Dark. Dark is the default.
+- Appearance (You) can switch the accent, including the original Ember orange, and choose System, Light, or Dark. Dark is the default.
 
 ## CI
 

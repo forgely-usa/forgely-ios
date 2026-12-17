@@ -145,6 +145,15 @@ final class AppStore {
 
     // MARK: Programs and training
 
+    func joinCommunity(_ programId: String) {
+        guard getProgramExists(programId) else { return }
+        if state.ownedIds.contains(programId) || state.joinedProgramIds.contains(programId) { return }
+        if Logic.isMine(state, programId) { return }
+        state.joinedProgramIds.append(programId)
+    }
+
+    private func getProgramExists(_ id: String) -> Bool { Logic.getProgram(state, id) != nil }
+
     func startProgram(_ programId: String, price: Double, weeks: Int, purchase: Bool = false) {
         var s = state
         let owned = s.ownedIds.contains(programId) || Logic.isMine(s, programId)

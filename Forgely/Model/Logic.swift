@@ -139,6 +139,61 @@ enum Logic {
         draftList(state).filter(\.draft.published).map { draftToProgram($0.id, $0.draft, state.profile.name, priced: isCreator(state)) }
     }
 
+    enum ForgeSection: String, Equatable {
+        case becomeCreator
+        case myPrograms
+        case dashboard
+        case earnings
+        case creatorSettings
+        case storefront
+    }
+
+    /// What The Forge shows. Creator tools appear only after the upgrade.
+    static func forgeSections(isCreator: Bool) -> [ForgeSection] {
+        if isCreator {
+            return [.myPrograms, .dashboard, .earnings, .creatorSettings, .storefront]
+        }
+        return [.myPrograms, .becomeCreator]
+    }
+
+    struct CommunityListing: Equatable, Identifiable, Hashable {
+        var id: String
+        var title: String
+        var owned: Bool
+        var hue: Double
+    }
+
+    /// Communities the user runs, then ones they joined or started. Owned programs come first.
+    static func myCommunities(_ state: AppState) -> [CommunityListing] {
+        var result: [CommunityListing] = []
+        var seen = Set<String>()
+        for item in draftList(state) where item.draft.published && !state.hiddenProgramIds.contains(item.id) {
+            let title = item.draft.title.trimmingCharacters(in: .whitespaces)
+            result.append(CommunityListing(id: item.id, title: title.isEmpty ? "Untitled" : title, owned: true, hue: 22))
+            seen.insert(item.id)
+        }
+        let memberships = state.ownedIds + state.joinedProgramIds
+        for id in memberships where !seen.contains(id) && !state.hiddenProgramIds.contains(id) {
+            guard let program = getProgram(state, id), !isMine(state, id) else { continue }
+            let person = getPerson(state.profile, program.creatorId)
+            result.append(CommunityListing(id: program.id, title: program.title, owned: false, hue: person.hue))
+            seen.insert(id)
+        }
+        return result
+    }
+
+    /// Programs with a feed the user has not joined yet.
+    static func communitiesToJoin(_ state: AppState) -> [CommunityListing] {
+        let joined = Set(myCommunities(state).map(\.id))
+        var result: [CommunityListing] = []
+        var seen = Set<String>()
+        for program in Catalog.programs where !joined.contains(program.id) && !state.hiddenProgramIds.contains(program.id) && seen.insert(program.id).inserted {
+            let person = getPerson(state.profile, program.creatorId)
+            result.append(CommunityListing(id: program.id, title: program.title, owned: false, hue: person.hue))
+        }
+        return result
+    }
+
     /// Programs listed on a person’s profile, including free programs from lifters.
     static func programsForPerson(_ personId: String, _ state: AppState) -> [Program] {
         let mine = personId == "me" ? publishedMine(state) : []

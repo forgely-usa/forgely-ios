@@ -247,6 +247,16 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(rows.first?.e1rm ?? 0, 247.5, accuracy: 0.01)
     }
 
+    func testJoinCommunityOnce() {
+        let store = AppStore(state: AppState(), persistence: nil)
+        store.joinCommunity("nina-home")
+        store.joinCommunity("nina-home")
+        store.joinCommunity("missing")
+        XCTAssertEqual(store.state.joinedProgramIds, ["nina-home"])
+        XCTAssertTrue(Logic.myCommunities(store.state).contains { $0.id == "nina-home" && $0.owned == false })
+        XCTAssertFalse(Logic.communitiesToJoin(store.state).contains { $0.id == "nina-home" })
+    }
+
     func testOnboardingStaysAStandardUser() {
         let store = AppStore(state: AppState(), persistence: nil)
         store.onboard(lifter())
@@ -397,6 +407,39 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(Logic.getProgram(state, "garage")?.price, 49)
         XCTAssertTrue(Logic.catalog(state).contains { $0.id == "ember" })
         XCTAssertFalse(Logic.catalog(state).contains { $0.id == "nina-home" })
+    }
+
+    func testForgeSectionsFollowCreatorUpgrade() {
+        XCTAssertEqual(Logic.forgeSections(isCreator: false), [.myPrograms, .becomeCreator])
+        XCTAssertEqual(
+            Logic.forgeSections(isCreator: true),
+            [.myPrograms, .dashboard, .earnings, .creatorSettings, .storefront]
+        )
+        XCTAssertFalse(Logic.forgeSections(isCreator: false).contains(.dashboard))
+        XCTAssertFalse(Logic.forgeSections(isCreator: false).contains(.earnings))
+    }
+
+    func testCommunitiesOwnedThenJoinedAndBrowse() {
+        var state = AppState()
+        state.profile.isCreator = false
+        var draft = blankDraft()
+        draft.title = "Garage"
+        draft.published = false
+        state.extraDrafts["garage"] = draft
+        XCTAssertTrue(Logic.myCommunities(state).isEmpty, "a draft is not a community until it is published")
+        draft.published = true
+        state.extraDrafts["garage"] = draft
+        state.ownedIds = ["ember"]
+        let mine = Logic.myCommunities(state)
+        XCTAssertEqual(mine.map(\.id), ["garage", "ember"])
+        XCTAssertEqual(mine.map(\.owned), [true, false])
+        XCTAssertFalse(Logic.catalog(state).contains { $0.id == "garage" })
+        let browse = Logic.communitiesToJoin(state)
+        XCTAssertFalse(browse.contains { $0.id == "ember" || $0.id == "garage" })
+        XCTAssertTrue(browse.contains { $0.id == "nina-home" })
+        state.profile.isCreator = true
+        XCTAssertTrue(Logic.catalog(state).contains { $0.id == "garage" })
+        XCTAssertEqual(Logic.myCommunities(state).first?.owned, true)
     }
 
     func testSampleDataLoads() {

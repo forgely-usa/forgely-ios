@@ -74,12 +74,6 @@ struct ProfileView: View {
                     }
                     .card(padding: 14)
                 }
-                if state.profile.isCreator {
-                    creatorLinks
-                } else {
-                    BecomeCreatorCard()
-                }
-                myPrograms
                 EmptyView().id("links")
                 // Lifter view: no Creator studio or Sales and payouts links here.
                 VStack(spacing: 0) {
@@ -113,51 +107,6 @@ struct ProfileView: View {
         }
     }
 
-    private var creatorLinks: some View {
-        VStack(spacing: 0) {
-            LinkRow(title: "Dashboard") { router.push(.dashboard) }
-            LinkRow(title: "Earnings") { router.push(.payouts) }
-            LinkRow(title: "Community") { router.push(.community) }
-            LinkRow(title: "Creator settings") { router.push(.creatorSettings) }
-            LinkRow(title: "Public storefront preview") { router.push(.creator("me")) }
-        }
-        .accessibilityIdentifier("creatorLinks")
-    }
-
-    private var myPrograms: some View {
-        let state = store.state
-        let mine = Logic.draftList(state).filter { item in
-            if item.id == DRAFT_ID && !state.profile.isCreator && !item.draft.published { return false }
-            return true
-        }
-        return VStack(alignment: .leading, spacing: 10) {
-            SectionHead("My programs")
-            Button {
-                let id = Logic.uid("prog")
-                var draft = blankDraft()
-                draft.tags = Array(state.creator.goals.prefix(2))
-                draft.goal = goalFromTags(draft.tags, fallback: state.profile.goal)
-                store.addProgram(id, draft)
-                router.push(.studio(id))
-            } label: { Label("Build a program", systemImage: "plus") }
-            .buttonStyle(.primaryFull)
-            .accessibilityIdentifier("buildProgram")
-            ForEach(mine, id: \.id) { item in
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(item.draft.title.isEmpty ? "Untitled program" : item.draft.title).font(.system(size: 16, weight: .semibold)).foregroundStyle(theme.ink)
-                        Text(item.draft.published ? "On your profile" : "Draft").font(.system(size: 13)).foregroundStyle(theme.muted)
-                    }
-                    Spacer()
-                    Button("Edit") { router.push(.studio(item.id)) }.buttonStyle(.ghostSmall)
-                }
-                .card(padding: 12)
-            }
-            Fine(state.profile.isCreator
-                 ? "You’re a creator, so a published program is in Discover and can have a price."
-                 : "A program you publish is free and shows on your profile. It is not listed in Discover.")
-        }
-    }
 }
 
 struct AvatarPhotoButton: View {
@@ -278,6 +227,73 @@ struct EditNameSheet: View {
         .background(theme.bg.ignoresSafeArea())
         .onAppear { name = store.state.profile.name; bio = store.state.profile.bio }
         .presentationDetents([.medium])
+    }
+}
+
+struct ForgeView: View {
+    @Environment(AppStore.self) private var store
+    @Environment(Router.self) private var router
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let state = store.state
+        let sections = Logic.forgeSections(isCreator: state.profile.isCreator)
+        let mine = Logic.draftList(state).filter { item in
+            if item.id == DRAFT_ID && !state.profile.isCreator && !item.draft.published { return false }
+            return true
+        }
+        Screen {
+            Kicker("Studio")
+            Headline("The Forge")
+            Lede(sections.contains(.dashboard)
+                 ? "Build programs, run their communities, and see how they’re doing."
+                 : "Build a program and publish it for free. Upgrade when you want to sell it.")
+            if sections.contains(.becomeCreator) {
+                BecomeCreatorCard()
+            }
+            SectionHead("My programs")
+            Button {
+                let id = Logic.uid("prog")
+                var draft = blankDraft()
+                draft.tags = Array(state.creator.goals.prefix(2))
+                draft.goal = goalFromTags(draft.tags, fallback: state.profile.goal)
+                store.addProgram(id, draft)
+                router.push(.studio(id))
+            } label: { Label("Build a program", systemImage: "plus") }
+            .buttonStyle(.primaryFull)
+            .accessibilityIdentifier("buildProgram")
+            if mine.isEmpty {
+                Fine("No programs yet.")
+            }
+            ForEach(mine, id: \.id) { item in
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.draft.title.isEmpty ? "Untitled program" : item.draft.title).font(.system(size: 16, weight: .semibold)).foregroundStyle(theme.ink)
+                        Text(item.draft.published ? (state.profile.isCreator ? "In Discover" : "On your profile") : "Draft").font(.system(size: 13)).foregroundStyle(theme.muted)
+                    }
+                    Spacer()
+                    if item.draft.published {
+                        Button("Community") { router.push(.community(item.id)) }.buttonStyle(.ghostSmall)
+                    }
+                    Button("Edit") { router.push(.studio(item.id)) }.buttonStyle(.ghostSmall)
+                }
+                .card(padding: 12)
+            }
+            Fine(state.profile.isCreator
+                 ? "A published program is in Discover and can have a price. Open its community from the row, or from Feed."
+                 : "A program you publish is free and shows on your profile. It is not listed in Discover.")
+            if sections.contains(.dashboard) {
+                SectionHead("Creator")
+                VStack(spacing: 0) {
+                    if sections.contains(.dashboard) { LinkRow(title: "Dashboard") { router.push(.dashboard) } }
+                    if sections.contains(.earnings) { LinkRow(title: "Earnings") { router.push(.payouts) } }
+                    if sections.contains(.creatorSettings) { LinkRow(title: "Creator settings") { router.push(.creatorSettings) } }
+                    if sections.contains(.storefront) { LinkRow(title: "Public storefront preview") { router.push(.creator("me")) } }
+                }
+                .accessibilityIdentifier("creatorLinks")
+            }
+        }
+        .toolbar(.hidden, for: .navigationBar)
     }
 }
 

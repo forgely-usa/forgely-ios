@@ -145,6 +145,14 @@ final class StoreTests: XCTestCase {
         XCTAssertNil(state?.creator.avatarFile)
         XCTAssertEqual(state?.accent, .ember)
         XCTAssertEqual(state?.appearance, .dark)
+        XCTAssertEqual(state?.notifs.morningHour, 7)
+        XCTAssertEqual(state?.notifs.morningMinute, 0)
+        let partial = #"{"version":1,"notifs":{"plan":false,"morningHour":99,"morningMinute":-4}}"#
+        let decoded = StatePersistence.decode(Data(partial.utf8))
+        XCTAssertEqual(decoded?.notifs.plan, false)
+        XCTAssertEqual(decoded?.notifs.social, true)
+        XCTAssertEqual(decoded?.notifs.morningHour, 23)
+        XCTAssertEqual(decoded?.notifs.morningMinute, 0)
     }
 
     func testOnboardingKeepsTheDefaultWeekAndALaterReorder() {
@@ -464,8 +472,136 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(Logic.myCommunities(state).first?.owned, true)
     }
 
+    func testFiveDayDefaultProgram() {
+        guard let program = Catalog.programs.first(where: { $0.id == "five-day" }) else {
+            return XCTFail("five-day is missing from the catalog")
+        }
+        XCTAssertEqual(program.title, "5-Day Muscle & Strength")
+        XCTAssertEqual(program.creatorId, "avery")
+        XCTAssertEqual(program.goal, .muscle)
+        XCTAssertEqual(program.level, .intermediate)
+        XCTAssertEqual(program.weeks, 16)
+        XCTAssertEqual(program.daysPerWeek, 5)
+        XCTAssertEqual(program.equipment, .full)
+        XCTAssertEqual(program.price, 0)
+        XCTAssertEqual(program.days.count, 7)
+        XCTAssertEqual(program.days.filter { !$0.exercises.isEmpty }.count, 5)
+        XCTAssertEqual(program.days.filter { $0.exercises.isEmpty }.count, 2)
+        XCTAssertEqual(program.days.map(\.name), [
+            "Back & Biceps (with Deadlift)", "Chest, Shoulders & Triceps", "Legs", "Active Rest",
+            "Back & Biceps", "Upper Balanced", "Rest & Flexibility",
+        ])
+        let deadlift = program.days[0].exercises.first
+        XCTAssertEqual(deadlift?.name, "Deadlift")
+        XCTAssertEqual(deadlift?.sets, 3)
+        XCTAssertEqual(deadlift?.reps, "5")
+        XCTAssertEqual(deadlift?.restSec, 150)
+        XCTAssertNil(deadlift?.last)
+        XCTAssertTrue(program.days.allSatisfy { $0.exercises.allSatisfy { $0.last == nil } })
+        XCTAssertEqual(program.days[2].exercises.first { $0.name == "Quad Extension" }?.sets, 4)
+        XCTAssertFalse(program.days[4].exercises.contains { $0.name == "Deadlift" })
+        XCTAssertEqual(program.days[5].exercises.first?.sets, 3)
+        XCTAssertEqual(program.days[5].exercises.first?.reps, "5")
+        XCTAssertEqual(program.days[5].exercises.first?.restSec, 120)
+        XCTAssertTrue(program.days[0].focus.contains("30-minute incline walk"))
+        XCTAssertTrue(program.days[3].focus.contains("30-minute walk"))
+        XCTAssertTrue(program.days[6].focus.contains("flexibility"))
+        XCTAssertFalse(Logic.hasMeals(program))
+
+        var profile = Profile()
+        profile.daysPerWeek = 5
+        XCTAssertTrue(Logic.suggestPrograms(profile).contains { $0.id == "five-day" })
+        let state = AppState()
+        XCTAssertTrue(Logic.catalog(state).contains { $0.id == "five-day" })
+        XCTAssertTrue(Logic.programsForPerson("avery", state).contains { $0.id == "five-day" })
+
+        let store = AppStore(state: AppState(), persistence: nil)
+        var starter = Profile()
+        starter.name = "Matt"
+        starter.bodyStatsSet = true
+        store.onboard(starter)
+        store.startProgram("five-day", price: 0, weeks: 16)
+        XCTAssertEqual(store.state.activeProgramId, "five-day")
+        XCTAssertGreaterThanOrEqual(store.state.week, 1)
+        XCTAssertLessThanOrEqual(store.state.week, 16)
+        guard let active = Logic.getProgram(store.state, store.state.activeProgramId) else {
+            return XCTFail("started program is missing")
+        }
+        XCTAssertEqual(Logic.trainingDay(active, weekday: 0, store.state.profile)?.name, "Back & Biceps (with Deadlift)")
+        XCTAssertEqual(Logic.weekdayOrder(active, store.state.profile), [0, 1, 2, 3, 4, 5, 6])
+        XCTAssertEqual(Logic.weekProgress(active, store.state.logs, store.state.week).total, 5)
+        XCTAssertTrue(Logic.buildGrocery(active, store.state, currentWeekKey: Logic.weekKey(active.id, store.state.week)).isEmpty)
+    }
+
+    func testRestDayPreviewBlocksLoggingUntilTheWeekMoves() {
+        let program = Catalog.programs.first { $0.id == "five-day" }!
+        var profile = Profile()
+        XCTAssertFalse(Logic.canLogSession(program, today: 3, profile))
+        XCTAssertTrue(Logic.canLogSession(program, today: 0, profile))
+        let thursday = Logic.nextWorkout(program, from: 3, profile)
+        XCTAssertEqual(thursday?.weekday, 4)
+        XCTAssertEqual(thursday?.name, "Back & Biceps")
+        XCTAssertEqual(Logic.trainingDay(program, weekday: thursday?.weekday ?? -1, profile)?.exercises.first?.name, "Assisted Pull-Ups")
+        let sunday = Logic.nextWorkout(program, from: 6, profile)
+        XCTAssertEqual(sunday?.weekday, 0)
+        XCTAssertEqual(sunday?.name, "Back & Biceps (with Deadlift)")
+        XCTAssertFalse(Logic.restDayTrainingNote.isEmpty)
+
+        profile.weekSchedule = WeekSchedule.standard.swapping(3, 4)
+        XCTAssertTrue(Logic.canLogSession(program, today: 3, profile))
+        XCTAssertEqual(Logic.trainingDay(program, weekday: 3, profile)?.name, "Back & Biceps")
+        XCTAssertFalse(Logic.canLogSession(program, today: 4, profile))
+        XCTAssertEqual(Logic.nextWorkout(program, from: 4, profile)?.weekday, 5)
+        let allRest = Program(id: "empty", title: "", tagline: "", description: "", creatorId: "avery", goal: .muscle, level: .beginner, weeks: 1, daysPerWeek: 0, equipment: .full, price: 0, includes: [], cover: CoverColors(from: "#000", to: "#111"), days: (0..<7).map { _ in TrainingDay(name: "Rest", focus: "Off", minutes: 0, rest: true, exercises: [], meals: []) }, tags: nil, mealPrep: nil, freePreview: nil)
+        XCTAssertNil(Logic.nextWorkout(allRest, from: 0, Profile()))
+        XCTAssertFalse(Logic.canLogSession(allRest, today: 0, Profile()))
+    }
+
+    func testMorningRemindersFollowTheSplitAndTheWeek() {
+        var state = AppState()
+        XCTAssertTrue(DailyReminders.schedule(state).isEmpty)
+        state.notifs.plan = false
+        state.activeProgramId = "five-day"
+        XCTAssertTrue(DailyReminders.schedule(state).isEmpty)
+        state.notifs.plan = true
+        state.activeProgramId = "missing"
+        XCTAssertTrue(DailyReminders.schedule(state).isEmpty)
+
+        state.activeProgramId = "five-day"
+        state.notifs.morningHour = 6
+        state.notifs.morningMinute = 30
+        let reminders = DailyReminders.schedule(state)
+        XCTAssertEqual(reminders.map(\.weekday), [1, 2, 3, 4, 5, 6, 7])
+        XCTAssertEqual(reminders.map(\.identifier), (1...7).map { "forgely.daily.\($0)" })
+        XCTAssertTrue(reminders.allSatisfy { $0.title == "Forgely" })
+        XCTAssertEqual(reminders.map(\.body), [
+            "Today: Rest & Flexibility. Rest and flexibility. Mobility work, then leave the gym alone.",
+            "Today: Back & Biceps (with Deadlift)",
+            "Today: Chest, Shoulders & Triceps",
+            "Today: Legs",
+            "Today: Active Rest. A 30-minute walk. No lifting.",
+            "Today: Back & Biceps",
+            "Today: Upper Balanced",
+        ])
+
+        state.profile.weekSchedule = WeekSchedule.standard.swapping(0, 3)
+        let moved = DailyReminders.schedule(state)
+        XCTAssertEqual(moved.first { $0.weekday == 2 }?.body, "Today: Active Rest. A 30-minute walk. No lifting.")
+        XCTAssertEqual(moved.first { $0.weekday == 5 }?.body, "Today: Back & Biceps (with Deadlift)")
+        XCTAssertFalse(DailyReminders.needsSync(from: state, to: state))
+        var next = state
+        next.notifs.plan = false
+        XCTAssertTrue(DailyReminders.needsSync(from: state, to: next))
+        next = state
+        next.notifs.morningHour = 8
+        XCTAssertTrue(DailyReminders.needsSync(from: state, to: next))
+        next = state
+        next.activeProgramId = "ember"
+        XCTAssertTrue(DailyReminders.needsSync(from: state, to: next))
+    }
+
     func testSampleDataLoads() {
-        XCTAssertEqual(SampleData.shared.programs.count, 4)
+        XCTAssertEqual(SampleData.shared.programs.count, 5)
         XCTAssertEqual(SampleData.shared.people.count, 12)
         XCTAssertEqual(SampleData.shared.recipes.count, 17)
     }

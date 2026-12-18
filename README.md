@@ -95,6 +95,7 @@ Before a public release, replace the sample data and the placeholder payout and 
     - logged workout sets merged in automatically
     - sample history that is flagged and can be cleared
     - personal records, appearance, notifications, edit setup and reset
+    - Today’s plan can set a repeating morning reminder for that day’s split. It defaults to 7:00 and stays on this phone.
     - the training week is edited from Today’s progress tile, on the week screen
     - profile photo, stored on this phone
 - **You:** one profile. There is no athlete/creator tab switch. **Become a creator** lives on The Forge and unlocks pricing, Discover, the dashboard, and earnings.

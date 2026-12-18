@@ -402,6 +402,38 @@ struct Notifs: Codable, Hashable {
     var social = true
     var updates = true
     var grocery = true
+    /// Local morning reminder. 7:00 until the user picks another time.
+    var morningHour = 7
+    var morningMinute = 0
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = Notifs()
+        plan = c.value(.plan, d.plan)
+        social = c.value(.social, d.social)
+        updates = c.value(.updates, d.updates)
+        grocery = c.value(.grocery, d.grocery)
+        morningHour = Self.clamp(c.value(.morningHour, d.morningHour), 0, 23)
+        morningMinute = Self.clamp(c.value(.morningMinute, d.morningMinute), 0, 59)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(plan, forKey: .plan)
+        try c.encode(social, forKey: .social)
+        try c.encode(updates, forKey: .updates)
+        try c.encode(grocery, forKey: .grocery)
+        try c.encode(morningHour, forKey: .morningHour)
+        try c.encode(morningMinute, forKey: .morningMinute)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case plan, social, updates, grocery, morningHour, morningMinute
+    }
+
+    private static func clamp(_ value: Int, _ low: Int, _ high: Int) -> Int { min(high, max(low, value)) }
 }
 
 struct WeightEntry: Codable, Hashable, Identifiable { var id: String; var date: String; var kg: Double; var sample: Bool? }

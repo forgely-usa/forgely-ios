@@ -62,6 +62,8 @@ final class Router {
     var profileAnchor: String?
     var onboardingStartStep = 0
     var flowPath: [Route] = []
+    /// This week opens in edit mode when the user came from a rest-day preview.
+    var weekStartsEditing = false
 
     func push(_ route: Route) {
         if flow != nil { flowPath.append(route) } else { paths[tab, default: []].append(route) }
@@ -92,6 +94,7 @@ struct RootView: View {
     @Environment(AppStore.self) private var store
     @Environment(Router.self) private var router
     @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.scenePhase) private var scenePhase
 
     private var resolvedScheme: ColorScheme {
         switch store.state.appearance {
@@ -122,6 +125,10 @@ struct RootView: View {
         .preferredColorScheme(store.state.appearance == .system ? nil : resolvedScheme)
         .sheet(item: Binding(get: { store.celebration }, set: { store.celebration = $0 })) { celebration in
             CelebrationView(celebration: celebration).environment(\.theme, theme)
+        }
+        .onAppear { DailyReminders.syncIfAuthorized(store.state) }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { DailyReminders.syncIfAuthorized(store.state) }
         }
     }
 }

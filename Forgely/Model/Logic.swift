@@ -486,6 +486,30 @@ enum Logic {
         return weekday
     }
 
+    struct UpcomingSession: Equatable {
+        var weekday: Int
+        var slot: Int
+        var name: String
+    }
+
+    static let restDayTrainingNote = "Today is a rest day. Move this rest day in your training week to train today."
+
+    /// The next day that has lifts. Nil when the program has no training days.
+    static func nextWorkout(_ program: Program, from weekday: Int, _ profile: Profile) -> UpcomingSession? {
+        let next = nextTrainingWeekday(program, from: weekday, profile)
+        let todayIsRest = trainingDay(program, weekday: weekday, profile)?.exercises.isEmpty != false
+        if next == weekday && todayIsRest { return nil }
+        guard let slot = trainingSlot(program, weekday: next, profile),
+              let day = trainingDay(program, weekday: next, profile),
+              !day.exercises.isEmpty else { return nil }
+        return UpcomingSession(weekday: next, slot: slot, name: day.name)
+    }
+
+    /// Set logging stays off while the day on the calendar today has no lifts.
+    static func canLogSession(_ program: Program, today: Int, _ profile: Profile) -> Bool {
+        trainingDay(program, weekday: today, profile)?.exercises.isEmpty == false
+    }
+
     static func plannedProtein(_ program: Program, _ profile: Profile, _ dayIndex: Int) -> Int {
         guard dayIndex < program.days.count else { return 0 }
         return program.days[dayIndex].meals.reduce(0) { $0 + recipeForMeal($1, profile, extras: program.extraRecipes).protein }

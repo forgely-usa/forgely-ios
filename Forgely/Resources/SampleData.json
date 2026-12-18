@@ -3267,6 +3267,390 @@
      ]
     }
    ]
+  },
+  {
+   "id": "five-day",
+   "title": "5-Day Muscle & Strength",
+   "tagline": "Sixteen weeks. Five lifting days. A walk after the last set.",
+   "description": "A free full-gym block: five days of muscle and strength work, core on the training days, and a 30-minute incline walk to finish. Thursday is a walk. Sunday is rest and mobility.\n\nThe sets, reps, and rest are the plan. Pick a load you can finish clean.",
+   "creatorId": "avery",
+   "goal": "muscle",
+   "level": "intermediate",
+   "weeks": 16,
+   "daysPerWeek": 5,
+   "equipment": "full",
+   "price": 0,
+   "includes": [
+    "16 weeks of training",
+    "Five lifting days, core work, and a 30-minute incline walk",
+    "The feed of everyone on this program"
+   ],
+   "cover": {
+    "from": "#78716c",
+    "to": "#1c1917"
+   },
+   "days": [
+    {
+     "name": "Back & Biceps (with Deadlift)",
+     "focus": "Deadlift, back, and biceps, then core. Finish with a 30-minute incline walk.",
+     "minutes": 70,
+     "exercises": [
+      {
+       "id": "fd-mon-dead",
+       "name": "Deadlift",
+       "cue": "Brace before the bar leaves the floor. Hips and chest rise together.",
+       "sets": 3,
+       "reps": "5",
+       "restSec": 150
+      },
+      {
+       "id": "fd-mon-pullup",
+       "name": "Assisted Pull-Ups",
+       "cue": "Full hang, then pull until the chin clears the bar.",
+       "sets": 3,
+       "reps": "8",
+       "restSec": 90
+      },
+      {
+       "id": "fd-mon-pulldown",
+       "name": "Lat Pulldown",
+       "cue": "Chest tall. Pull the bar toward the collar.",
+       "sets": 3,
+       "reps": "10",
+       "restSec": 90
+      },
+      {
+       "id": "fd-mon-row",
+       "name": "Seated Cable Row",
+       "cue": "Sit tall. Pull the handle to the ribs and let it back out.",
+       "sets": 3,
+       "reps": "10",
+       "restSec": 90
+      },
+      {
+       "id": "fd-mon-fly",
+       "name": "Delt Fly",
+       "cue": "Soft elbows. Stop when the arms are in line with the shoulders.",
+       "sets": 3,
+       "reps": "10",
+       "restSec": 60
+      },
+      {
+       "id": "fd-mon-curl",
+       "name": "Bicep Curl",
+       "cue": "Elbows stay still. Lower all the way.",
+       "sets": 3,
+       "reps": "8",
+       "restSec": 60
+      },
+      {
+       "id": "fd-mon-hammer",
+       "name": "Hammer Curl",
+       "cue": "Thumbs up. Elbows stay beside the ribs.",
+       "sets": 3,
+       "reps": "10",
+       "restSec": 60
+      },
+      {
+       "id": "fd-mon-abs",
+       "name": "Weighted Ab Crunches",
+       "cue": "Curl the ribs toward the hips. Do not yank the weight.",
+       "sets": 3,
+       "reps": "12",
+       "restSec": 60
+      }
+     ],
+     "meals": []
+    },
+    {
+     "name": "Chest, Shoulders & Triceps",
+     "focus": "Chest, shoulders, and triceps, plus core. Finish with a 30-minute incline walk.",
+     "minutes": 65,
+     "exercises": [
+      {
+       "id": "fd-tue-chest",
+       "name": "Chest Press",
+       "cue": "Plant the feet. Press until the arms are almost straight.",
+       "sets": 3,
+       "reps": "8",
+       "restSec": 90
+      },
+      {
+       "id": "fd-tue-shoulder",
+       "name": "Shoulder Press",
+       "cue": "Ribs down. Press the handles over the shoulders.",
+       "sets": 3,
+       "reps": "8",
+       "restSec": 90
+      },
+      {
+       "id": "fd-tue-dips",
+       "name": "Assisted Dips",
+       "cue": "Lean slightly forward. Stop before the shoulders shrug.",
+       "sets": 3,
+       "reps": "8",
+       "restSec": 90
+      },
+      {
+       "id": "fd-tue-fly",
+       "name": "Chest Fly",
+       "cue": "Soft elbows. Bring the hands together in front of the chest.",
+       "sets": 3,
+       "reps": "10",
+       "restSec": 60
+      },
+      {
+       "id": "fd-tue-pushdown",
+       "name": "Cable Tricep Pushdown",
+       "cue": "Elbows pinned. Straighten the arms and come back slowly.",
+       "sets": 3,
+       "reps": "10",
+       "restSec": 60
+      },
+      {
+       "id": "fd-tue-overhead",
+       "name": "Overhead Cable Tricep Extension",
+       "cue": "Upper arms stay beside the ears.",
+       "sets": 3,
+       "reps": "10",
+       "restSec": 60
+      },
+      {
+       "id": "fd-tue-raise",
+       "name": "Deltoid Cable Raise",
+       "cue": "Lead with the elbow and stop at shoulder height.",
+       "sets": 3,
+       "reps": "12",
+       "restSec": 60
+      },
+      {
+       "id": "fd-tue-pallof",
+       "name": "Pallof Press",
+       "cue": "Stand sideways to the cable. Press straight out and do not let it twist you.",
+       "sets": 3,
+       "reps": "12",
+       "restSec": 60
+      }
+     ],
+     "meals": []
+    },
+    {
+     "name": "Legs",
+     "focus": "Quads, hamstrings, and calves, then core. Finish with a 30-minute incline walk.",
+     "minutes": 60,
+     "exercises": [
+      {
+       "id": "fd-wed-press",
+       "name": "Seated Leg Press",
+       "cue": "Feet flat. Push until the knees are almost straight, then lower under control.",
+       "sets": 3,
+       "reps": "10",
+       "restSec": 120
+      },
+      {
+       "id": "fd-wed-quad",
+       "name": "Quad Extension",
+       "cue": "Squeeze at the top. Lower until the knees are bent.",
+       "sets": 4,
+       "reps": "10",
+       "restSec": 90
+      },
+      {
+       "id": "fd-wed-ham",
+       "name": "Hamstring Curls",
+       "cue": "Curl the pad all the way in and let it back out.",
+       "sets": 3,
+       "reps": "10",
+       "restSec": 90
+      },
+      {
+       "id": "fd-wed-add",
+       "name": "Hip Adductor",
+       "cue": "Squeeze the pads together and pause.",
+       "sets": 3,
+       "reps": "12",
+       "restSec": 60
+      },
+      {
+       "id": "fd-wed-abd",
+       "name": "Hip Abductor",
+       "cue": "Press the pads out and hold the end for a beat.",
+       "sets": 3,
+       "reps": "12",
+       "restSec": 60
+      },
+      {
+       "id": "fd-wed-calf",
+       "name": "Seated Calf Raises",
+       "cue": "Pause at the top and let the heels drop.",
+       "sets": 3,
+       "reps": "12",
+       "restSec": 60
+      },
+      {
+       "id": "fd-wed-abs",
+       "name": "Weighted Ab Crunches",
+       "cue": "Curl the ribs toward the hips. Do not yank the weight.",
+       "sets": 3,
+       "reps": "12",
+       "restSec": 60
+      }
+     ],
+     "meals": []
+    },
+    {
+     "name": "Active Rest",
+     "focus": "A 30-minute walk. No lifting.",
+     "minutes": 0,
+     "rest": true,
+     "exercises": [],
+     "meals": []
+    },
+    {
+     "name": "Back & Biceps",
+     "focus": "Back and biceps, without the deadlift, then core. Finish with a 30-minute incline walk.",
+     "minutes": 55,
+     "exercises": [
+      {
+       "id": "fd-fri-pullup",
+       "name": "Assisted Pull-Ups",
+       "cue": "Full hang, then pull until the chin clears the bar.",
+       "sets": 3,
+       "reps": "8",
+       "restSec": 90
+      },
+      {
+       "id": "fd-fri-pulldown",
+       "name": "Lat Pulldown",
+       "cue": "Chest tall. Pull the bar toward the collar.",
+       "sets": 3,
+       "reps": "10",
+       "restSec": 90
+      },
+      {
+       "id": "fd-fri-row",
+       "name": "Vertical Row",
+       "cue": "Pull toward the chest. Keep the shoulders down.",
+       "sets": 3,
+       "reps": "10",
+       "restSec": 90
+      },
+      {
+       "id": "fd-fri-fly",
+       "name": "Delt Fly",
+       "cue": "Soft elbows. Stop when the arms are in line with the shoulders.",
+       "sets": 3,
+       "reps": "10",
+       "restSec": 60
+      },
+      {
+       "id": "fd-fri-curl",
+       "name": "Bicep Curl",
+       "cue": "Elbows stay still. Lower all the way.",
+       "sets": 3,
+       "reps": "8",
+       "restSec": 60
+      },
+      {
+       "id": "fd-fri-hammer",
+       "name": "Hammer Curl",
+       "cue": "Thumbs up. Elbows stay beside the ribs.",
+       "sets": 3,
+       "reps": "10",
+       "restSec": 60
+      },
+      {
+       "id": "fd-fri-abs",
+       "name": "Weighted Ab Crunches",
+       "cue": "Curl the ribs toward the hips. Do not yank the weight.",
+       "sets": 3,
+       "reps": "12",
+       "restSec": 60
+      }
+     ],
+     "meals": []
+    },
+    {
+     "name": "Upper Balanced",
+     "focus": "Press, pull, arms, and core. Finish with a 30-minute incline walk.",
+     "minutes": 60,
+     "exercises": [
+      {
+       "id": "fd-sat-chest",
+       "name": "Chest Press",
+       "cue": "Plant the feet. Press until the arms are almost straight.",
+       "sets": 3,
+       "reps": "5",
+       "restSec": 120
+      },
+      {
+       "id": "fd-sat-shoulder",
+       "name": "Shoulder Press",
+       "cue": "Ribs down. Press the handles over the shoulders.",
+       "sets": 3,
+       "reps": "6",
+       "restSec": 120
+      },
+      {
+       "id": "fd-sat-pulldown",
+       "name": "Lat Pulldown",
+       "cue": "Chest tall. Pull the bar toward the collar.",
+       "sets": 3,
+       "reps": "10",
+       "restSec": 90
+      },
+      {
+       "id": "fd-sat-curl",
+       "name": "Bicep Curl",
+       "cue": "Elbows stay still. Lower all the way.",
+       "sets": 3,
+       "reps": "10",
+       "restSec": 60
+      },
+      {
+       "id": "fd-sat-raise",
+       "name": "Lateral Raises",
+       "cue": "Lead with the elbows and stop at shoulder height.",
+       "sets": 3,
+       "reps": "12",
+       "restSec": 60
+      },
+      {
+       "id": "fd-sat-pushdown",
+       "name": "Cable Tricep Pushdown",
+       "cue": "Elbows pinned. Straighten the arms and come back slowly.",
+       "sets": 3,
+       "reps": "10",
+       "restSec": 60
+      },
+      {
+       "id": "fd-sat-overhead",
+       "name": "Overhead Cable Tricep Extension",
+       "cue": "Upper arms stay beside the ears.",
+       "sets": 3,
+       "reps": "10",
+       "restSec": 60
+      },
+      {
+       "id": "fd-sat-abs",
+       "name": "Weighted Ab Crunches",
+       "cue": "Curl the ribs toward the hips. Do not yank the weight.",
+       "sets": 3,
+       "reps": "12",
+       "restSec": 60
+      }
+     ],
+     "meals": []
+    },
+    {
+     "name": "Rest & Flexibility",
+     "focus": "Rest and flexibility. Mobility work, then leave the gym alone.",
+     "minutes": 0,
+     "rest": true,
+     "exercises": [],
+     "meals": []
+    }
+   ]
   }
  ],
  "posts": [

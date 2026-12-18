@@ -4,7 +4,10 @@ import Observation
 @Observable
 final class AppStore {
     var state: AppState {
-        didSet { persist() }
+        didSet {
+            persist()
+            scheduleReminders(from: oldValue, to: state)
+        }
     }
     var toast: String?
     var celebration: Celebration?
@@ -21,6 +24,13 @@ final class AppStore {
         self.persistence = persistence
         self.state = state
         persist()
+    }
+
+    private func scheduleReminders(from old: AppState, to new: AppState) {
+        guard DailyReminders.needsSync(from: old, to: new) else { return }
+        let turnedOn = new.notifs.plan && !old.notifs.plan
+        let timeChanged = old.notifs.morningHour != new.notifs.morningHour || old.notifs.morningMinute != new.notifs.morningMinute
+        DailyReminders.sync(new, prompt: new.notifs.plan && (turnedOn || timeChanged))
     }
 
     private func persist() {

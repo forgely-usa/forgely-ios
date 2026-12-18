@@ -1,4 +1,10 @@
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
+#if canImport(UserNotifications)
+import UserNotifications
+#endif
 
 struct TodayView: View {
     @Environment(AppStore.self) private var store
@@ -43,8 +49,6 @@ struct TodayView: View {
         let slot = Logic.trainingSlot(program, weekday: today, state.profile) ?? today
         let day = program.days[slot]
         let progress = Logic.weekProgress(program, state.logs, state.week)
-        let nextWeekday = day.exercises.isEmpty ? Logic.nextTrainingWeekday(program, from: today, state.profile) : today
-        let nextSlot = Logic.trainingSlot(program, weekday: nextWeekday, state.profile) ?? nextWeekday
         Text(Logic.formatToday()).font(.system(size: 15)).foregroundStyle(theme.muted)
         Headline("\(greeting()), \(state.profile.name.split(separator: " ").first.map(String.init) ?? "lifter").", size: 30)
         Button { router.push(.program(program.id)) } label: {
@@ -102,14 +106,31 @@ struct TodayView: View {
             }
             .card()
         } else {
+            let upcoming = Logic.nextWorkout(program, from: today, state.profile)
             VStack(alignment: .leading, spacing: 8) {
                 Kicker("Today")
                 Text("Rest").font(Fonts.display(24)).foregroundStyle(theme.ink)
                 Text(day.focus).foregroundStyle(theme.muted)
-                Button("Open \(WEEKDAY_SHORT[nextWeekday]) · \(program.days[nextSlot].name)") {
-                    router.push(.workout(programId: program.id, week: state.week, day: nextSlot))
+                Text(Logic.restDayTrainingNote).font(.system(size: 15)).foregroundStyle(theme.ink)
+                Button("Edit training week") {
+                    router.weekStartsEditing = true
+                    router.push(.week)
                 }
                 .buttonStyle(.primaryFull)
+                .accessibilityIdentifier("editTrainingWeek")
+                if let upcoming, let preview = Logic.trainingDay(program, weekday: upcoming.weekday, state.profile) {
+                    Kicker("Next session · \(WEEKDAYS[upcoming.weekday])")
+                    Text(preview.name).font(.system(size: 20, weight: .semibold)).foregroundStyle(theme.ink)
+                    Text("Preview only. Sets stay locked until today is a training day.").font(.system(size: 14)).foregroundStyle(theme.muted)
+                    ForEach(preview.exercises) { exercise in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(exercise.name).font(.system(size: 16, weight: .semibold)).foregroundStyle(theme.ink)
+                            Text("\(exercise.sets) × \(exercise.reps) · rest \(Logic.formatRest(exercise.restSec))").font(.system(size: 14)).foregroundStyle(theme.muted)
+                            Text(exercise.cue).font(.system(size: 14)).foregroundStyle(theme.faint)
+                        }
+                        .padding(.top, 4)
+                    }
+                }
             }
             .card()
         }
@@ -211,6 +232,12 @@ struct WeekView: View {
         }
         .navigationTitle("This week")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            if router.weekStartsEditing {
+                editing = true
+                router.weekStartsEditing = false
+            }
+        }
         .toolbar {
             if program != nil {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -279,6 +306,7 @@ struct DayView: View {
                 let weekday = min(max(dayIndex, 0), 6)
                 let slot = Logic.trainingSlot(program, weekday: weekday, state.profile) ?? weekday
                 let day = program.days[min(slot, program.days.count - 1)]
+                let todayIsTraining = Logic.canLogSession(program, today: Logic.weekdayIndex(), state.profile)
                 Kicker(WEEKDAYS[weekday])
                 Headline(day.name)
                 Lede(day.focus)
@@ -291,7 +319,18 @@ struct DayView: View {
                         }
                         .card(padding: 14)
                     }
-                    Button("Open session") { router.push(.workout(programId: program.id, week: state.week, day: slot)) }.buttonStyle(.primaryFull)
+                    if !todayIsTraining {
+                        Text(Logic.restDayTrainingNote).font(.system(size: 15)).foregroundStyle(theme.ink)
+                        Button("Edit training week") {
+                            router.weekStartsEditing = true
+                            router.push(.week)
+                        }
+                        .buttonStyle(.ghostFull)
+                    }
+                    Button(todayIsTraining ? "Open session" : "Preview session") {
+                        router.push(.workout(programId: program.id, week: state.week, day: slot))
+                    }
+                    .buttonStyle(.primaryFull)
                 }
                 if !day.meals.isEmpty {
                     SectionHead("Meals", trailing: "\(Logic.plannedProtein(program, state.profile, slot))g protein")
@@ -307,6 +346,27 @@ struct DayView: View {
 struct NotificationsView: View {
     @Environment(AppStore.self) private var store
     @Environment(\.theme) private var theme
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var notificationsDenied = false
+
+    private var morningReminder: Binding<Date> {
+        Binding(
+            get: {
+                var parts = DateComponents()
+                parts.hour = store.state.notifs.morningHour
+                parts.minute = store.state.notifs.morningMinute
+                return Calendar.current.date(from: parts) ?? Date()
+            },
+            set: { date in
+                let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
+                var next = store.state.notifs
+                next.morningHour = parts.hour ?? 7
+                next.morningMinute = parts.minute ?? 0
+                store.state.notifs = next
+            }
+        )
+    }
+
     var body: some View {
         @Bindable var store = store
         let state = store.state
@@ -342,9 +402,51 @@ struct NotificationsView: View {
                 ToggleRow(label: "Grocery day", on: $store.state.notifs.grocery)
             }
             .card(padding: 14)
-            Fine("Prototype only: these stay on this phone and nothing is sent.")
+            if state.notifs.plan {
+                DatePicker("Morning reminder", selection: morningReminder, displayedComponents: .hourAndMinute)
+                    .datePickerStyle(.compact)
+                    .font(.system(size: 17))
+                    .padding(.horizontal, 4)
+                if notificationsDenied {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("iOS notifications are off for Forgely, so the morning reminder will not arrive.")
+                            .font(.system(size: 14))
+                            .foregroundStyle(theme.muted)
+                        Button("Open Settings", action: openSystemSettings)
+                            .buttonStyle(.ghostSmall)
+                    }
+                    .card(padding: 14)
+                }
+            }
+            Fine("The morning reminder stays on this phone. Nothing is sent.")
         }
         .navigationTitle("Notifications")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            refreshPermission()
+            DailyReminders.sync(store.state, prompt: store.state.notifs.plan)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { refreshPermission() }
+        }
+        .onChange(of: store.state.notifs.plan) { _, _ in
+            refreshPermission()
+        }
+    }
+
+    private func refreshPermission() {
+        #if canImport(UserNotifications)
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            let denied = settings.authorizationStatus == .denied
+            DispatchQueue.main.async { notificationsDenied = denied }
+        }
+        #endif
+    }
+
+    private func openSystemSettings() {
+        #if canImport(UIKit)
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        UIApplication.shared.open(url)
+        #endif
     }
 }

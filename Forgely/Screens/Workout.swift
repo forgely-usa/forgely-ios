@@ -54,12 +54,16 @@ struct WorkoutView: View {
         Group {
             if let program = Logic.getProgram(state, programId), dayIndex < program.days.count, !program.days[dayIndex].exercises.isEmpty {
                 let day = program.days[dayIndex]
-                let log = state.logs[key] ?? seed ?? makeSeed(program, day, state)
-                let stats = Logic.sessionStats(log)
-                let done = day.exercises.map { exercise in (log.sets[exercise.id] ?? []).map(\.done) }
-                let anchor = activeRest.flatMap { Logic.restAnchor(done: done, completedExercise: $0.exerciseIndex, completedSet: $0.setIndex) }
-                let timerRow = anchor.map(Logic.restTimerRow(for:))
-                session(program, day, log, stats, timerRow)
+                if Logic.canLogSession(program, today: Logic.weekdayIndex(), state.profile) {
+                    let log = state.logs[key] ?? seed ?? makeSeed(program, day, state)
+                    let stats = Logic.sessionStats(log)
+                    let done = day.exercises.map { exercise in (log.sets[exercise.id] ?? []).map(\.done) }
+                    let anchor = activeRest.flatMap { Logic.restAnchor(done: done, completedExercise: $0.exerciseIndex, completedSet: $0.setIndex) }
+                    let timerRow = anchor.map(Logic.restTimerRow(for:))
+                    session(program, day, log, stats, timerRow)
+                } else {
+                    lockedPreview(day)
+                }
             } else {
                 Screen { EmptyStateView(title: "Rest day", message: "Nothing to log today. Meals stay on plan.") }
             }
@@ -75,6 +79,29 @@ struct WorkoutView: View {
             guard !Task.isCancelled, activeRest?.ends == ends else { return }
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             activeRest = nil
+        }
+    }
+
+    private func lockedPreview(_ day: TrainingDay) -> some View {
+        Screen {
+            Kicker("Preview")
+            Headline(day.name)
+            Lede(day.focus)
+            Text(Logic.restDayTrainingNote).font(.system(size: 15)).foregroundStyle(theme.ink)
+            Button("Edit training week") {
+                router.weekStartsEditing = true
+                router.push(.week)
+            }
+            .buttonStyle(.primaryFull)
+            .accessibilityIdentifier("editTrainingWeek")
+            ForEach(day.exercises) { exercise in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(exercise.name).font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.ink)
+                    Text("\(exercise.sets) × \(exercise.reps) · rest \(Logic.formatRest(exercise.restSec))").font(.system(size: 14)).foregroundStyle(theme.muted)
+                    Text(exercise.cue).font(.system(size: 14)).foregroundStyle(theme.faint)
+                }
+                .card(padding: 14)
+            }
         }
     }
 

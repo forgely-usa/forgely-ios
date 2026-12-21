@@ -42,12 +42,14 @@ struct TodayView: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
+        .onAppear { store.reconcileProgress() }
     }
 
     @ViewBuilder private func content(_ program: Program, _ state: AppState) -> some View {
         let today = Logic.weekdayIndex()
         let slot = Logic.trainingSlot(program, weekday: today, state.profile) ?? today
         let day = program.days[slot]
+        let next = Logic.nextSession(program, week: state.week, logs: state.logs, state.profile)
         let progress = Logic.weekProgress(program, state.logs, state.week)
         Text(Logic.formatToday()).font(.system(size: 15)).foregroundStyle(theme.muted)
         Headline("\(greeting()), \(state.profile.name.split(separator: " ").first.map(String.init) ?? "lifter").", size: 30)
@@ -89,24 +91,7 @@ struct TodayView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Program progress, Week \(state.week) of \(program.weeks). Double-tap to edit training week.")
         .accessibilityAddTraits(.isButton)
-        if !day.exercises.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Kicker("Today’s work")
-                Text(day.name).font(Fonts.display(24)).foregroundStyle(theme.ink)
-                Text(day.focus).foregroundStyle(theme.muted)
-                Text("\(day.exercises.count) lifts · about \(day.minutes) min").font(.system(size: 14)).foregroundStyle(theme.faint)
-                ForEach(day.exercises.prefix(4)) { exercise in
-                    Text("• \(exercise.name)").font(.system(size: 15)).foregroundStyle(theme.ink)
-                }
-                Button(state.logs[Logic.sessionKey(program.id, state.week, slot)]?.completed == true ? "Review session" : "Start session") {
-                    router.push(.workout(programId: program.id, week: state.week, day: slot))
-                }
-                .buttonStyle(.primaryFull)
-                .padding(.top, 6)
-            }
-            .card()
-        } else {
-            let upcoming = Logic.nextWorkout(program, from: today, state.profile)
+        if day.exercises.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 Kicker("Today")
                 Text("Rest").font(Fonts.display(24)).foregroundStyle(theme.ink)
@@ -118,11 +103,13 @@ struct TodayView: View {
                 }
                 .buttonStyle(.primaryFull)
                 .accessibilityIdentifier("editTrainingWeek")
-                if let upcoming, let preview = Logic.trainingDay(program, weekday: upcoming.weekday, state.profile) {
-                    Kicker("Next session · \(WEEKDAYS[upcoming.weekday])")
+                if let next, program.days.indices.contains(next.slot) {
+                    let preview = program.days[next.slot]
+                    let lifts = Logic.orderedExercises(preview, state.exerciseOrder[Logic.orderKey(program.id, next.slot)])
+                    Kicker("Next session")
                     Text(preview.name).font(.system(size: 20, weight: .semibold)).foregroundStyle(theme.ink)
                     Text("Preview only. Sets stay locked until today is a training day.").font(.system(size: 14)).foregroundStyle(theme.muted)
-                    ForEach(preview.exercises) { exercise in
+                    ForEach(lifts) { exercise in
                         VStack(alignment: .leading, spacing: 3) {
                             Text(exercise.name).font(.system(size: 16, weight: .semibold)).foregroundStyle(theme.ink)
                             Text("\(exercise.sets) × \(exercise.reps) · rest \(Logic.formatRest(exercise.restSec))").font(.system(size: 14)).foregroundStyle(theme.muted)
@@ -131,6 +118,31 @@ struct TodayView: View {
                         .padding(.top, 4)
                     }
                 }
+            }
+            .card()
+        } else if let next, program.days.indices.contains(next.slot) {
+            let session = program.days[next.slot]
+            let lifts = Logic.orderedExercises(session, state.exerciseOrder[Logic.orderKey(program.id, next.slot)])
+            VStack(alignment: .leading, spacing: 8) {
+                Kicker("Next session")
+                Text(session.name).font(Fonts.display(24)).foregroundStyle(theme.ink)
+                Text(session.focus).foregroundStyle(theme.muted)
+                Text("\(lifts.count) lifts · about \(session.minutes) min").font(.system(size: 14)).foregroundStyle(theme.faint)
+                ForEach(lifts.prefix(4)) { exercise in
+                    Text("• \(exercise.name)").font(.system(size: 15)).foregroundStyle(theme.ink)
+                }
+                Button("Start session") {
+                    router.push(.workout(programId: program.id, week: state.week, day: next.slot))
+                }
+                .buttonStyle(.primaryFull)
+                .padding(.top, 6)
+            }
+            .card()
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                Kicker("Program")
+                Text("Every session is logged.").font(Fonts.display(24)).foregroundStyle(theme.ink)
+                Text("Open This week to review a finished session.").foregroundStyle(theme.muted)
             }
             .card()
         }
@@ -306,12 +318,14 @@ struct DayView: View {
                 let weekday = min(max(dayIndex, 0), 6)
                 let slot = Logic.trainingSlot(program, weekday: weekday, state.profile) ?? weekday
                 let day = program.days[min(slot, program.days.count - 1)]
+                let lifts = Logic.orderedExercises(day, state.exerciseOrder[Logic.orderKey(program.id, slot)])
+                let canLog = Logic.canLog(program, today: Logic.weekdayIndex(), week: state.week, slot: slot, logs: state.logs, state.profile)
                 let todayIsTraining = Logic.canLogSession(program, today: Logic.weekdayIndex(), state.profile)
                 Kicker(WEEKDAYS[weekday])
                 Headline(day.name)
                 Lede(day.focus)
                 if !day.exercises.isEmpty {
-                    ForEach(day.exercises) { exercise in
+                    ForEach(lifts) { exercise in
                         VStack(alignment: .leading, spacing: 4) {
                             Text(exercise.name).font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.ink)
                             Text("\(exercise.sets) × \(exercise.reps) · rest \(Logic.formatRest(exercise.restSec))").font(.system(size: 14)).foregroundStyle(theme.muted)
@@ -326,8 +340,10 @@ struct DayView: View {
                             router.push(.week)
                         }
                         .buttonStyle(.ghostFull)
+                    } else if !canLog {
+                        Text("Finish the earlier session first. This one stays a preview until then.").font(.system(size: 15)).foregroundStyle(theme.ink)
                     }
-                    Button(todayIsTraining ? "Open session" : "Preview session") {
+                    Button(canLog ? "Open session" : "Preview session") {
                         router.push(.workout(programId: program.id, week: state.week, day: slot))
                     }
                     .buttonStyle(.primaryFull)

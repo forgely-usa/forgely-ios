@@ -538,23 +538,74 @@ final class LogicTests: XCTestCase {
         var profile = Profile()
         XCTAssertFalse(Logic.canLogSession(program, today: 3, profile))
         XCTAssertTrue(Logic.canLogSession(program, today: 0, profile))
-        let thursday = Logic.nextWorkout(program, from: 3, profile)
-        XCTAssertEqual(thursday?.weekday, 4)
-        XCTAssertEqual(thursday?.name, "Back & Biceps")
-        XCTAssertEqual(Logic.trainingDay(program, weekday: thursday?.weekday ?? -1, profile)?.exercises.first?.name, "Assisted Pull-Ups")
-        let sunday = Logic.nextWorkout(program, from: 6, profile)
-        XCTAssertEqual(sunday?.weekday, 0)
-        XCTAssertEqual(sunday?.name, "Back & Biceps (with Deadlift)")
+        let first = Logic.nextSession(program, week: 1, logs: [:], profile)
+        XCTAssertEqual(first?.slot, 0)
+        XCTAssertEqual(first?.name, "Back & Biceps (with Deadlift)")
+        XCTAssertFalse(Logic.canLog(program, today: 3, week: 1, slot: 0, logs: [:], profile))
+        XCTAssertTrue(Logic.canLog(program, today: 0, week: 1, slot: 0, logs: [:], profile))
+        XCTAssertFalse(Logic.canLog(program, today: 0, week: 1, slot: 1, logs: [:], profile))
         XCTAssertFalse(Logic.restDayTrainingNote.isEmpty)
 
         profile.weekSchedule = WeekSchedule.standard.swapping(3, 4)
         XCTAssertTrue(Logic.canLogSession(program, today: 3, profile))
         XCTAssertEqual(Logic.trainingDay(program, weekday: 3, profile)?.name, "Back & Biceps")
         XCTAssertFalse(Logic.canLogSession(program, today: 4, profile))
-        XCTAssertEqual(Logic.nextWorkout(program, from: 4, profile)?.weekday, 5)
+        XCTAssertEqual(Logic.nextSession(program, week: 1, logs: [:], profile)?.slot, 0)
         let allRest = Program(id: "empty", title: "", tagline: "", description: "", creatorId: "avery", goal: .muscle, level: .beginner, weeks: 1, daysPerWeek: 0, equipment: .full, price: 0, includes: [], cover: CoverColors(from: "#000", to: "#111"), days: (0..<7).map { _ in TrainingDay(name: "Rest", focus: "Off", minutes: 0, rest: true, exercises: [], meals: []) }, tags: nil, mealPrep: nil, freePreview: nil)
-        XCTAssertNil(Logic.nextWorkout(allRest, from: 0, Profile()))
+        XCTAssertNil(Logic.nextSession(allRest, week: 1, logs: [:], Profile()))
         XCTAssertFalse(Logic.canLogSession(allRest, today: 0, Profile()))
+    }
+
+    func testSessionsAdvanceInOrderAndRollIntoTheNextWeek() {
+        let program = Catalog.programs.first { $0.id == "five-day" }!
+        let profile = Profile()
+        var logs: [String: SessionLog] = [:]
+        XCTAssertEqual(Logic.nextSession(program, week: 1, logs: logs, profile)?.slot, 0)
+
+        logs[Logic.sessionKey(program.id, 1, 0)] = SessionLog(sets: [:], completed: true, startedAt: 1, finishedAt: 2)
+        XCTAssertEqual(Logic.nextSession(program, week: 1, logs: logs, profile)?.slot, 1, "a finished session advances even if the calendar day has not")
+        XCTAssertEqual(Logic.currentWeek(program, from: 1, logs: logs, profile), 1)
+
+        for slot in Logic.sessionSlots(program, profile) {
+            logs[Logic.sessionKey(program.id, 1, slot)] = SessionLog(sets: [:], completed: true, startedAt: 1, finishedAt: 2)
+        }
+        XCTAssertTrue(Logic.weekIsComplete(program, logs, 1))
+        XCTAssertEqual(Logic.currentWeek(program, from: 1, logs: logs, profile), 2)
+        XCTAssertEqual(Logic.nextSession(program, week: 2, logs: logs, profile)?.slot, 0)
+
+        let store = AppStore(state: AppState(), persistence: nil)
+        store.startProgram(program.id, price: 0, weeks: program.weeks)
+        XCTAssertEqual(store.state.week, 1)
+        store.state.logs[Logic.sessionKey(program.id, 1, 0)] = SessionLog(sets: [:], completed: true, startedAt: 1, finishedAt: 2)
+        XCTAssertEqual(Logic.nextSession(program, week: store.state.week, logs: store.state.logs, store.state.profile)?.name, "Chest, Shoulders & Triceps")
+        for slot in Logic.sessionSlots(program, store.state.profile) {
+            store.finishSession(key: Logic.sessionKey(program.id, 1, slot), seed: SessionLog(sets: [:], completed: false, startedAt: 1), prs: [])
+        }
+        XCTAssertEqual(store.state.week, 2)
+    }
+
+    func testTypedWeightAndSavedLiftOrder() {
+        XCTAssertEqual(Logic.parseWeight("135"), 135)
+        XCTAssertEqual(Logic.parseWeight(" 62.5 "), 62.5)
+        XCTAssertEqual(Logic.parseWeight("62,5"), 62.5)
+        XCTAssertNil(Logic.parseWeight(""))
+        XCTAssertNil(Logic.parseWeight("heavy"))
+        XCTAssertNil(Logic.parseWeight("-10"))
+        XCTAssertNil(Logic.parseWeight("2001"))
+
+        let program = Catalog.programs.first { $0.id == "five-day" }!
+        let day = program.days[0]
+        let reversed = day.exercises.map(\.id).reversed()
+        let ordered = Logic.orderedExercises(day, Array(reversed))
+        XCTAssertEqual(ordered.map(\.id), Array(reversed))
+        XCTAssertEqual(Set(ordered.map(\.id)), Set(day.exercises.map(\.id)))
+        let partial = Logic.orderedExercises(day, [day.exercises[2].id, "missing"])
+        XCTAssertEqual(partial.first?.id, day.exercises[2].id)
+        XCTAssertEqual(partial.count, day.exercises.count)
+
+        let store = AppStore(state: AppState(), persistence: nil)
+        store.setExerciseOrder(programId: program.id, slot: 0, ids: Array(reversed))
+        XCTAssertEqual(store.state.exerciseOrder[Logic.orderKey(program.id, 0)], Array(reversed))
     }
 
     func testMorningRemindersFollowTheSplitAndTheWeek() {

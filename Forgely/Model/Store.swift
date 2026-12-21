@@ -169,15 +169,27 @@ final class AppStore {
         let owned = s.ownedIds.contains(programId) || Logic.isMine(s, programId)
         if price > 0 && !owned && !purchase { return }
         let program = Logic.getProgram(s, programId)
-        let switching = s.activeProgramId != programId
-        let week = min(weeks, max(1, switching ? min(4, weeks) : s.week))
         let hasLogs = s.logs.keys.contains { $0.hasPrefix("\(programId):") }
+        // A new program starts at week 1. Seeded history is only for weeks already behind that start.
+        let week = 1
         let seeded = !hasLogs && program != nil ? Logic.seedHistory(program!, week, s.profile.experience) : [:]
         if !s.ownedIds.contains(programId) { s.ownedIds.append(programId) }
         s.activeProgramId = programId
-        s.week = week
+        s.week = min(weeks, week)
         s.logs = seeded.merging(s.logs) { _, current in current }
         state = s
+        reconcileProgress()
+    }
+
+    /// Move to the next week once every session in the current week is finished.
+    func reconcileProgress() {
+        guard let id = state.activeProgramId, let program = Logic.getProgram(state, id) else { return }
+        let week = Logic.currentWeek(program, from: state.week, logs: state.logs, state.profile)
+        if week != state.week { state.week = week }
+    }
+
+    func setExerciseOrder(programId: String, slot: Int, ids: [String]) {
+        state.exerciseOrder[Logic.orderKey(programId, slot)] = ids
     }
 
     func setWeek(_ week: Int) {
@@ -217,6 +229,7 @@ final class AppStore {
         s.logs[key] = log
         s.prs = prs + s.prs
         state = s
+        reconcileProgress()
     }
 
     // MARK: Meals and grocery

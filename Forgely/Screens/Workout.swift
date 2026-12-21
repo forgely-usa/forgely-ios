@@ -35,6 +35,7 @@ struct WorkoutView: View {
     @State private var askFinish = false
     @State private var restFrame: CGRect?
     @State private var viewportHeight: CGFloat = 0
+    @State private var reordering = false
 
     private var key: String { Logic.sessionKey(programId, week, dayIndex) }
     private let restTimerID = "rest-timer"
@@ -53,8 +54,8 @@ struct WorkoutView: View {
         let state = store.state
         Group {
             if let program = Logic.getProgram(state, programId), dayIndex < program.days.count, !program.days[dayIndex].exercises.isEmpty {
-                let day = program.days[dayIndex]
-                if Logic.canLogSession(program, today: Logic.weekdayIndex(), state.profile) {
+                let day = shownDay(program.days[dayIndex], state)
+                if Logic.canLog(program, today: Logic.weekdayIndex(), week: week, slot: dayIndex, logs: state.logs, state.profile) {
                     let log = state.logs[key] ?? seed ?? makeSeed(program, day, state)
                     let stats = Logic.sessionStats(log)
                     let done = day.exercises.map { exercise in (log.sets[exercise.id] ?? []).map(\.done) }
@@ -62,7 +63,7 @@ struct WorkoutView: View {
                     let timerRow = anchor.map(Logic.restTimerRow(for:))
                     session(program, day, log, stats, timerRow)
                 } else {
-                    lockedPreview(day)
+                    lockedPreview(day, rest: !Logic.canLogSession(program, today: Logic.weekdayIndex(), state.profile))
                 }
             } else {
                 Screen { EmptyStateView(title: "Rest day", message: "Nothing to log today. Meals stay on plan.") }
@@ -82,18 +83,26 @@ struct WorkoutView: View {
         }
     }
 
-    private func lockedPreview(_ day: TrainingDay) -> some View {
+    private func shownDay(_ day: TrainingDay, _ state: AppState) -> TrainingDay {
+        var next = day
+        next.exercises = Logic.orderedExercises(day, state.exerciseOrder[Logic.orderKey(programId, dayIndex)])
+        return next
+    }
+
+    private func lockedPreview(_ day: TrainingDay, rest: Bool) -> some View {
         Screen {
             Kicker("Preview")
             Headline(day.name)
             Lede(day.focus)
-            Text(Logic.restDayTrainingNote).font(.system(size: 15)).foregroundStyle(theme.ink)
-            Button("Edit training week") {
-                router.weekStartsEditing = true
-                router.push(.week)
+            Text(rest ? Logic.restDayTrainingNote : "Finish the earlier session first. This one stays a preview until then.").font(.system(size: 15)).foregroundStyle(theme.ink)
+            if rest {
+                Button("Edit training week") {
+                    router.weekStartsEditing = true
+                    router.push(.week)
+                }
+                .buttonStyle(.primaryFull)
+                .accessibilityIdentifier("editTrainingWeek")
             }
-            .buttonStyle(.primaryFull)
-            .accessibilityIdentifier("editTrainingWeek")
             ForEach(day.exercises) { exercise in
                 VStack(alignment: .leading, spacing: 4) {
                     Text(exercise.name).font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.ink)
@@ -114,6 +123,24 @@ struct WorkoutView: View {
                     Headline(day.name)
                     Lede(day.focus)
                     Text("\(stats.done) of \(stats.total) sets done").font(.system(size: 15, weight: .semibold)).foregroundStyle(theme.accent2)
+                    Button(reordering ? "Done reordering" : "Reorder lifts") { reordering.toggle() }.buttonStyle(.ghostSmall)
+                    if reordering {
+                        ForEach(Array(day.exercises.enumerated()), id: \.element.id) { index, exercise in
+                            HStack {
+                                Text(exercise.name).font(.system(size: 16, weight: .semibold)).foregroundStyle(theme.ink)
+                                Spacer()
+                                Button { moveLift(index, -1, day.exercises) } label: { Image(systemName: "chevron.up").frame(width: 32, height: 28) }
+                                    .disabled(index == 0)
+                                    .accessibilityLabel("Move \(exercise.name) earlier")
+                                Button { moveLift(index, 1, day.exercises) } label: { Image(systemName: "chevron.down").frame(width: 32, height: 28) }
+                                    .disabled(index == day.exercises.count - 1)
+                                    .accessibilityLabel("Move \(exercise.name) later")
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(theme.ink)
+                            .card(padding: 12)
+                        }
+                    } else {
                     ForEach(Array(day.exercises.enumerated()), id: \.element.id) { exerciseIndex, exercise in
                         ExerciseCard(exercise: exercise, sets: log.sets[exercise.id] ?? [], last: Logic.previousBest(state.logs, programId, week, dayIndex, exercise, state.profile.experience),
                                      timerBeforeSet: beforeSet(timerRow, exerciseIndex),
@@ -123,6 +150,7 @@ struct WorkoutView: View {
                                      onDone: { index, done in markSet(exerciseIndex, index, done, restSec: exercise.restSec) },
                                      onSkipRest: { activeRest = nil },
                                      onAddSet: { store.addSet(key: key, exerciseId: exercise.id, seed: log) })
+                    }
                     }
                     if askFinish && stats.done < stats.total {
                         VStack(alignment: .leading, spacing: 10) {
@@ -149,6 +177,12 @@ struct WorkoutView: View {
             }
             .coordinateSpace(name: "workoutScroll")
             .scrollDismissesKeyboard(.interactively)
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
+                }
+            }
             .screenBackground()
             .background(GeometryReader { geo in
                 Color.clear.preference(key: ViewportHeightKey.self, value: geo.size.height)
@@ -177,6 +211,15 @@ struct WorkoutView: View {
             }
             .animation(.easeInOut(duration: 0.2), value: restIsOnScreen)
         }
+    }
+
+    private func moveLift(_ index: Int, _ delta: Int, _ exercises: [Exercise]) {
+        let other = index + delta
+        guard exercises.indices.contains(other) else { return }
+        var ids = exercises.map(\.id)
+        ids.swapAt(index, other)
+        store.setExerciseOrder(programId: programId, slot: dayIndex, ids: ids)
+        activeRest = nil
     }
 
     private func beforeSet(_ row: Logic.RestTimerRow?, _ exerciseIndex: Int) -> Int? {
@@ -271,7 +314,7 @@ private struct ExerciseCard: View {
                 }
                 HStack(spacing: 10) {
                     Text("\(index + 1)").font(.system(size: 14, weight: .bold)).foregroundStyle(theme.muted).frame(width: 18)
-                    Stepperish(value: set.weight, step: 5, unit: "lb") { value in onChange(index) { $0.weight = value } }
+                    Stepperish(value: set.weight, step: 5, unit: "lb", typed: true) { value in onChange(index) { $0.weight = value } }
                     Stepperish(value: Double(set.reps), step: 1, unit: "reps") { value in onChange(index) { $0.reps = Int(value) } }
                     Spacer(minLength: 0)
                     Button {
@@ -301,12 +344,34 @@ private struct Stepperish: View {
     var value: Double
     var step: Double
     var unit: String
+    var typed = false
     var onChange: (Double) -> Void
+    @State private var draft = ""
+    @FocusState private var focused: Bool
+
     var body: some View {
         HStack(spacing: 4) {
             Button { onChange(max(0, value - step)) } label: { Image(systemName: "minus").frame(width: 26, height: 30) }.buttonStyle(.plain)
             VStack(spacing: 0) {
-                Text(Logic.trimNumber(value)).font(.system(size: 16, weight: .bold)).foregroundStyle(theme.ink)
+                if typed {
+                    TextField(Logic.trimNumber(value), text: $draft)
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(.center)
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(theme.ink)
+                        .focused($focused)
+                        .frame(minWidth: 44)
+                        .accessibilityLabel("Weight in pounds")
+                        .onAppear { draft = Logic.trimNumber(value) }
+                        .onChange(of: value) { _, newValue in
+                            if !focused { draft = Logic.trimNumber(newValue) }
+                        }
+                        .onChange(of: focused) { _, isFocused in
+                            if isFocused { draft = Logic.trimNumber(value) } else { commit() }
+                        }
+                } else {
+                    Text(Logic.trimNumber(value)).font(.system(size: 16, weight: .bold)).foregroundStyle(theme.ink)
+                }
                 Text(unit).font(.system(size: 10)).foregroundStyle(theme.faint)
             }
             .frame(minWidth: 40)
@@ -316,6 +381,15 @@ private struct Stepperish: View {
         .padding(.horizontal, 4)
         .background(RoundedRectangle(cornerRadius: 12).fill(theme.bgDeep))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(theme.line))
+    }
+
+    private func commit() {
+        if let parsed = Logic.parseWeight(draft) {
+            onChange(parsed)
+            draft = Logic.trimNumber(parsed)
+        } else {
+            draft = Logic.trimNumber(value)
+        }
     }
 }
 

@@ -55,7 +55,7 @@ struct WorkoutView: View {
         Group {
             if let program = Logic.getProgram(state, programId), dayIndex < program.days.count, !program.days[dayIndex].exercises.isEmpty {
                 let day = shownDay(program.days[dayIndex], state)
-                if Logic.canLog(program, today: Logic.weekdayIndex(), week: week, slot: dayIndex, logs: state.logs, state.profile) {
+                if Logic.canLog(program, today: Logic.weekdayIndex(), week: week, slot: dayIndex, logs: state.logs, state.profile, anchor: state.weekAnchor, on: BodyStats.todayStr()) {
                     let log = state.logs[key] ?? seed ?? makeSeed(program, day, state)
                     let stats = Logic.sessionStats(log)
                     let done = day.exercises.map { exercise in (log.sets[exercise.id] ?? []).map(\.done) }
@@ -63,7 +63,7 @@ struct WorkoutView: View {
                     let timerRow = anchor.map(Logic.restTimerRow(for:))
                     session(program, day, log, stats, timerRow)
                 } else {
-                    lockedPreview(day, rest: !Logic.canLogSession(program, today: Logic.weekdayIndex(), state.profile))
+                    lockedPreview(day, note: previewNote(program, state))
                 }
             } else {
                 Screen { EmptyStateView(title: "Rest day", message: "Nothing to log today. Meals stay on plan.") }
@@ -89,12 +89,19 @@ struct WorkoutView: View {
         return next
     }
 
-    private func lockedPreview(_ day: TrainingDay, rest: Bool) -> some View {
+    private func previewNote(_ program: Program, _ state: AppState) -> String {
+        if !Logic.canLogSession(program, today: Logic.weekdayIndex(), state.profile) { return Logic.restDayTrainingNote }
+        if Logic.nextSession(program, week: week, logs: state.logs, state.profile)?.slot == dayIndex { return Logic.laterSessionNote }
+        return "Finish the earlier session first. This one stays a preview until then."
+    }
+
+    private func lockedPreview(_ day: TrainingDay, note: String) -> some View {
+        let rest = note == Logic.restDayTrainingNote
         Screen {
             Kicker("Preview")
             Headline(day.name)
             Lede(day.focus)
-            Text(rest ? Logic.restDayTrainingNote : "Finish the earlier session first. This one stays a preview until then.").font(.system(size: 15)).foregroundStyle(theme.ink)
+            Text(note).font(.system(size: 15)).foregroundStyle(theme.ink)
             if rest {
                 Button("Edit training week") {
                     router.weekStartsEditing = true

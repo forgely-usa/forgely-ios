@@ -501,7 +501,7 @@ enum Logic {
         while cursor <= program.weeks {
             for slot in sessionSlots(program, profile) where logs[sessionKey(program.id, cursor, slot)]?.completed != true {
                 let weekday = profile.weekSchedule.normalized().weekday(forProgramDay: slot)
-                return UpcomingSession(weekday: weekday, slot: slot, name: program.days[slot].name)
+                return UpcomingSession(weekday: weekday, slot: slot, name: program.days[slot].name, week: cursor)
             }
             cursor += 1
         }
@@ -545,9 +545,41 @@ enum Logic {
         var weekday: Int
         var slot: Int
         var name: String
+        var week: Int = 1
     }
 
     static let restDayTrainingNote = "Today is a rest day. Move this rest day in your training week to train today."
+    static let laterSessionNote = "This session opens on its scheduled day."
+
+    /// Monday of the calendar week that contains `date`, as yyyy-MM-dd.
+    static func mondayString(containing date: Date = Date()) -> String {
+        let weekday = weekdayIndex(date)
+        let monday = Calendar(identifier: .gregorian).date(byAdding: .day, value: -weekday, to: date) ?? date
+        return BodyStats.dateStr(monday)
+    }
+
+    static func dayAfter(_ day: String) -> String {
+        let next = Calendar(identifier: .gregorian).date(byAdding: .day, value: 1, to: BodyStats.date(day)) ?? BodyStats.date(day)
+        return BodyStats.dateStr(next)
+    }
+
+    /// First date on or after `anchor` that falls on this session's weekday.
+    static func sessionDueDate(weekday: Int, anchor: String) -> String {
+        let start = BodyStats.date(anchor)
+        let startWeekday = weekdayIndex(start)
+        let delta = (weekday - startWeekday + 7) % 7
+        let due = Calendar(identifier: .gregorian).date(byAdding: .day, value: delta, to: start) ?? start
+        return BodyStats.dateStr(due)
+    }
+
+    /// A session opens on its due date and stays open after that until it is logged.
+    static func sessionIsOpen(weekday: Int, anchor: String, today: String) -> Bool {
+        today >= sessionDueDate(weekday: weekday, anchor: anchor)
+    }
+
+    static func resolvedAnchor(_ anchor: String, today: Date = Date()) -> String {
+        anchor.isEmpty ? mondayString(containing: today) : anchor
+    }
 
     /// The next unfinished session. Rest-day previews use this, so a skipped day does not skip a session.
     static func nextWorkout(_ program: Program, from weekday: Int, _ profile: Profile, week: Int = 1, logs: [String: SessionLog] = [:]) -> UpcomingSession? {
@@ -560,13 +592,15 @@ enum Logic {
         trainingDay(program, weekday: today, profile)?.exercises.isEmpty == false
     }
 
-    /// A session can be logged when today is a training day and it is the next unfinished session.
-    /// A finished session can be reopened to review it. Later sessions stay read-only.
-    static func canLog(_ program: Program, today: Int, week: Int, slot: Int, logs: [String: SessionLog], _ profile: Profile) -> Bool {
+    /// A session can be logged when today is a training day, it is the next unfinished session,
+    /// and its scheduled day has arrived. A missed earlier session stays loggable.
+    /// A finished session can be reopened to review it. A later session stays read-only.
+    static func canLog(_ program: Program, today: Int, week: Int, slot: Int, logs: [String: SessionLog], _ profile: Profile, anchor: String = "", on day: String = "") -> Bool {
         guard canLogSession(program, today: today, profile) else { return false }
         if logs[sessionKey(program.id, week, slot)]?.completed == true { return true }
-        guard let next = nextSession(program, week: week, logs: logs, profile) else { return false }
-        return next.slot == slot
+        guard let next = nextSession(program, week: week, logs: logs, profile), next.slot == slot else { return false }
+        let todayString = day.isEmpty ? BodyStats.todayStr() : day
+        return sessionIsOpen(weekday: next.weekday, anchor: resolvedAnchor(anchor), today: todayString)
     }
 
     static func plannedProtein(_ program: Program, _ profile: Profile, _ dayIndex: Int) -> Int {

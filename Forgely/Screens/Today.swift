@@ -123,19 +123,28 @@ struct TodayView: View {
         } else if let next, program.days.indices.contains(next.slot) {
             let session = program.days[next.slot]
             let lifts = Logic.orderedExercises(session, state.exerciseOrder[Logic.orderKey(program.id, next.slot)])
+            let canStart = Logic.canLog(program, today: today, week: state.week, slot: next.slot, logs: state.logs, state.profile, anchor: state.weekAnchor, on: BodyStats.todayStr())
             VStack(alignment: .leading, spacing: 8) {
-                Kicker("Next session")
+                Kicker(canStart ? "Next session" : "Preview")
                 Text(session.name).font(Fonts.display(24)).foregroundStyle(theme.ink)
                 Text(session.focus).foregroundStyle(theme.muted)
                 Text("\(lifts.count) lifts · about \(session.minutes) min").font(.system(size: 14)).foregroundStyle(theme.faint)
-                ForEach(lifts.prefix(4)) { exercise in
+                ForEach(lifts.prefix(canStart ? 4 : lifts.count)) { exercise in
                     Text("• \(exercise.name)").font(.system(size: 15)).foregroundStyle(theme.ink)
                 }
-                Button("Start session") {
-                    router.push(.workout(programId: program.id, week: state.week, day: next.slot))
+                if canStart {
+                    Button("Start session") {
+                        router.push(.workout(programId: program.id, week: state.week, day: next.slot))
+                    }
+                    .buttonStyle(.primaryFull)
+                    .padding(.top, 6)
+                } else {
+                    Text(Logic.laterSessionNote).font(.system(size: 15)).foregroundStyle(theme.ink)
+                    Button("Preview session") {
+                        router.push(.workout(programId: program.id, week: state.week, day: next.slot))
+                    }
+                    .buttonStyle(.ghostFull)
                 }
-                .buttonStyle(.primaryFull)
-                .padding(.top, 6)
             }
             .card()
         } else {
@@ -319,8 +328,9 @@ struct DayView: View {
                 let slot = Logic.trainingSlot(program, weekday: weekday, state.profile) ?? weekday
                 let day = program.days[min(slot, program.days.count - 1)]
                 let lifts = Logic.orderedExercises(day, state.exerciseOrder[Logic.orderKey(program.id, slot)])
-                let canLog = Logic.canLog(program, today: Logic.weekdayIndex(), week: state.week, slot: slot, logs: state.logs, state.profile)
+                let canLog = Logic.canLog(program, today: Logic.weekdayIndex(), week: state.week, slot: slot, logs: state.logs, state.profile, anchor: state.weekAnchor, on: BodyStats.todayStr())
                 let todayIsTraining = Logic.canLogSession(program, today: Logic.weekdayIndex(), state.profile)
+                let nextSlot = Logic.nextSession(program, week: state.week, logs: state.logs, state.profile)?.slot
                 Kicker(WEEKDAYS[weekday])
                 Headline(day.name)
                 Lede(day.focus)
@@ -341,7 +351,7 @@ struct DayView: View {
                         }
                         .buttonStyle(.ghostFull)
                     } else if !canLog {
-                        Text("Finish the earlier session first. This one stays a preview until then.").font(.system(size: 15)).foregroundStyle(theme.ink)
+                        Text(nextSlot == slot ? Logic.laterSessionNote : "Finish the earlier session first. This one stays a preview until then.").font(.system(size: 15)).foregroundStyle(theme.ink)
                     }
                     Button(canLog ? "Open session" : "Preview session") {
                         router.push(.workout(programId: program.id, week: state.week, day: slot))

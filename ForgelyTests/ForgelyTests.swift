@@ -541,9 +541,9 @@ final class LogicTests: XCTestCase {
         let first = Logic.nextSession(program, week: 1, logs: [:], profile)
         XCTAssertEqual(first?.slot, 0)
         XCTAssertEqual(first?.name, "Back & Biceps (with Deadlift)")
-        XCTAssertFalse(Logic.canLog(program, today: 3, week: 1, slot: 0, logs: [:], profile))
-        XCTAssertTrue(Logic.canLog(program, today: 0, week: 1, slot: 0, logs: [:], profile))
-        XCTAssertFalse(Logic.canLog(program, today: 0, week: 1, slot: 1, logs: [:], profile))
+        XCTAssertFalse(Logic.canLog(program, today: 3, week: 1, slot: 0, logs: [:], profile, anchor: "2026-12-14", on: "2026-12-17"))
+        XCTAssertTrue(Logic.canLog(program, today: 0, week: 1, slot: 0, logs: [:], profile, anchor: "2026-12-14", on: "2026-12-14"))
+        XCTAssertFalse(Logic.canLog(program, today: 0, week: 1, slot: 1, logs: [:], profile, anchor: "2026-12-14", on: "2026-12-14"))
         XCTAssertFalse(Logic.restDayTrainingNote.isEmpty)
 
         profile.weekSchedule = WeekSchedule.standard.swapping(3, 4)
@@ -582,6 +582,20 @@ final class LogicTests: XCTestCase {
             store.finishSession(key: Logic.sessionKey(program.id, 1, slot), seed: SessionLog(sets: [:], completed: false, startedAt: 1), prs: [])
         }
         XCTAssertEqual(store.state.week, 2)
+    }
+
+    func testLaterSessionStaysPreviewUntilItsDay() {
+        let program = Catalog.programs.first { $0.id == "five-day" }!
+        let profile = Profile()
+        let anchor = "2026-12-14" // Monday
+        var logs: [String: SessionLog] = [:]
+        logs[Logic.sessionKey(program.id, 1, 0)] = SessionLog(sets: [:], completed: true, startedAt: 1, finishedAt: 2)
+        XCTAssertEqual(Logic.nextSession(program, week: 1, logs: logs, profile)?.slot, 1)
+        XCTAssertFalse(Logic.canLog(program, today: 0, week: 1, slot: 1, logs: logs, profile, anchor: anchor, on: "2026-12-14"), "Tuesday's session stays preview-only on Monday")
+        XCTAssertTrue(Logic.canLog(program, today: 1, week: 1, slot: 1, logs: logs, profile, anchor: anchor, on: "2026-12-15"), "Tuesday's session opens on Tuesday")
+        XCTAssertTrue(Logic.canLog(program, today: 2, week: 1, slot: 0, logs: [:], profile, anchor: anchor, on: "2026-12-16"), "a missed Monday session is still loggable on Wednesday")
+        XCTAssertEqual(Logic.sessionDueDate(weekday: 1, anchor: "2026-12-20"), "2026-12-22")
+        XCTAssertFalse(Logic.sessionIsOpen(weekday: 0, anchor: "2026-12-20", today: "2026-12-19"), "next week's Monday stays closed on Saturday")
     }
 
     func testTypedWeightAndSavedLiftOrder() {

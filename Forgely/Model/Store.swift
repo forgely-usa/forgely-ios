@@ -177,15 +177,22 @@ final class AppStore {
         s.activeProgramId = programId
         s.week = min(weeks, week)
         s.logs = seeded.merging(s.logs) { _, current in current }
+        if !hasLogs || s.weekAnchor.isEmpty { s.weekAnchor = Logic.mondayString() }
         state = s
         reconcileProgress()
     }
 
     /// Move to the next week once every session in the current week is finished.
+    /// The new week opens on the following day, so its first session waits for that session's weekday.
     func reconcileProgress() {
         guard let id = state.activeProgramId, let program = Logic.getProgram(state, id) else { return }
         let week = Logic.currentWeek(program, from: state.week, logs: state.logs, state.profile)
-        if week != state.week { state.week = week }
+        if week != state.week {
+            state.week = week
+            state.weekAnchor = Logic.dayAfter(BodyStats.todayStr())
+        } else if state.weekAnchor.isEmpty {
+            state.weekAnchor = Logic.mondayString()
+        }
     }
 
     func setExerciseOrder(programId: String, slot: Int, ids: [String]) {

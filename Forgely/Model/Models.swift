@@ -477,6 +477,8 @@ struct AppState: Codable, Hashable {
     var appearance: AppearanceMode = .dark
     /// Lift order for a program session, keyed by `programId:slot`. Sets stay keyed by exercise id.
     var exerciseOrder: [String: [String]] = [:]
+    /// Date the current program week became active. Later sessions stay closed until their weekday on or after this date.
+    var weekAnchor = ""
 
     init() {}
 
@@ -516,6 +518,7 @@ struct AppState: Codable, Hashable {
         accent = c.value(.accent, d.accent)
         appearance = c.value(.appearance, d.appearance)
         exerciseOrder = c.value(.exerciseOrder, d.exerciseOrder)
+        weekAnchor = c.value(.weekAnchor, d.weekAnchor)
         AppState.reconcileIdentity(&profile, &creator)
     }
 

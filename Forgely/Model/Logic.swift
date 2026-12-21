@@ -96,6 +96,13 @@ enum Logic {
         value == value.rounded() ? String(Int(value)) : String(format: "%.1f", value)
     }
 
+    /// Typed workout weight. Empty, negative, non-numeric, and values over 2000 lb are rejected.
+    static func parseWeight(_ text: String) -> Double? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
+        guard !trimmed.isEmpty, let value = Double(trimmed), value.isFinite, value >= 0, value <= 2000 else { return nil }
+        return (value * 10).rounded() / 10
+    }
+
     static func loadLine(_ weight: Double, _ reps: Int) -> String {
         weight <= 0 ? "\(reps) reps" : "\(trimNumber(weight)) lb × \(reps)"
     }
@@ -478,6 +485,54 @@ enum Logic {
         return (done, total)
     }
 
+    static func weekIsComplete(_ program: Program, _ logs: [String: SessionLog], _ week: Int) -> Bool {
+        let progress = weekProgress(program, logs, week)
+        return progress.total > 0 && progress.done == progress.total
+    }
+
+    /// Training sessions in the user's week order. Rest days are not sessions.
+    static func sessionSlots(_ program: Program, _ profile: Profile) -> [Int] {
+        weekdayOrder(program, profile).filter { program.days.indices.contains($0) && !program.days[$0].exercises.isEmpty }
+    }
+
+    /// Next session that is not finished, walking forward from `week`. Nil when the program is done.
+    static func nextSession(_ program: Program, week: Int, logs: [String: SessionLog], _ profile: Profile) -> UpcomingSession? {
+        var cursor = max(1, week)
+        while cursor <= program.weeks {
+            for slot in sessionSlots(program, profile) where logs[sessionKey(program.id, cursor, slot)]?.completed != true {
+                let weekday = profile.weekSchedule.normalized().weekday(forProgramDay: slot)
+                return UpcomingSession(weekday: weekday, slot: slot, name: program.days[slot].name)
+            }
+            cursor += 1
+        }
+        return nil
+    }
+
+    /// Week that still has an unfinished session, or the last week when the program is done.
+    static func currentWeek(_ program: Program, from week: Int, logs: [String: SessionLog], _ profile: Profile) -> Int {
+        var cursor = min(max(1, week), max(1, program.weeks))
+        while cursor < program.weeks && weekIsComplete(program, logs, cursor) {
+            cursor += 1
+        }
+        return cursor
+    }
+
+    static func orderKey(_ programId: String, _ slot: Int) -> String { "\(programId):\(slot)" }
+
+    /// Saved lift order for a session. Unknown ids are dropped and new lifts stay at the end.
+    static func orderedExercises(_ day: TrainingDay, _ ids: [String]?) -> [Exercise] {
+        guard let ids, !ids.isEmpty else { return day.exercises }
+        var remaining = day.exercises
+        var result: [Exercise] = []
+        for id in ids {
+            if let index = remaining.firstIndex(where: { $0.id == id }) {
+                result.append(remaining.remove(at: index))
+            }
+        }
+        result.append(contentsOf: remaining)
+        return result
+    }
+
     static func nextTrainingWeekday(_ program: Program, from weekday: Int, _ profile: Profile) -> Int {
         for step in 1...7 {
             let index = (weekday + step) % 7
@@ -494,20 +549,24 @@ enum Logic {
 
     static let restDayTrainingNote = "Today is a rest day. Move this rest day in your training week to train today."
 
-    /// The next day that has lifts. Nil when the program has no training days.
-    static func nextWorkout(_ program: Program, from weekday: Int, _ profile: Profile) -> UpcomingSession? {
-        let next = nextTrainingWeekday(program, from: weekday, profile)
-        let todayIsRest = trainingDay(program, weekday: weekday, profile)?.exercises.isEmpty != false
-        if next == weekday && todayIsRest { return nil }
-        guard let slot = trainingSlot(program, weekday: next, profile),
-              let day = trainingDay(program, weekday: next, profile),
-              !day.exercises.isEmpty else { return nil }
-        return UpcomingSession(weekday: next, slot: slot, name: day.name)
+    /// The next unfinished session. Rest-day previews use this, so a skipped day does not skip a session.
+    static func nextWorkout(_ program: Program, from weekday: Int, _ profile: Profile, week: Int = 1, logs: [String: SessionLog] = [:]) -> UpcomingSession? {
+        _ = weekday
+        return nextSession(program, week: week, logs: logs, profile)
     }
 
     /// Set logging stays off while the day on the calendar today has no lifts.
     static func canLogSession(_ program: Program, today: Int, _ profile: Profile) -> Bool {
         trainingDay(program, weekday: today, profile)?.exercises.isEmpty == false
+    }
+
+    /// A session can be logged when today is a training day and it is the next unfinished session.
+    /// A finished session can be reopened to review it. Later sessions stay read-only.
+    static func canLog(_ program: Program, today: Int, week: Int, slot: Int, logs: [String: SessionLog], _ profile: Profile) -> Bool {
+        guard canLogSession(program, today: today, profile) else { return false }
+        if logs[sessionKey(program.id, week, slot)]?.completed == true { return true }
+        guard let next = nextSession(program, week: week, logs: logs, profile) else { return false }
+        return next.slot == slot
     }
 
     static func plannedProtein(_ program: Program, _ profile: Profile, _ dayIndex: Int) -> Int {

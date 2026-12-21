@@ -449,7 +449,7 @@ struct AppState: Codable, Hashable {
     var ownedIds: [String] = []
     /// Program feeds the user joined without starting the program.
     var joinedProgramIds: [String] = []
-    var week = 4
+    var week = 1
     var logs: [String: SessionLog] = [:]
     var meals: [String: MealMark] = [:]
     var servings: [String: Int] = [:]
@@ -475,6 +475,8 @@ struct AppState: Codable, Hashable {
     var statsSeeded = false
     var accent: AccentColor = .ember
     var appearance: AppearanceMode = .dark
+    /// Lift order for a program session, keyed by `programId:slot`. Sets stay keyed by exercise id.
+    var exerciseOrder: [String: [String]] = [:]
 
     init() {}
 
@@ -513,6 +515,7 @@ struct AppState: Codable, Hashable {
         statsSeeded = c.value(.statsSeeded, d.statsSeeded)
         accent = c.value(.accent, d.accent)
         appearance = c.value(.appearance, d.appearance)
+        exerciseOrder = c.value(.exerciseOrder, d.exerciseOrder)
         AppState.reconcileIdentity(&profile, &creator)
     }
 

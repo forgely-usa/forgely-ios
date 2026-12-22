@@ -96,6 +96,7 @@ struct ProfileView: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
+        .numberPadDone()
         .sheet(isPresented: $editing) { EditNameSheet() }
         .confirmationDialog("Reset this phone?", isPresented: $confirmReset, titleVisibility: .visible) {
             Button("Reset everything", role: .destructive) {

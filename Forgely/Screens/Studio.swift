@@ -21,6 +21,7 @@ struct StudioView: View {
         }
         .navigationTitle("Program builder")
         .navigationBarTitleDisplayMode(.inline)
+        .numberPadDone()
     }
 
     private func patch(_ update: (inout CreatorDraft) -> Void) { store.updateDraft(programId, update) }

@@ -118,6 +118,7 @@ struct LifterOnboardingView: View {
             }
         }
         .screenBackground()
+        .numberPadDone()
         .onAppear(perform: load)
     }
 

@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 struct CardioTodaySection: View {
     @Environment(AppStore.self) private var store
@@ -169,11 +168,8 @@ struct CardioEditor: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }
                 }
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Done") { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
-                }
             }
+            .numberPadDone()
         }
         .onAppear(perform: load)
     }

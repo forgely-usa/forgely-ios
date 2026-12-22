@@ -199,6 +199,22 @@ final class AppStore {
         state.exerciseOrder[Logic.orderKey(programId, slot)] = ids
     }
 
+    func saveCardio(_ log: CardioLog) {
+        var next = log
+        next.activity = log.activity.trimmingCharacters(in: .whitespacesAndNewlines)
+        next.notes = log.notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !next.activity.isEmpty, next.minutes > 0 else { return }
+        if let index = state.cardioLogs.firstIndex(where: { $0.id == next.id }) {
+            state.cardioLogs[index] = next
+        } else {
+            state.cardioLogs.insert(next, at: 0)
+        }
+    }
+
+    func deleteCardio(_ id: String) {
+        state.cardioLogs.removeAll { $0.id == id }
+    }
+
     func setWeek(_ week: Int) {
         let max = Logic.getProgram(state, state.activeProgramId)?.weeks ?? 12
         state.week = min(max, Swift.max(1, week))

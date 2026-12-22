@@ -153,6 +153,80 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(decoded?.notifs.social, true)
         XCTAssertEqual(decoded?.notifs.morningHour, 23)
         XCTAssertEqual(decoded?.notifs.morningMinute, 0)
+        XCTAssertEqual(state?.cardioLogs, [])
+        XCTAssertEqual(state?.profile.bodyStatsSet, false)
+        XCTAssertEqual(state?.profile.gender, .na)
+    }
+
+    func testCardioLogsAddEditDeleteAndStaySeparateFromSessions() {
+        let store = AppStore(state: AppState(), persistence: nil)
+        let session = CardioLog(id: "c1", date: "2026-12-21", activity: "Incline walk", minutes: 30, miles: 1.5, incline: 8, speed: 3, notes: "After legs", sessionKey: "five-day:1:0")
+        let standalone = CardioLog(id: "c2", date: "2026-12-21", activity: "Walk", minutes: 20, miles: nil, incline: nil, speed: nil, notes: "", sessionKey: nil)
+        store.saveCardio(session)
+        store.saveCardio(standalone)
+        XCTAssertEqual(store.state.cardioLogs.map(\.id), ["c2", "c1"])
+        XCTAssertEqual(store.state.cardioLogs.first { $0.id == "c1" }?.sessionKey, "five-day:1:0")
+        XCTAssertNil(store.state.cardioLogs.first { $0.id == "c2" }?.sessionKey)
+        var edited = session
+        edited.minutes = 35
+        edited.notes = "Longer"
+        store.saveCardio(edited)
+        XCTAssertEqual(store.state.cardioLogs.first { $0.id == "c1" }?.minutes, 35)
+        store.deleteCardio("c2")
+        XCTAssertEqual(store.state.cardioLogs.map(\.id), ["c1"])
+        XCTAssertTrue(store.state.logs.isEmpty)
+        let program = Catalog.programs.first { $0.id == "five-day" }!
+        XCTAssertFalse(Logic.canLog(program, today: 0, week: 1, slot: 1, logs: store.state.logs, store.state.profile, anchor: "2026-12-14", on: "2026-12-14"))
+    }
+
+    func testCalorieEstimatesUseBodyStatsAndCardioInputs() {
+        var light = Profile()
+        light.bodyStatsSet = true
+        light.weightKg = 60
+        light.heightCm = 165
+        light.gender = .female
+        var heavy = light
+        heavy.weightKg = 95
+        heavy.gender = .male
+        heavy.heightCm = 185
+
+        let walk = CardioLog(id: "w", date: "2026-12-21", activity: "Walk", minutes: 30, miles: nil, incline: nil, speed: nil, notes: "", sessionKey: nil)
+        let lightWalk = Logic.cardioCalories(walk, profile: light)
+        let heavyWalk = Logic.cardioCalories(walk, profile: heavy)
+        XCTAssertGreaterThan(heavyWalk.kcal, lightWalk.kcal)
+        XCTAssertFalse(lightWalk.usedDefaults)
+
+        var incline = walk
+        incline.activity = "Incline walk"
+        incline.speed = 3.2
+        incline.incline = 10
+        let flat = Logic.cardioCalories(walk, profile: heavy)
+        let climbed = Logic.cardioCalories(incline, profile: heavy)
+        XCTAssertGreaterThan(climbed.kcal, flat.kcal)
+
+        let unset = Profile()
+        XCTAssertTrue(Logic.cardioCalories(walk, profile: unset).usedDefaults)
+        XCTAssertGreaterThan(Logic.cardioCalories(walk, profile: unset).kcal, 0)
+
+        let day = Catalog.programs.first { $0.id == "five-day" }!.days[0]
+        var log = Logic.makeSession(day) { _ in (135, 5) }
+        for exercise in day.exercises {
+            log.sets[exercise.id] = (log.sets[exercise.id] ?? []).map { SetEntry(weight: $0.weight, reps: 5, done: true) }
+        }
+        log.startedAt = 0
+        log.finishedAt = 45 * 60 * 1000
+        let lightLift = Logic.liftingCalories(day, log: log, profile: light)
+        let heavyLift = Logic.liftingCalories(day, log: log, profile: heavy)
+        XCTAssertGreaterThan(heavyLift.kcal, lightLift.kcal)
+        XCTAssertGreaterThan(lightLift.kcal, 80)
+        XCTAssertLessThan(heavyLift.kcal, 900)
+
+        let saved = #"{"version":1,"profile":{"name":"Matt","gender":"female","heightCm":165,"weightKg":60,"bodyStatsSet":true}}"#
+        let decoded = StatePersistence.decode(Data(saved.utf8))
+        XCTAssertEqual(decoded?.profile.gender, .female)
+        XCTAssertEqual(decoded?.profile.heightCm, 165)
+        XCTAssertEqual(decoded?.profile.weightKg, 60)
+        XCTAssertEqual(decoded?.profile.bodyStatsSet, true)
     }
 
     func testOnboardingKeepsTheDefaultWeekAndALaterReorder() {
@@ -663,6 +737,30 @@ final class LogicTests: XCTestCase {
         next = state
         next.activeProgramId = "ember"
         XCTAssertTrue(DailyReminders.needsSync(from: state, to: next))
+    }
+
+    func testExerciseLibraryCoversGroupsAndFilters() {
+        let library = ExerciseLibrary.all()
+        XCTAssertGreaterThanOrEqual(library.count, 120)
+        XCTAssertEqual(Set(library.map { $0.name.lowercased() }).count, library.count)
+        for group in ExerciseLibrary.muscles {
+            XCTAssertTrue(library.contains { $0.muscle == group }, "missing \(group)")
+        }
+        let equipment = Set(library.compactMap(\.equipment))
+        for kind in ["Barbell", "Dumbbell", "Cable", "Machine", "Bodyweight", "Kettlebell", "Smith Machine", "EZ-Bar", "Bands"] {
+            XCTAssertTrue(equipment.contains(kind), "missing \(kind)")
+        }
+        XCTAssertTrue(library.contains { $0.name == "Back squat" })
+        XCTAssertTrue(library.contains { $0.name == "Incline barbell press" })
+        let chest = ExerciseLibrary.matching(library, query: "", muscle: "Chest")
+        XCTAssertFalse(chest.isEmpty)
+        XCTAssertTrue(chest.allSatisfy { $0.muscle == "Chest" })
+        let search = ExerciseLibrary.matching(library, query: "pulldown", muscle: nil)
+        XCTAssertTrue(search.contains { $0.name.localizedCaseInsensitiveContains("pulldown") })
+        XCTAssertTrue(ExerciseLibrary.matching(library, query: "pulldown", muscle: "Chest").isEmpty)
+        XCTAssertNil(ExerciseLibrary.custom(name: "   "))
+        XCTAssertEqual(ExerciseLibrary.custom(name: " Sled drag ")?.name, "Sled drag")
+        XCTAssertEqual(SampleData.shared.exerciseLibrary.count, 12)
     }
 
     func testSampleDataLoads() {

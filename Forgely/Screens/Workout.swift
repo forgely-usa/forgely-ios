@@ -130,6 +130,13 @@ struct WorkoutView: View {
                     Headline(day.name)
                     Lede(day.focus)
                     Text("\(stats.done) of \(stats.total) sets done").font(.system(size: 15, weight: .semibold)).foregroundStyle(theme.accent2)
+                    let burn = Logic.liftingCalories(day, log: log, profile: state.profile)
+                    if burn.kcal > 0 {
+                        Text(Logic.calorieLabel(burn)).font(.system(size: 15, weight: .semibold)).foregroundStyle(theme.ink)
+                        if burn.usedDefaults {
+                            Fine("Add height and weight in You for a closer estimate.")
+                        }
+                    }
                     Button(reordering ? "Done reordering" : "Reorder lifts") { reordering.toggle() }.buttonStyle(.ghostSmall)
                     if reordering {
                         ForEach(Array(day.exercises.enumerated()), id: \.element.id) { index, exercise in
@@ -176,6 +183,7 @@ struct WorkoutView: View {
                         .buttonStyle(.primaryFull)
                         .accessibilityIdentifier("finishSession")
                     }
+                    CardioSessionSection(sessionKey: key)
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
@@ -278,7 +286,7 @@ struct WorkoutView: View {
                                 text: "\(day.name) is in. \(stats.done) sets logged.", kudos: 0,
                                 stats: [StatPair(label: "Session", value: day.name), StatPair(label: "Sets", value: "\(stats.done)"), StatPair(label: "Volume", value: volume)], image: nil, comments: [])
             return Celebration(tone: .done, kicker: "Session forged", title: day.name, exercise: "Logged on this phone", big: "\(stats.done) sets",
-                               sub: stats.volume > 0 ? "\(Logic.number(stats.volume.rounded())) lb moved" : "Bodyweight work counts.", post: post)
+                               sub: celebrationSub(day, log, volumeLine: stats.volume > 0 ? "\(Logic.number(stats.volume.rounded())) lb moved" : "Bodyweight work counts."), post: post)
         }
         let top = prs.sorted { a, b in
             let da = a.pr.weight - a.previousWeight, db = b.pr.weight - b.previousWeight
@@ -290,7 +298,13 @@ struct WorkoutView: View {
                             stats: [StatPair(label: "Lift", value: top.pr.exercise), StatPair(label: "Load", value: Logic.loadLine(top.pr.weight, top.pr.reps)), StatPair(label: "Session", value: day.name)], image: nil, comments: [])
         let delta = top.pr.weight - top.previousWeight
         let sub = delta > 0 ? "\(Logic.trimNumber(delta)) lb over last time" : "\(top.pr.reps - top.previousReps) more rep\(top.pr.reps - top.previousReps == 1 ? "" : "s") than last time"
-        return Celebration(tone: .pr, kicker: "New personal record", title: top.pr.exercise, exercise: day.name, big: Logic.loadLine(top.pr.weight, top.pr.reps), sub: sub, post: post)
+        return Celebration(tone: .pr, kicker: "New personal record", title: top.pr.exercise, exercise: day.name, big: Logic.loadLine(top.pr.weight, top.pr.reps), sub: celebrationSub(day, log, volumeLine: sub), post: post)
+    }
+
+    private func celebrationSub(_ day: TrainingDay, _ log: SessionLog, volumeLine: String) -> String {
+        let burn = Logic.liftingCalories(day, log: log, profile: store.state.profile)
+        guard burn.kcal > 0 else { return volumeLine }
+        return "\(volumeLine) · \(Logic.calorieLabel(burn))"
     }
 }
 

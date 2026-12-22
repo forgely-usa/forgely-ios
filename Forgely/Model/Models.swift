@@ -190,7 +190,16 @@ struct DraftExercise: Codable, Hashable, Identifiable {
     var note: String?
 }
 
-struct LibraryExercise: Codable, Hashable { var name: String; var cue: String; var sets: Int; var reps: String; var restSec: Int; var note: String? }
+struct LibraryExercise: Codable, Hashable {
+    var name: String
+    var cue: String
+    var sets: Int
+    var reps: String
+    var restSec: Int
+    var note: String?
+    var muscle: String? = nil
+    var equipment: String? = nil
+}
 
 struct DraftSession: Codable, Hashable, Identifiable { var id: String; var name: String; var focus: String; var exercises: [DraftExercise] }
 
@@ -397,6 +406,19 @@ struct PR: Codable, Hashable, Identifiable { var id: String; var exercise: Strin
 
 struct MealMark: Codable, Hashable { var eaten: Bool }
 
+/// One cardio entry. `sessionKey` is set when it was logged inside a lifting session.
+struct CardioLog: Codable, Hashable, Identifiable {
+    var id: String
+    var date: String
+    var activity: String
+    var minutes: Double
+    var miles: Double?
+    var incline: Double?
+    var speed: Double?
+    var notes: String
+    var sessionKey: String?
+}
+
 struct Notifs: Codable, Hashable {
     var plan = true
     var social = true
@@ -477,6 +499,9 @@ struct AppState: Codable, Hashable {
     var appearance: AppearanceMode = .dark
     /// Lift order for a program session, keyed by `programId:slot`. Sets stay keyed by exercise id.
     var exerciseOrder: [String: [String]] = [:]
+    /// Date the current program week became active. Later sessions stay closed until their weekday on or after this date.
+    var weekAnchor = ""
+    var cardioLogs: [CardioLog] = []
 
     init() {}
 
@@ -516,6 +541,8 @@ struct AppState: Codable, Hashable {
         accent = c.value(.accent, d.accent)
         appearance = c.value(.appearance, d.appearance)
         exerciseOrder = c.value(.exerciseOrder, d.exerciseOrder)
+        weekAnchor = c.value(.weekAnchor, d.weekAnchor)
+        cardioLogs = c.value(.cardioLogs, d.cardioLogs)
         AppState.reconcileIdentity(&profile, &creator)
     }
 

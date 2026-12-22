@@ -34,7 +34,7 @@ struct ProfileView: View {
                 }
                 HStack {
                     StatTile(value: "\(Logic.loggedSessions(state.logs))", label: "Sessions")
-                    StatTile(value: "\(state.meals.values.filter(\.eaten).count)", label: "Meals")
+                    StatTile(value: "\(state.cardioLogs.count)", label: "Cardio")
                     StatTile(value: "\(state.prs.count)", label: "PRs")
                 }
                 .card(padding: 14)
@@ -54,6 +54,7 @@ struct ProfileView: View {
                     .buttonStyle(.plain)
                 }
                 StatsSections()
+                CardioHistorySection()
                 SectionHead("Personal records")
                 if state.prs.isEmpty {
                     Fine("Log a heavier set to put a record here.")
@@ -95,6 +96,7 @@ struct ProfileView: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
+        .numberPadDone()
         .sheet(isPresented: $editing) { EditNameSheet() }
         .confirmationDialog("Reset this phone?", isPresented: $confirmReset, titleVisibility: .visible) {
             Button("Reset everything", role: .destructive) {

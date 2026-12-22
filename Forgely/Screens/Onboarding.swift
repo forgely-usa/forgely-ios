@@ -71,7 +71,9 @@ struct LifterOnboardingView: View {
         case 0: return !name.trimmingCharacters(in: .whitespaces).isEmpty
         case 1: return goal != nil
         case 2: return experience != nil
-        case 3: return parsed.isOK && body_.gender != nil
+        case 3:
+            let blank = body_.gender == nil && body_.ft.isEmpty && body_.inch.isEmpty && body_.cm.isEmpty && body_.wt.isEmpty
+            return blank || (parsed.isOK && body_.gender != nil)
         default: return true
         }
     }
@@ -116,6 +118,7 @@ struct LifterOnboardingView: View {
             }
         }
         .screenBackground()
+        .numberPadDone()
         .onAppear(perform: load)
     }
 
@@ -169,8 +172,13 @@ struct LifterOnboardingView: View {
         case 3:
             Kicker("About you")
             Headline("Your starting stats.")
-            Lede("Used to track your weight and strength over time. Saved on this phone, and you can change them later in Profile.")
+            Lede("Height, weight, and gender are used for estimated calories. You can skip this and add them later in You.")
             BodyStatsFields(form: $body_)
+            Button("Skip for now") {
+                body_ = BodyStats.Form(units: body_.units)
+                next()
+            }
+            .buttonStyle(.ghostFull)
         case 4:
             Kicker("Schedule")
             Headline("How often, and where you train.")

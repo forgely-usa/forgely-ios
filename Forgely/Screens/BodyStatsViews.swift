@@ -126,7 +126,7 @@ struct BodyStatsCard: View {
                     StatTile(value: p.bodyStatsSet ? BodyStats.formatHeight(p.heightCm, p.units) : "—", label: "Height")
                     StatTile(value: p.bodyStatsSet ? BodyStats.formatWeight(p.weightKg, p.units) : "—", label: "Weight")
                 }
-                if !p.bodyStatsSet { Fine("Not set yet. Add your stats to start the weight log.") }
+                if !p.bodyStatsSet { Fine("Not set yet. Add height, weight, and gender to start the weight log and tighten the calorie estimate.") }
                 Button(p.bodyStatsSet ? "Edit stats" : "Add your stats") {
                     form = BodyStats.form(from: p)
                     if !p.bodyStatsSet { form.units = p.units }

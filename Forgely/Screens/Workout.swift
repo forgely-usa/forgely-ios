@@ -55,7 +55,7 @@ struct WorkoutView: View {
         Group {
             if let program = Logic.getProgram(state, programId), dayIndex < program.days.count, !program.days[dayIndex].exercises.isEmpty {
                 let day = shownDay(program.days[dayIndex], state)
-                if Logic.canLog(program, today: Logic.weekdayIndex(), week: week, slot: dayIndex, logs: state.logs, state.profile) {
+                if Logic.canLog(program, today: Logic.weekdayIndex(), week: week, slot: dayIndex, logs: state.logs, state.profile, anchor: state.weekAnchor, on: BodyStats.todayStr()) {
                     let log = state.logs[key] ?? seed ?? makeSeed(program, day, state)
                     let stats = Logic.sessionStats(log)
                     let done = day.exercises.map { exercise in (log.sets[exercise.id] ?? []).map(\.done) }
@@ -63,7 +63,7 @@ struct WorkoutView: View {
                     let timerRow = anchor.map(Logic.restTimerRow(for:))
                     session(program, day, log, stats, timerRow)
                 } else {
-                    lockedPreview(day, rest: !Logic.canLogSession(program, today: Logic.weekdayIndex(), state.profile))
+                    lockedPreview(day, note: previewNote(program, state))
                 }
             } else {
                 Screen { EmptyStateView(title: "Rest day", message: "Nothing to log today. Meals stay on plan.") }
@@ -89,12 +89,19 @@ struct WorkoutView: View {
         return next
     }
 
-    private func lockedPreview(_ day: TrainingDay, rest: Bool) -> some View {
+    private func previewNote(_ program: Program, _ state: AppState) -> String {
+        if !Logic.canLogSession(program, today: Logic.weekdayIndex(), state.profile) { return Logic.restDayTrainingNote }
+        if Logic.nextSession(program, week: week, logs: state.logs, state.profile)?.slot == dayIndex { return Logic.laterSessionNote }
+        return "Finish the earlier session first. This one stays a preview until then."
+    }
+
+    private func lockedPreview(_ day: TrainingDay, note: String) -> some View {
+        let rest = note == Logic.restDayTrainingNote
         Screen {
             Kicker("Preview")
             Headline(day.name)
             Lede(day.focus)
-            Text(rest ? Logic.restDayTrainingNote : "Finish the earlier session first. This one stays a preview until then.").font(.system(size: 15)).foregroundStyle(theme.ink)
+            Text(note).font(.system(size: 15)).foregroundStyle(theme.ink)
             if rest {
                 Button("Edit training week") {
                     router.weekStartsEditing = true
@@ -123,6 +130,13 @@ struct WorkoutView: View {
                     Headline(day.name)
                     Lede(day.focus)
                     Text("\(stats.done) of \(stats.total) sets done").font(.system(size: 15, weight: .semibold)).foregroundStyle(theme.accent2)
+                    let burn = Logic.liftingCalories(day, log: log, profile: state.profile)
+                    if burn.kcal > 0 {
+                        Text(Logic.calorieLabel(burn)).font(.system(size: 15, weight: .semibold)).foregroundStyle(theme.ink)
+                        if burn.usedDefaults {
+                            Fine("Add height and weight in You for a closer estimate.")
+                        }
+                    }
                     Button(reordering ? "Done reordering" : "Reorder lifts") { reordering.toggle() }.buttonStyle(.ghostSmall)
                     if reordering {
                         ForEach(Array(day.exercises.enumerated()), id: \.element.id) { index, exercise in
@@ -169,6 +183,7 @@ struct WorkoutView: View {
                         .buttonStyle(.primaryFull)
                         .accessibilityIdentifier("finishSession")
                     }
+                    CardioSessionSection(sessionKey: key)
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
@@ -177,12 +192,7 @@ struct WorkoutView: View {
             }
             .coordinateSpace(name: "workoutScroll")
             .scrollDismissesKeyboard(.interactively)
-            .toolbar {
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Done") { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
-                }
-            }
+            .numberPadDone()
             .screenBackground()
             .background(GeometryReader { geo in
                 Color.clear.preference(key: ViewportHeightKey.self, value: geo.size.height)
@@ -271,7 +281,7 @@ struct WorkoutView: View {
                                 text: "\(day.name) is in. \(stats.done) sets logged.", kudos: 0,
                                 stats: [StatPair(label: "Session", value: day.name), StatPair(label: "Sets", value: "\(stats.done)"), StatPair(label: "Volume", value: volume)], image: nil, comments: [])
             return Celebration(tone: .done, kicker: "Session forged", title: day.name, exercise: "Logged on this phone", big: "\(stats.done) sets",
-                               sub: stats.volume > 0 ? "\(Logic.number(stats.volume.rounded())) lb moved" : "Bodyweight work counts.", post: post)
+                               sub: celebrationSub(day, log, volumeLine: stats.volume > 0 ? "\(Logic.number(stats.volume.rounded())) lb moved" : "Bodyweight work counts."), post: post)
         }
         let top = prs.sorted { a, b in
             let da = a.pr.weight - a.previousWeight, db = b.pr.weight - b.previousWeight
@@ -283,7 +293,13 @@ struct WorkoutView: View {
                             stats: [StatPair(label: "Lift", value: top.pr.exercise), StatPair(label: "Load", value: Logic.loadLine(top.pr.weight, top.pr.reps)), StatPair(label: "Session", value: day.name)], image: nil, comments: [])
         let delta = top.pr.weight - top.previousWeight
         let sub = delta > 0 ? "\(Logic.trimNumber(delta)) lb over last time" : "\(top.pr.reps - top.previousReps) more rep\(top.pr.reps - top.previousReps == 1 ? "" : "s") than last time"
-        return Celebration(tone: .pr, kicker: "New personal record", title: top.pr.exercise, exercise: day.name, big: Logic.loadLine(top.pr.weight, top.pr.reps), sub: sub, post: post)
+        return Celebration(tone: .pr, kicker: "New personal record", title: top.pr.exercise, exercise: day.name, big: Logic.loadLine(top.pr.weight, top.pr.reps), sub: celebrationSub(day, log, volumeLine: sub), post: post)
+    }
+
+    private func celebrationSub(_ day: TrainingDay, _ log: SessionLog, volumeLine: String) -> String {
+        let burn = Logic.liftingCalories(day, log: log, profile: store.state.profile)
+        guard burn.kcal > 0 else { return volumeLine }
+        return "\(volumeLine) · \(Logic.calorieLabel(burn))"
     }
 }
 

@@ -79,7 +79,7 @@ Before a public release, replace the sample data and the placeholder payout and 
 
 - **Onboarding:** splash, then one setup for everyone (name, goal, experience, an **About you** step, how many days and what equipment, diet and allergies). New accounts start on the program’s Monday–Sunday order. It ends with suggested programs. Creator is an upgrade from **The Forge**, not a separate account.
 - **Tabs:** Today, Discover, Feed, The Forge, You. Feed is the center tab. Nothing was removed from the previous four; The Forge was added between Feed and You.
-  - **Today:** the next unfinished session, a week ring, and meals with eaten check-offs. A rest day stays a rest day and previews that next session.
+  - **Today:** the next unfinished session, a week ring, and meals with eaten check-offs. A session scheduled for a later day is preview only. A missed earlier session can still be logged. A rest day stays a rest day and previews the next session.
   - **Workouts:** set logging with previous bests, a typed weight, reordering lifts, a rest timer, PR detection, and a celebration screen that can share to the feed.
   - **Week and day views, and recipes:** each recipe has a servings scaler.
   - **Discover:** sample programs plus programs published by creators, with program detail and a checkout confirmation. Free programs from lifters are not listed here.

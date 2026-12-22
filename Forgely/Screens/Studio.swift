@@ -21,6 +21,7 @@ struct StudioView: View {
         }
         .navigationTitle("Program builder")
         .navigationBarTitleDisplayMode(.inline)
+        .numberPadDone()
     }
 
     private func patch(_ update: (inout CreatorDraft) -> Void) { store.updateDraft(programId, update) }
@@ -410,22 +411,64 @@ struct StudioView: View {
 private struct LibrarySheet: View {
     @Environment(\.theme) private var theme
     var onPick: (LibraryExercise) -> Void
+    @State private var query = ""
+    @State private var muscle: String?
+    @State private var custom = ""
+
     var body: some View {
+        let items = ExerciseLibrary.matching(ExerciseLibrary.all(), query: query, muscle: muscle)
         NavigationStack {
-            List(SampleData.shared.exerciseLibrary, id: \.name) { item in
-                Button { onPick(item) } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(item.name).foregroundStyle(theme.ink)
-                        Text("\(item.sets) × \(item.reps) · rest \(Logic.formatRest(item.restSec))").font(.system(size: 13)).foregroundStyle(theme.muted)
+            VStack(alignment: .leading, spacing: 10) {
+                TextField("Search exercises", text: $query)
+                    .textInputAutocapitalization(.never)
+                    .padding(.horizontal, 14)
+                    .frame(height: 44)
+                    .background(RoundedRectangle(cornerRadius: 14).fill(theme.bgDeep))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(theme.line))
+                    .padding(.horizontal, 16)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        Chip(label: "All", on: muscle == nil) { muscle = nil }
+                        ForEach(ExerciseLibrary.muscles, id: \.self) { group in
+                            Chip(label: group, on: muscle == group) { muscle = muscle == group ? nil : group }
+                        }
                     }
+                    .padding(.horizontal, 16)
                 }
-                .listRowBackground(theme.card)
+                HStack(spacing: 8) {
+                    TextField("Custom exercise", text: $custom)
+                        .padding(.horizontal, 12)
+                        .frame(height: 40)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(theme.bgDeep))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(theme.line))
+                    Button("Add") {
+                        if let item = ExerciseLibrary.custom(name: custom) { onPick(item) }
+                    }
+                    .buttonStyle(.primarySmall)
+                    .disabled(custom.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                .padding(.horizontal, 16)
+                List(items, id: \.name) { item in
+                    Button { onPick(item) } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.name).foregroundStyle(theme.ink)
+                            Text(detail(item)).font(.system(size: 13)).foregroundStyle(theme.muted)
+                        }
+                    }
+                    .listRowBackground(theme.card)
+                }
+                .scrollContentBackground(.hidden)
             }
-            .scrollContentBackground(.hidden)
             .background(theme.bg)
             .navigationTitle("Exercise library")
             .navigationBarTitleDisplayMode(.inline)
         }
+    }
+
+    private func detail(_ item: LibraryExercise) -> String {
+        let bits = [item.muscle, item.equipment].compactMap { $0 }
+        let meta = bits.isEmpty ? "" : bits.joined(separator: " · ") + " · "
+        return "\(meta)\(item.sets) × \(item.reps) · rest \(Logic.formatRest(item.restSec))"
     }
 }
 

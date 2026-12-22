@@ -1,6 +1,20 @@
 import SwiftUI
 import UIKit
 
+/// One Done button above a number pad. Put this on the screen or sheet, not on each field, so the keyboard shows a single Done.
+extension View {
+    func numberPadDone() -> some View {
+        toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") {
+                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                }
+            }
+        }
+    }
+}
+
 // MARK: - Text styles
 
 struct Kicker: View {
@@ -174,6 +188,7 @@ struct Screen<Content: View>: View {
                 .padding(.top, 8)
                 .padding(.bottom, 40)
         }
+        .scrollDismissesKeyboard(.interactively)
         .screenBackground()
     }
 }

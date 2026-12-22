@@ -40,6 +40,130 @@ enum Logic {
 
     static func nowMs() -> Double { Date().timeIntervalSince1970 * 1000 }
 
+    static let cardioPresets = ["Incline walk", "Walk", "Run", "Bike", "Stairmaster", "Row", "Elliptical"]
+
+    /// Required duration, and optional distance, incline, and speed. Nil means the text is not a usable number.
+    static func parseCardioNumber(_ text: String, max: Double) -> Double? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
+        guard !trimmed.isEmpty, let value = Double(trimmed), value.isFinite, value > 0, value <= max else { return nil }
+        return (value * 10).rounded() / 10
+    }
+
+    struct CalorieEstimate: Equatable {
+        var kcal: Int
+        var usedDefaults: Bool
+    }
+
+    static func calorieLabel(_ estimate: CalorieEstimate) -> String {
+        "Est. \(estimate.kcal) kcal"
+    }
+
+    /// Mifflin-St Jeor at age 30. Prefer-not-to-say and non-binary use the midpoint of the male and female equations.
+    static func restingKcal(_ profile: Profile) -> Double {
+        let kg = profile.bodyStatsSet ? profile.weightKg : BodyDefaults.weightKg
+        let cm = profile.bodyStatsSet ? profile.heightCm : BodyDefaults.heightCm
+        let gender = profile.bodyStatsSet ? profile.gender : BodyDefaults.gender
+        let base = 10 * kg + 6.25 * cm - 5 * 30
+        switch gender {
+        case .male: return base + 5
+        case .female: return base - 161
+        case .nonbinary, .na: return base - 78
+        }
+    }
+
+    /// Height and sex change the estimate only through resting burn, relative to the default body.
+    static func statureFactor(_ profile: Profile) -> Double {
+        let reference = restingKcal(Profile())
+        guard reference > 0 else { return 1 }
+        return min(1.25, max(0.8, restingKcal(profile) / reference))
+    }
+
+    static func bodyKg(_ profile: Profile) -> Double {
+        profile.bodyStatsSet ? profile.weightKg : BodyDefaults.weightKg
+    }
+
+    /// ACSM walking or running VO2 when speed is known. Grade is incline percent / 100.
+    static func acsmVO2(speedMph: Double, inclinePercent: Double, running: Bool) -> Double {
+        let metersPerMinute = speedMph * 26.8224
+        let grade = max(0, inclinePercent) / 100
+        if running {
+            return 3.5 + 0.2 * metersPerMinute + 0.9 * metersPerMinute * grade
+        }
+        return 3.5 + 0.1 * metersPerMinute + 1.8 * metersPerMinute * grade
+    }
+
+    static func cardioMET(_ log: CardioLog) -> Double {
+        let name = log.activity.lowercased()
+        if name.contains("run") { return 8.3 }
+        if name.contains("bike") || name.contains("cycle") { return 7.0 }
+        if name.contains("stair") { return 9.0 }
+        if name.contains("row") { return 7.0 }
+        if name.contains("elliptical") { return 5.0 }
+        if name.contains("incline") { return 4.3 }
+        if name.contains("walk") { return 3.5 }
+        return 5.0
+    }
+
+    /// Cardio estimate: ACSM when speed is set, otherwise a MET value for the activity. Incline raises the MET a little when speed is missing.
+    static func cardioCalories(_ log: CardioLog, profile: Profile) -> CalorieEstimate {
+        let kg = bodyKg(profile)
+        let minutes = max(0, log.minutes)
+        let kcal: Double
+        if let speed = log.speed, speed > 0 {
+            let running = log.activity.lowercased().contains("run")
+            let vo2 = acsmVO2(speedMph: speed, inclinePercent: log.incline ?? 0, running: running)
+            kcal = vo2 * kg / 1000 * 5 * minutes
+        } else {
+            var met = cardioMET(log)
+            if let incline = log.incline, incline > 0 { met += min(3, incline * 0.15) }
+            kcal = met * 3.5 * kg / 200 * minutes
+        }
+        let scaled = kcal * statureFactor(profile)
+        return CalorieEstimate(kcal: max(0, Int(scaled.rounded())), usedDefaults: !profile.bodyStatsSet)
+    }
+
+    static func isCompound(_ name: String) -> Bool {
+        let lower = name.lowercased()
+        return ["squat", "deadlift", "bench", "press", "row", "pull", "lunge", "clean"].contains { lower.contains($0) }
+    }
+
+    /// Lifting estimate from completed sets. MET rises with load relative to body weight and with compound lifts, then scales with session time.
+    static func liftingCalories(_ day: TrainingDay, log: SessionLog, profile: Profile) -> CalorieEstimate {
+        var completed = 0
+        var loadSum = 0.0
+        var compound = 0
+        var restSum = 0.0
+        let bodyLb = BodyStats.kgToLb(bodyKg(profile))
+        for exercise in day.exercises {
+            let sets = (log.sets[exercise.id] ?? []).filter { $0.done && $0.reps > 0 }
+            for set in sets {
+                completed += 1
+                loadSum += max(0, set.weight)
+                if isCompound(exercise.name) { compound += 1 }
+                restSum += Double(exercise.restSec)
+            }
+        }
+        guard completed > 0 else { return CalorieEstimate(kcal: 0, usedDefaults: !profile.bodyStatsSet) }
+        let minutes: Double
+        if let start = log.startedAt, let end = log.finishedAt, end > start {
+            minutes = min(180, max(8, (end - start) / 60000))
+        } else {
+            minutes = min(120, max(12, Double(completed) * 0.6 + restSum / 60))
+        }
+        let avgRatio = bodyLb > 0 ? (loadSum / Double(completed)) / bodyLb : 0
+        let met = 3.5 + min(2.0, avgRatio * 1.1) + 0.8 * (Double(compound) / Double(completed))
+        let kcal = met * 3.5 * bodyKg(profile) / 200 * minutes * statureFactor(profile)
+        return CalorieEstimate(kcal: max(0, Int(kcal.rounded())), usedDefaults: !profile.bodyStatsSet)
+    }
+
+    static func cardioSummary(_ log: CardioLog) -> String {
+        var bits = ["\(trimNumber(log.minutes)) min"]
+        if let miles = log.miles { bits.append("\(trimNumber(miles)) mi") }
+        if let incline = log.incline { bits.append("\(trimNumber(incline))% incline") }
+        if let speed = log.speed { bits.append("\(trimNumber(speed)) mph") }
+        return bits.joined(separator: " · ")
+    }
+
     static func sessionKey(_ programId: String, _ week: Int, _ dayIndex: Int) -> String { "\(programId):\(week):\(dayIndex)" }
     static func mealKey(_ programId: String, _ week: Int, _ mealId: String) -> String { "\(programId):\(week):\(mealId)" }
     static func weekKey(_ programId: String, _ week: Int) -> String { "\(programId):\(week)" }
@@ -501,7 +625,7 @@ enum Logic {
         while cursor <= program.weeks {
             for slot in sessionSlots(program, profile) where logs[sessionKey(program.id, cursor, slot)]?.completed != true {
                 let weekday = profile.weekSchedule.normalized().weekday(forProgramDay: slot)
-                return UpcomingSession(weekday: weekday, slot: slot, name: program.days[slot].name)
+                return UpcomingSession(weekday: weekday, slot: slot, name: program.days[slot].name, week: cursor)
             }
             cursor += 1
         }
@@ -545,9 +669,41 @@ enum Logic {
         var weekday: Int
         var slot: Int
         var name: String
+        var week: Int = 1
     }
 
     static let restDayTrainingNote = "Today is a rest day. Move this rest day in your training week to train today."
+    static let laterSessionNote = "This session opens on its scheduled day."
+
+    /// Monday of the calendar week that contains `date`, as yyyy-MM-dd.
+    static func mondayString(containing date: Date = Date()) -> String {
+        let weekday = weekdayIndex(date)
+        let monday = Calendar(identifier: .gregorian).date(byAdding: .day, value: -weekday, to: date) ?? date
+        return BodyStats.dateStr(monday)
+    }
+
+    static func dayAfter(_ day: String) -> String {
+        let next = Calendar(identifier: .gregorian).date(byAdding: .day, value: 1, to: BodyStats.date(day)) ?? BodyStats.date(day)
+        return BodyStats.dateStr(next)
+    }
+
+    /// First date on or after `anchor` that falls on this session's weekday.
+    static func sessionDueDate(weekday: Int, anchor: String) -> String {
+        let start = BodyStats.date(anchor)
+        let startWeekday = weekdayIndex(start)
+        let delta = (weekday - startWeekday + 7) % 7
+        let due = Calendar(identifier: .gregorian).date(byAdding: .day, value: delta, to: start) ?? start
+        return BodyStats.dateStr(due)
+    }
+
+    /// A session opens on its due date and stays open after that until it is logged.
+    static func sessionIsOpen(weekday: Int, anchor: String, today: String) -> Bool {
+        today >= sessionDueDate(weekday: weekday, anchor: anchor)
+    }
+
+    static func resolvedAnchor(_ anchor: String, today: Date = Date()) -> String {
+        anchor.isEmpty ? mondayString(containing: today) : anchor
+    }
 
     /// The next unfinished session. Rest-day previews use this, so a skipped day does not skip a session.
     static func nextWorkout(_ program: Program, from weekday: Int, _ profile: Profile, week: Int = 1, logs: [String: SessionLog] = [:]) -> UpcomingSession? {
@@ -560,13 +716,15 @@ enum Logic {
         trainingDay(program, weekday: today, profile)?.exercises.isEmpty == false
     }
 
-    /// A session can be logged when today is a training day and it is the next unfinished session.
-    /// A finished session can be reopened to review it. Later sessions stay read-only.
-    static func canLog(_ program: Program, today: Int, week: Int, slot: Int, logs: [String: SessionLog], _ profile: Profile) -> Bool {
+    /// A session can be logged when today is a training day, it is the next unfinished session,
+    /// and its scheduled day has arrived. A missed earlier session stays loggable.
+    /// A finished session can be reopened to review it. A later session stays read-only.
+    static func canLog(_ program: Program, today: Int, week: Int, slot: Int, logs: [String: SessionLog], _ profile: Profile, anchor: String = "", on day: String = "") -> Bool {
         guard canLogSession(program, today: today, profile) else { return false }
         if logs[sessionKey(program.id, week, slot)]?.completed == true { return true }
-        guard let next = nextSession(program, week: week, logs: logs, profile) else { return false }
-        return next.slot == slot
+        guard let next = nextSession(program, week: week, logs: logs, profile), next.slot == slot else { return false }
+        let todayString = day.isEmpty ? BodyStats.todayStr() : day
+        return sessionIsOpen(weekday: next.weekday, anchor: resolvedAnchor(anchor), today: todayString)
     }
 
     static func plannedProtein(_ program: Program, _ profile: Profile, _ dayIndex: Int) -> Int {

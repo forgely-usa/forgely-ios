@@ -17,6 +17,9 @@ final class AccountSession {
     @ObservationIgnored let auth: SupabaseAuthClient?
     @ObservationIgnored let engine: CloudSyncEngine?
     @ObservationIgnored private var debounceTask: Task<Void, Never>?
+    @ObservationIgnored private var syncInFlight = false
+    @ObservationIgnored private var syncQueued = false
+    @ObservationIgnored private let lastUserURL: URL
     @ObservationIgnored var demoMode = false
 
     var backendConfigured: Bool { config != nil }
@@ -26,6 +29,7 @@ final class AccountSession {
         self.store = store
         self.config = config
         self.demoMode = demoMode
+        self.lastUserURL = queueURL.deletingPathExtension().appendingPathExtension("user-id")
         if let config {
             let auth = SupabaseAuthClient(config: config, transport: transport, storage: storage)
             self.auth = auth
@@ -167,12 +171,28 @@ final class AccountSession {
         Task { await runSync(pushFirst: true) }
     }
 
-    private func finishSignIn(_ session: AuthSession) async {
+    func finishSignIn(_ session: AuthSession) async {
+        prepareLocalState(for: session.userId)
         self.session = session
         lastError = nil
         showAuthSheet = false
         pendingAction = nil
         await runSync(pushFirst: true)
+    }
+
+    /// A second account on the same phone still has the previous account's local
+    /// handle, program ids, and sync stamps. Clear the handle (UNIQUE) and stamps
+    /// so the new user can upload without colliding or losing in-progress edits.
+    private func prepareLocalState(for userId: String) {
+        let previous = (try? String(contentsOf: lastUserURL, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines)
+        try? FileManager.default.createDirectory(at: lastUserURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? userId.write(to: lastUserURL, atomically: true, encoding: .utf8)
+        guard let previous, !previous.isEmpty, previous != userId else { return }
+        var next = store.state
+        next.creator.handle = ""
+        next.syncStamps = [:]
+        next.syncTombstones = []
+        store.applyRemote(next)
     }
 
     private func localDidChange(from old: AppState, to new: AppState) {
@@ -190,20 +210,22 @@ final class AccountSession {
             status = backendConfigured ? .signedOut : .localOnly
             return
         }
+        if syncInFlight {
+            syncQueued = true
+            return
+        }
+        syncInFlight = true
         status = .syncing
         do {
             try await engine.flushQueue()
-            let cloud = try await engine.pull(userId: session.userId)
-            var merged = CloudSync.merge(local: store.state, cloud: cloud)
-            if let profile = cloud.profile, (store.state.syncStamps["profile"] ?? 0) <= profile.updatedAt {
-                CloudSyncEngine.applyExtra(cloud.profileExtra, to: &merged.state)
-            }
-            if merged.state != store.state {
-                store.applyRemote(merged.state)
-            }
-            if pushFirst || merged.upload {
+            // Upload first so a pull cannot apply an older cloud week schedule
+            // over edits that have not reached the server yet.
+            if pushFirst {
                 try await engine.push(state: store.state, userId: session.userId)
             }
+            try await pullAndMerge(engine: engine, userId: session.userId)
+            // Catch edits that landed while the pull was in flight.
+            try await engine.push(state: store.state, userId: session.userId)
             lastSyncedAt = Date()
             status = .synced(lastSyncedAt!)
             lastError = nil
@@ -217,6 +239,32 @@ final class AccountSession {
                 lastError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
                 status = .error("Could not sync. Saved locally.")
             }
+        }
+        syncInFlight = false
+        if syncQueued {
+            syncQueued = false
+            await runSync(pushFirst: true)
+        }
+    }
+
+    /// Pull cloud rows and merge into the latest local state. Re-merge if the
+    /// user edited while the request was in flight so those edits cannot snap back.
+    private func pullAndMerge(engine: CloudSyncEngine, userId: String) async throws {
+        let cloud = try await engine.pull(userId: userId)
+        var local = store.state
+        var merged = CloudSync.merge(local: local, cloud: cloud)
+        if merged.appliedCloudProfile {
+            CloudSyncEngine.applyExtra(cloud.profileExtra, to: &merged.state)
+        }
+        if store.state != local {
+            local = store.state
+            merged = CloudSync.merge(local: local, cloud: cloud)
+            if merged.appliedCloudProfile {
+                CloudSyncEngine.applyExtra(cloud.profileExtra, to: &merged.state)
+            }
+        }
+        if merged.state != store.state {
+            store.applyRemote(merged.state)
         }
     }
 }

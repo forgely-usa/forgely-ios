@@ -113,6 +113,7 @@ struct AuthSheet: View {
                 account.lastError = "Apple did not return an identity token."
                 return
             }
+            AppleNonce.current = nil
             await account.signInWithApple(idToken: token, nonce: nonce)
         }
     }

@@ -1,10 +1,70 @@
 import Foundation
 
-enum RESTError: Error, Equatable {
+enum RESTError: Error, Equatable, LocalizedError {
     case notConfigured
     case unauthorized
     case network
     case server(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .notConfigured: return "Cloud accounts are not configured on this build."
+        case .unauthorized: return "Your session expired. Sign in again."
+        case .network: return "Could not reach the server. Your data is still saved on this phone."
+        case .server(let message): return message
+        }
+    }
+}
+
+/// JSONSerialization on Apple platforms often boxes numbers as NSNumber, so
+/// `as? Int` / `as? Double` / `as? [Int]` fail even when the payload is valid.
+enum JSONValue {
+    static func string(_ value: Any?) -> String? {
+        if let s = value as? String { return s }
+        if let n = value as? NSNumber { return n.stringValue }
+        return nil
+    }
+
+    static func double(_ value: Any?) -> Double? {
+        if let n = value as? Double { return n }
+        if let n = value as? Int { return Double(n) }
+        if let n = value as? NSNumber { return n.doubleValue }
+        if let s = value as? String { return Double(s) }
+        return nil
+    }
+
+    static func int(_ value: Any?) -> Int? {
+        if let n = value as? Int { return n }
+        if let n = value as? Double { return Int(n) }
+        if let n = value as? NSNumber { return n.intValue }
+        if let s = value as? String { return Int(s) }
+        return nil
+    }
+
+    static func bool(_ value: Any?) -> Bool? {
+        if let b = value as? Bool { return b }
+        if let n = value as? NSNumber { return n.boolValue }
+        return nil
+    }
+
+    static func intArray(_ value: Any?) -> [Int]? {
+        if let ints = value as? [Int] { return ints }
+        if let numbers = value as? [NSNumber] { return numbers.map(\.intValue) }
+        if let any = value as? [Any] {
+            let mapped = any.compactMap(int)
+            return mapped.count == any.count ? mapped : nil
+        }
+        return nil
+    }
+
+    static func stringArray(_ value: Any?) -> [String]? {
+        if let strings = value as? [String] { return strings }
+        if let any = value as? [Any] {
+            let mapped = any.compactMap { $0 as? String }
+            return mapped.count == any.count ? mapped : nil
+        }
+        return nil
+    }
 }
 
 /// Minimal PostgREST client. Upserts use `Prefer: resolution=merge-duplicates`.
@@ -80,7 +140,12 @@ final class SupabaseRESTClient: @unchecked Sendable {
 
     private func text(_ data: Data) -> String? {
         if let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
-            return (json["message"] as? String) ?? (json["hint"] as? String) ?? (json["error"] as? String)
+            let message = (json["message"] as? String) ?? (json["hint"] as? String) ?? (json["error"] as? String) ?? (json["details"] as? String)
+            let code = json["code"] as? String
+            if let message, let code, !message.contains(code) {
+                return "\(message) (\(code))"
+            }
+            return message
         }
         let raw = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
         return (raw?.isEmpty == false) ? raw : nil

@@ -33,6 +33,19 @@ struct SyncOp: Codable, Equatable {
 
 /// Last-write-wins merge and payload mapping between AppState and PostgREST rows.
 enum CloudSync {
+    /// Globally unique PostgREST primary keys (`programs.id`, `cardio_logs.id`,
+    /// `body_metrics.id`) are namespaced by user so two accounts on one device
+    /// cannot collide on local ids such as `my-draft`, `seed-bench`, or `w-onboard`.
+    static func cloudRecordId(userId: String, localId: String) -> String {
+        let prefix = "\(userId):"
+        return localId.hasPrefix(prefix) ? localId : prefix + localId
+    }
+
+    static func localRecordId(userId: String, cloudId: String) -> String {
+        let prefix = "\(userId):"
+        return cloudId.hasPrefix(prefix) ? String(cloudId.dropFirst(prefix.count)) : cloudId
+    }
+
     static func stampChanges(from old: AppState, to new: inout AppState, now: Double = Logic.nowMs()) {
         if profileSignature(old) != profileSignature(new) {
             new.syncStamps["profile"] = now
@@ -45,22 +58,26 @@ enum CloudSync {
     }
 
     /// Merge cloud snapshot into local state. Local-only records are kept and marked for upload.
-    static func merge(local: AppState, cloud: CloudSnapshot) -> (state: AppState, upload: Bool) {
+    /// A newer local stamp always wins, including edits made while a pull was in flight.
+    static func merge(local: AppState, cloud: CloudSnapshot) -> (state: AppState, upload: Bool, appliedCloudProfile: Bool) {
         var next = local
         var upload = false
+        var appliedCloudProfile = false
 
         if let profile = cloud.profile {
             let localStamp = local.syncStamps["profile"] ?? 0
-            if profile.updatedAt > localStamp {
-                applyProfile(profile, to: &next)
-                next.syncStamps["profile"] = profile.updatedAt
-            } else if localStamp > profile.updatedAt || cloud.profile == nil {
+            let cloudIsStub = !profile.onboarded && profile.displayName.isEmpty && (profile.weekSchedule == nil || profile.weekSchedule == WeekSchedule.standard.slots)
+            if localStamp > profile.updatedAt {
                 upload = true
             } else if localStamp > 0 && profile.updatedAt == localStamp {
                 // same stamp: keep local
-            } else if localStamp == 0 {
+            } else if localStamp == 0 && local.onboarded && cloudIsStub {
+                // Auto-created signup rows must not wipe a phone that already finished onboarding.
+                upload = true
+            } else if profile.updatedAt > localStamp || localStamp == 0 {
                 applyProfile(profile, to: &next)
                 next.syncStamps["profile"] = profile.updatedAt
+                appliedCloudProfile = true
             }
         } else if local.onboarded || !local.profile.name.isEmpty {
             upload = true
@@ -93,7 +110,7 @@ enum CloudSync {
             }
         }
 
-        return (next, upload)
+        return (next, upload, appliedCloudProfile)
     }
 
     static func snapshot(from state: AppState, userId: String) -> CloudSnapshot {
@@ -142,7 +159,7 @@ enum CloudSync {
     private static func mergePrograms(local: AppState, cloud: [ProgramRow], into next: inout AppState) -> Bool {
         var upload = false
         let localDrafts = Dictionary(uniqueKeysWithValues: Logic.draftList(local).map { ($0.id, $0.draft) })
-        let cloudById = Dictionary(uniqueKeysWithValues: cloud.map { ($0.id, $0) })
+        let cloudById = Dictionary(cloud.map { ($0.id, $0) }, uniquingKeysWith: { current, incoming in incoming.updatedAt >= current.updatedAt ? incoming : current })
         let ids = Set(localDrafts.keys).union(cloudById.keys)
         for id in ids {
             let localStamp = local.syncStamps["program:\(id)"] ?? 0
@@ -162,7 +179,7 @@ enum CloudSync {
 
     private static func mergeLogs(local: AppState, cloud: [WorkoutLogRow], into next: inout AppState) -> Bool {
         var upload = false
-        let cloudByKey = Dictionary(uniqueKeysWithValues: cloud.map { ($0.sessionKey, $0) })
+        let cloudByKey = Dictionary(cloud.map { ($0.sessionKey, $0) }, uniquingKeysWith: { current, incoming in incoming.updatedAt >= current.updatedAt ? incoming : current })
         let keys = Set(local.logs.keys).union(cloudByKey.keys)
         for key in keys {
             let localLog = local.logs[key]
@@ -185,8 +202,8 @@ enum CloudSync {
 
     private static func mergeCardio(local: AppState, cloud: [CardioLogRow], into next: inout AppState) -> Bool {
         var upload = false
-        let localById = Dictionary(uniqueKeysWithValues: local.cardioLogs.map { ($0.id, $0) })
-        let cloudById = Dictionary(uniqueKeysWithValues: cloud.map { ($0.id, $0) })
+        let localById = Dictionary(local.cardioLogs.map { ($0.id, $0) }, uniquingKeysWith: { _, incoming in incoming })
+        let cloudById = Dictionary(cloud.map { ($0.id, $0) }, uniquingKeysWith: { current, incoming in incoming.updatedAt >= current.updatedAt ? incoming : current })
         let ids = Set(localById.keys).union(cloudById.keys)
         var merged: [CardioLog] = []
         for id in ids {
@@ -213,7 +230,7 @@ enum CloudSync {
 
     private static func mergeOrders(local: AppState, cloud: [ExerciseOrderRow], into next: inout AppState) -> Bool {
         var upload = false
-        let cloudByKey = Dictionary(uniqueKeysWithValues: cloud.map { (Logic.orderKey($0.programId, $0.slot), $0) })
+        let cloudByKey = Dictionary(cloud.map { (Logic.orderKey($0.programId, $0.slot), $0) }, uniquingKeysWith: { current, incoming in incoming.updatedAt >= current.updatedAt ? incoming : current })
         let keys = Set(local.exerciseOrder.keys).union(cloudByKey.keys)
         for key in keys {
             let localStamp = local.syncStamps["order:\(key)"] ?? 0
@@ -233,15 +250,15 @@ enum CloudSync {
 
     private static func mergeMetrics(local: AppState, cloud: [BodyMetricRow], into next: inout AppState) -> Bool {
         var upload = false
-        let cloudById = Dictionary(uniqueKeysWithValues: cloud.map { ($0.id, $0) })
+        let cloudById = Dictionary(cloud.map { ($0.id, $0) }, uniquingKeysWith: { current, incoming in incoming.updatedAt >= current.updatedAt ? incoming : current })
 
         func stamp(_ id: String, prefix: String, localUpdated: Double?) -> Double {
             localUpdated ?? local.syncStamps["\(prefix):\(id)"] ?? 0
         }
 
-        var weights = Dictionary(uniqueKeysWithValues: local.weightLog.map { ($0.id, $0) })
-        var lifts = Dictionary(uniqueKeysWithValues: local.liftLog.map { ($0.id, $0) })
-        var prs = Dictionary(uniqueKeysWithValues: local.prs.map { ($0.id, $0) })
+        var weights = Dictionary(local.weightLog.map { ($0.id, $0) }, uniquingKeysWith: { _, incoming in incoming })
+        var lifts = Dictionary(local.liftLog.map { ($0.id, $0) }, uniquingKeysWith: { _, incoming in incoming })
+        var prs = Dictionary(local.prs.map { ($0.id, $0) }, uniquingKeysWith: { _, incoming in incoming })
 
         for row in cloud {
             switch row.kind {
@@ -319,13 +336,15 @@ enum CloudSync {
             state.profile.goal.rawValue, state.profile.equipment.rawValue, "\(state.profile.daysPerWeek)",
             "\(state.profile.heightCm)", "\(state.profile.weightKg)", "\(state.profile.isCreator)",
             state.accent.rawValue, state.appearance.rawValue, state.activeProgramId ?? "", "\(state.week)",
-            state.weekAnchor, "\(state.onboarded)", String(data: extraData, encoding: .utf8) ?? ""
+            state.weekAnchor, "\(state.onboarded)", state.profile.diet.rawValue, state.profile.units.rawValue,
+            "\(state.profile.photosPrivate)", state.profile.weekSchedule.normalized().slots.map(String.init).joined(separator: ","),
+            state.creator.handle, String(data: extraData, encoding: .utf8) ?? ""
         ].joined(separator: "|")
     }
 
     private static func stampPrograms(old: AppState, new: inout AppState, now: Double) {
-        let oldMap = Dictionary(uniqueKeysWithValues: Logic.draftList(old).map { ($0.id, $0.draft) })
-        let newMap = Dictionary(uniqueKeysWithValues: Logic.draftList(new).map { ($0.id, $0.draft) })
+        let oldMap = Dictionary(Logic.draftList(old).map { ($0.id, $0.draft) }, uniquingKeysWith: { _, incoming in incoming })
+        let newMap = Dictionary(Logic.draftList(new).map { ($0.id, $0.draft) }, uniquingKeysWith: { _, incoming in incoming })
         for (id, draft) in newMap where oldMap[id] != draft {
             new.syncStamps["program:\(id)"] = now
         }
@@ -347,7 +366,7 @@ enum CloudSync {
     }
 
     private static func stampCardio(old: AppState, new: inout AppState, now: Double) {
-        let oldMap = Dictionary(uniqueKeysWithValues: old.cardioLogs.map { ($0.id, $0) })
+        let oldMap = Dictionary(old.cardioLogs.map { ($0.id, $0) }, uniquingKeysWith: { _, incoming in incoming })
         for index in new.cardioLogs.indices {
             let log = new.cardioLogs[index]
             if oldMap[log.id] != log {
@@ -368,7 +387,7 @@ enum CloudSync {
     }
 
     private static func stampMetrics(old: AppState, new: inout AppState, now: Double) {
-        let oldW = Dictionary(uniqueKeysWithValues: old.weightLog.map { ($0.id, $0) })
+        let oldW = Dictionary(old.weightLog.map { ($0.id, $0) }, uniquingKeysWith: { _, incoming in incoming })
         for index in new.weightLog.indices where oldW[new.weightLog[index].id] != new.weightLog[index] {
             new.weightLog[index].updatedAt = now
             new.syncStamps["weight:\(new.weightLog[index].id)"] = now
@@ -378,7 +397,7 @@ enum CloudSync {
             new.syncTombstones.append(SyncTombstone(table: "body_metrics", recordId: id, deletedAt: now))
         }
 
-        let oldL = Dictionary(uniqueKeysWithValues: old.liftLog.map { ($0.id, $0) })
+        let oldL = Dictionary(old.liftLog.map { ($0.id, $0) }, uniquingKeysWith: { _, incoming in incoming })
         for index in new.liftLog.indices where oldL[new.liftLog[index].id] != new.liftLog[index] {
             new.liftLog[index].updatedAt = now
             new.syncStamps["lift:\(new.liftLog[index].id)"] = now
@@ -388,7 +407,7 @@ enum CloudSync {
             new.syncTombstones.append(SyncTombstone(table: "body_metrics", recordId: id, deletedAt: now))
         }
 
-        let oldP = Dictionary(uniqueKeysWithValues: old.prs.map { ($0.id, $0) })
+        let oldP = Dictionary(old.prs.map { ($0.id, $0) }, uniquingKeysWith: { _, incoming in incoming })
         for index in new.prs.indices where oldP[new.prs[index].id] != new.prs[index] {
             new.prs[index].updatedAt = now
             new.syncStamps["pr:\(new.prs[index].id)"] = now
@@ -469,11 +488,15 @@ struct ProfileRow: Equatable {
         )
     }
 
+    static func normalizedHandle(_ handle: String) -> Any {
+        let trimmed = handle.replacingOccurrences(of: "@", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? NSNull() : trimmed
+    }
+
     func json(userId: String) -> [String: Any] {
         [
-
             "id": userId,
-            "handle": handle.isEmpty ? NSNull() : handle,
+            "handle": Self.normalizedHandle(handle),
             "display_name": displayName,
             "bio": bio,
             "height_cm": heightCm ?? NSNull(),
@@ -536,30 +559,30 @@ struct ProfileRow: Equatable {
     }
 
     static func parse(_ row: [String: Any]) -> ProfileRow {
-        let goals = row["goals"] as? [String]
+        let goals = JSONValue.stringArray(row["goals"])
         return ProfileRow(
-            id: row["id"] as? String ?? "",
-            handle: row["handle"] as? String ?? "",
-            displayName: row["display_name"] as? String ?? "",
-            bio: row["bio"] as? String ?? "",
-            heightCm: row["height_cm"] as? Double,
-            weightKg: row["weight_kg"] as? Double,
-            gender: row["gender"] as? String,
-            experience: row["experience"] as? String,
-            goal: goals?.first ?? row["goal"] as? String,
-            equipment: row["equipment"] as? String,
-            weeklyFrequency: row["weekly_frequency"] as? Int,
-            isCreator: row["is_creator"] as? Bool ?? false,
-            accent: row["accent"] as? String,
-            appearance: row["appearance"] as? String,
-            activeProgramId: row["active_program_id"] as? String,
-            currentWeek: row["current_week"] as? Int ?? 1,
-            weekSchedule: row["week_schedule"] as? [Int],
-            weekAnchor: row["week_anchor"] as? String ?? "",
-            diet: row["diet"] as? String,
-            units: row["units"] as? String,
-            photosPrivate: row["photos_private"] as? Bool ?? true,
-            onboarded: row["onboarded"] as? Bool ?? false,
+            id: JSONValue.string(row["id"]) ?? "",
+            handle: JSONValue.string(row["handle"]) ?? "",
+            displayName: JSONValue.string(row["display_name"]) ?? "",
+            bio: JSONValue.string(row["bio"]) ?? "",
+            heightCm: JSONValue.double(row["height_cm"]),
+            weightKg: JSONValue.double(row["weight_kg"]),
+            gender: JSONValue.string(row["gender"]),
+            experience: JSONValue.string(row["experience"]),
+            goal: goals?.first ?? JSONValue.string(row["goal"]),
+            equipment: JSONValue.string(row["equipment"]),
+            weeklyFrequency: JSONValue.int(row["weekly_frequency"]),
+            isCreator: JSONValue.bool(row["is_creator"]) ?? false,
+            accent: JSONValue.string(row["accent"]),
+            appearance: JSONValue.string(row["appearance"]),
+            activeProgramId: JSONValue.string(row["active_program_id"]),
+            currentWeek: JSONValue.int(row["current_week"]) ?? 1,
+            weekSchedule: JSONValue.intArray(row["week_schedule"]),
+            weekAnchor: JSONValue.string(row["week_anchor"]) ?? "",
+            diet: JSONValue.string(row["diet"]),
+            units: JSONValue.string(row["units"]),
+            photosPrivate: JSONValue.bool(row["photos_private"]) ?? true,
+            onboarded: JSONValue.bool(row["onboarded"]) ?? false,
             extra: [:],
             updatedAt: ISO8601Stamp.ms(from: row["updated_at"])
         )
@@ -585,7 +608,7 @@ struct ProgramRow: Equatable {
             return object
         }()
         return [
-            "id": id,
+            "id": CloudSync.cloudRecordId(userId: ownerId, localId: id),
             "owner_id": ownerId,
             "title": draft.title,
             "tagline": draft.tagline,
@@ -610,7 +633,9 @@ struct ProgramRow: Equatable {
     }
 
     static func parse(_ row: [String: Any]) -> ProgramRow? {
-        guard let id = row["id"] as? String else { return nil }
+        guard let rawId = JSONValue.string(row["id"]) else { return nil }
+        let ownerId = JSONValue.string(row["owner_id"]) ?? ""
+        let id = CloudSync.localRecordId(userId: ownerId, cloudId: rawId)
         let decoder = JSONDecoder()
         var draft = CreatorDraft()
         if let draftObject = row["draft"], JSONSerialization.isValidJSONObject(draftObject),
@@ -618,18 +643,18 @@ struct ProgramRow: Equatable {
            let decoded = try? decoder.decode(CreatorDraft.self, from: data) {
             draft = decoded
         } else {
-            draft.title = row["title"] as? String ?? ""
-            draft.tagline = row["tagline"] as? String ?? ""
-            draft.description = row["description"] as? String ?? ""
-            draft.published = row["published"] as? Bool ?? false
-            if let cents = row["price_cents"] as? Int { draft.price = Double(cents) / 100 }
+            draft.title = JSONValue.string(row["title"]) ?? ""
+            draft.tagline = JSONValue.string(row["tagline"]) ?? ""
+            draft.description = JSONValue.string(row["description"]) ?? ""
+            draft.published = JSONValue.bool(row["published"]) ?? false
+            if let cents = JSONValue.int(row["price_cents"]) { draft.price = Double(cents) / 100 }
         }
         return ProgramRow(
             id: id,
-            ownerId: row["owner_id"] as? String ?? "",
+            ownerId: ownerId,
             draft: draft,
-            isPublic: row["is_public"] as? Bool ?? false,
-            priceCents: row["price_cents"] as? Int ?? 0,
+            isPublic: JSONValue.bool(row["is_public"]) ?? false,
+            priceCents: JSONValue.int(row["price_cents"]) ?? 0,
             updatedAt: ISO8601Stamp.ms(from: row["updated_at"])
         )
     }
@@ -652,7 +677,7 @@ struct WorkoutLogRow: Equatable {
             return object
         }()
         return [
-            "id": id,
+            "id": CloudSync.cloudRecordId(userId: userId, localId: sessionKey),
             "user_id": userId,
             "program_id": programId,
             "week": week,
@@ -668,7 +693,7 @@ struct WorkoutLogRow: Equatable {
     }
 
     static func parse(_ row: [String: Any]) -> WorkoutLogRow? {
-        guard let sessionKey = row["session_key"] as? String else { return nil }
+        guard let sessionKey = JSONValue.string(row["session_key"]) else { return nil }
         var sets: [String: [SetEntry]] = [:]
         if let object = row["sets"], JSONSerialization.isValidJSONObject(object),
            let data = try? JSONSerialization.data(withJSONObject: object) {
@@ -676,18 +701,19 @@ struct WorkoutLogRow: Equatable {
         }
         let log = SessionLog(
             sets: sets,
-            completed: row["completed"] as? Bool ?? false,
-            seeded: row["seeded"] as? Bool,
-            startedAt: row["started_at"] as? Double,
-            finishedAt: row["completed_at"] as? Double,
+            completed: JSONValue.bool(row["completed"]) ?? false,
+            seeded: JSONValue.bool(row["seeded"]),
+            startedAt: JSONValue.double(row["started_at"]),
+            finishedAt: JSONValue.double(row["completed_at"]),
             updatedAt: ISO8601Stamp.ms(from: row["updated_at"])
         )
+        let userId = JSONValue.string(row["user_id"]) ?? ""
         return WorkoutLogRow(
-            id: row["id"] as? String ?? sessionKey,
-            userId: row["user_id"] as? String ?? "",
-            programId: row["program_id"] as? String ?? "",
-            week: row["week"] as? Int ?? 1,
-            dayIndex: row["day_index"] as? Int ?? 0,
+            id: CloudSync.localRecordId(userId: userId, cloudId: JSONValue.string(row["id"]) ?? sessionKey),
+            userId: userId,
+            programId: JSONValue.string(row["program_id"]) ?? "",
+            week: JSONValue.int(row["week"]) ?? 1,
+            dayIndex: JSONValue.int(row["day_index"]) ?? 0,
             sessionKey: sessionKey,
             log: log,
             updatedAt: ISO8601Stamp.ms(from: row["updated_at"])
@@ -710,7 +736,7 @@ struct CardioLogRow: Equatable {
 
     func json() -> [String: Any] {
         [
-            "id": log.id,
+            "id": CloudSync.cloudRecordId(userId: userId, localId: log.id),
             "user_id": userId,
             "date": log.date,
             "session_key": log.sessionKey ?? NSNull(),
@@ -725,20 +751,22 @@ struct CardioLogRow: Equatable {
     }
 
     static func parse(_ row: [String: Any]) -> CardioLogRow? {
-        guard let id = row["id"] as? String else { return nil }
+        guard let rawId = JSONValue.string(row["id"]) else { return nil }
+        let userId = JSONValue.string(row["user_id"]) ?? ""
+        let id = CloudSync.localRecordId(userId: userId, cloudId: rawId)
         let log = CardioLog(
             id: id,
-            date: row["date"] as? String ?? "",
-            activity: row["activity"] as? String ?? "",
-            minutes: row["duration_min"] as? Double ?? 0,
-            miles: row["distance"] as? Double,
-            incline: row["incline"] as? Double,
-            speed: row["speed"] as? Double,
-            notes: row["notes"] as? String ?? "",
-            sessionKey: row["session_key"] as? String,
+            date: JSONValue.string(row["date"]) ?? "",
+            activity: JSONValue.string(row["activity"]) ?? "",
+            minutes: JSONValue.double(row["duration_min"]) ?? 0,
+            miles: JSONValue.double(row["distance"]),
+            incline: JSONValue.double(row["incline"]),
+            speed: JSONValue.double(row["speed"]),
+            notes: JSONValue.string(row["notes"]) ?? "",
+            sessionKey: JSONValue.string(row["session_key"]),
             updatedAt: ISO8601Stamp.ms(from: row["updated_at"])
         )
-        return CardioLogRow(log: log, userId: row["user_id"] as? String ?? "", updatedAt: ISO8601Stamp.ms(from: row["updated_at"]))
+        return CardioLogRow(log: log, userId: userId, updatedAt: ISO8601Stamp.ms(from: row["updated_at"]))
     }
 }
 
@@ -760,12 +788,12 @@ struct ExerciseOrderRow: Equatable {
     }
 
     static func parse(_ row: [String: Any]) -> ExerciseOrderRow? {
-        guard let programId = row["program_id"] as? String, let slot = row["slot"] as? Int else { return nil }
+        guard let programId = JSONValue.string(row["program_id"]), let slot = JSONValue.int(row["slot"]) else { return nil }
         return ExerciseOrderRow(
-            userId: row["user_id"] as? String ?? "",
+            userId: JSONValue.string(row["user_id"]) ?? "",
             programId: programId,
             slot: slot,
-            exerciseIds: row["exercise_ids"] as? [String] ?? [],
+            exerciseIds: JSONValue.stringArray(row["exercise_ids"]) ?? [],
             updatedAt: ISO8601Stamp.ms(from: row["updated_at"])
         )
     }
@@ -801,7 +829,7 @@ struct BodyMetricRow: Equatable {
     func json() -> [String: Any] {
         let payloadObject = (try? JSONSerialization.jsonObject(with: rawPayload)) ?? [:]
         return [
-            "id": id,
+            "id": CloudSync.cloudRecordId(userId: userId, localId: id),
             "user_id": userId,
             "kind": kind,
             "recorded_on": recordedOn ?? NSNull(),
@@ -811,25 +839,27 @@ struct BodyMetricRow: Equatable {
     }
 
     static func parse(_ row: [String: Any]) -> BodyMetricRow? {
-        guard let id = row["id"] as? String, let kind = row["kind"] as? String else { return nil }
+        guard let rawId = JSONValue.string(row["id"]), let kind = JSONValue.string(row["kind"]) else { return nil }
+        let userId = JSONValue.string(row["user_id"]) ?? ""
+        let id = CloudSync.localRecordId(userId: userId, cloudId: rawId)
         let payloadObject = row["payload"] ?? [:]
         let data = JSONSerialization.isValidJSONObject(payloadObject) ? ((try? JSONSerialization.data(withJSONObject: payloadObject)) ?? Data()) : Data()
-        return BodyMetricRow(id: id, userId: row["user_id"] as? String ?? "", kind: kind, recordedOn: row["recorded_on"] as? String, payload: [:], updatedAt: ISO8601Stamp.ms(from: row["updated_at"]), rawPayload: data)
+        return BodyMetricRow(id: id, userId: userId, kind: kind, recordedOn: JSONValue.string(row["recorded_on"]), payload: [:], updatedAt: ISO8601Stamp.ms(from: row["updated_at"]), rawPayload: data)
     }
 
     func asWeight() -> WeightEntry? {
         guard let object = try? JSONSerialization.jsonObject(with: rawPayload) as? [String: Any] else { return nil }
-        return WeightEntry(id: id, date: object["date"] as? String ?? recordedOn ?? "", kg: object["kg"] as? Double ?? 0, sample: object["sample"] as? Bool, updatedAt: updatedAt)
+        return WeightEntry(id: id, date: JSONValue.string(object["date"]) ?? recordedOn ?? "", kg: JSONValue.double(object["kg"]) ?? 0, sample: JSONValue.bool(object["sample"]), updatedAt: updatedAt)
     }
 
     func asLift() -> LiftEntry? {
         guard let object = try? JSONSerialization.jsonObject(with: rawPayload) as? [String: Any],
-              let lift = (object["lift"] as? String).flatMap(LiftId.init(rawValue:)) else { return nil }
-        return LiftEntry(id: id, lift: lift, date: object["date"] as? String ?? recordedOn ?? "", weight: object["weight"] as? Double ?? 0, reps: object["reps"] as? Int ?? 0, sample: object["sample"] as? Bool, updatedAt: updatedAt)
+              let lift = JSONValue.string(object["lift"]).flatMap(LiftId.init(rawValue:)) else { return nil }
+        return LiftEntry(id: id, lift: lift, date: JSONValue.string(object["date"]) ?? recordedOn ?? "", weight: JSONValue.double(object["weight"]) ?? 0, reps: JSONValue.int(object["reps"]) ?? 0, sample: JSONValue.bool(object["sample"]), updatedAt: updatedAt)
     }
 
     func asPR() -> PR? {
         guard let object = try? JSONSerialization.jsonObject(with: rawPayload) as? [String: Any] else { return nil }
-        return PR(id: id, exercise: object["exercise"] as? String ?? "", weight: object["weight"] as? Double ?? 0, reps: object["reps"] as? Int ?? 0, detail: object["detail"] as? String ?? "", updatedAt: updatedAt)
+        return PR(id: id, exercise: JSONValue.string(object["exercise"]) ?? "", weight: JSONValue.double(object["weight"]) ?? 0, reps: JSONValue.int(object["reps"]) ?? 0, detail: JSONValue.string(object["detail"]) ?? "", updatedAt: updatedAt)
     }
 }

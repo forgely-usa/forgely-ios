@@ -56,6 +56,7 @@ final class PostPhotoTests: XCTestCase {
 
     func testPublishRetriesWithoutImagePathWhenColumnMissing() async throws {
         let transport = MockHTTPTransport()
+        transport.fallback = HTTPResponse(status: 404, headers: [:], body: Data("{\"message\":\"missing rpc\"}".utf8))
         transport.enqueue(status: 400, json: ["message": "Could not find the 'image_path' column of 'posts' in the schema cache"], matching: { $0.url.path.contains("/posts") })
         transport.enqueue(status: 201, json: [], matching: { $0.url.path.contains("/posts") })
         let storage = MemorySessionStorage()
@@ -67,6 +68,54 @@ final class PostPhotoTests: XCTestCase {
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: retry) as? [[String: Any]])
         XCTAssertNil(json.first?["image_path"])
         XCTAssertEqual(json.first?["body"] as? String, "Photo day")
+    }
+
+    func testVisiblePostsMatchFollowedAuthorsRegardlessOfUUIDCase() {
+        let post = SocialPostRow(id: "p1", authorId: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE", body: "Hi", tag: "note", programId: nil, createdAt: 10)
+        let visible = SocialFeed.visiblePosts(
+            [post],
+            followingIds: ["aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"],
+            myId: "11111111-2222-3333-4444-555555555555"
+        )
+        XCTAssertEqual(visible.map(\.id), ["p1"])
+        XCTAssertEqual(SocialID.inFilter(["BBBB", "aaaa"]), "in.(\"aaaa\",\"bbbb\")")
+    }
+
+    func testFetchFeedFallsBackWhenImagePathColumnIsMissing() async throws {
+        let transport = MockHTTPTransport()
+        transport.enqueue(status: 400, json: ["message": "Could not find the 'image_path' column of 'posts' in the schema cache"], matching: { $0.url.absoluteString.contains("image_path") })
+        transport.enqueue(status: 200, json: [[
+            "id": "p-follow",
+            "author_id": "USER-2",
+            "body": "Squats",
+            "tag": "workout",
+            "created_at": "2026-12-24T03:07:00.000Z"
+        ]], matching: { $0.url.path.contains("/posts") && !$0.url.absoluteString.contains("image_path") })
+        let storage = MemorySessionStorage()
+        storage.save(AuthSession(accessToken: "access", refreshToken: "refresh", expiresAt: Date().addingTimeInterval(3600), userId: "user-1", email: "matt@example.com"))
+        let social = makeSocial(transport, storage: storage)
+        let rows = try await social.fetchFeed(authorIds: ["user-2"])
+        XCTAssertEqual(rows.map(\.id), ["p-follow"])
+        XCTAssertEqual(rows.first?.authorId, "user-2")
+        XCTAssertEqual(rows.first?.body, "Squats")
+    }
+
+    func testPublishInsertsPostAndRetriesWithoutImagePath() async throws {
+        let transport = MockHTTPTransport()
+        transport.fallback = HTTPResponse(status: 404, headers: [:], body: Data("{\"message\":\"Could not find the function public.publish_feed_post\"}".utf8))
+        transport.enqueue(status: 400, json: ["message": "Could not find the 'image_path' column of 'posts' in the schema cache"], matching: { $0.url.path.contains("/posts") && $0.method == "POST" })
+        transport.enqueue(status: 201, json: [], matching: { $0.url.path.contains("/posts") && $0.method == "POST" })
+        let storage = MemorySessionStorage()
+        storage.save(AuthSession(accessToken: "access", refreshToken: "refresh", expiresAt: Date().addingTimeInterval(3600), userId: "USER-1", email: "matt@example.com"))
+        let social = makeSocial(transport, storage: storage)
+        try await social.publishPost(id: "p1", authorId: "USER-1", body: "Hello feed", tag: "note", programId: nil, imagePath: "user-1/p1.jpg")
+        let postWrites = transport.requests.filter { $0.url.path.contains("/posts") && $0.method == "POST" }
+        XCTAssertGreaterThanOrEqual(postWrites.count, 2)
+        let last = try XCTUnwrap(postWrites.last?.body)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: last) as? [[String: Any]])
+        XCTAssertNil(json.first?["image_path"])
+        XCTAssertEqual(json.first?["author_id"] as? String, "user-1")
+        XCTAssertEqual(json.first?["body"] as? String, "Hello feed")
     }
 
     func testFetchFeedParsesImagePathAndFallsBackWhenColumnMissing() async throws {
@@ -130,6 +179,13 @@ final class ProfileContentTests: XCTestCase {
         let posts = ProfileContent.ownPosts(state, social: social)
         XCTAssertEqual(posts.map(\.id), ["mine"])
         XCTAssertEqual(posts.first?.image, "a.jpg")
+        let mixed = ProfileContent.publicPosts(
+            social: [FeedPost(id: "p2", programId: "", authorId: "USER-2", kind: "note", pinned: nil, time: "1m", text: "Hi", kudos: 0, stats: nil, image: nil, comments: [])],
+            authorId: "user-2",
+            hidden: [],
+            blocked: []
+        )
+        XCTAssertEqual(mixed.map(\.id), ["p2"])
     }
 
     func testOwnProgramsListsOnlyPublishedDrafts() {

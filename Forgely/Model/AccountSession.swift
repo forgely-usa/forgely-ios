@@ -20,6 +20,7 @@ final class AccountSession {
     var ownFollowerCount = 0
     var ownFollowingCount = 0
     var cachedPrograms: [String: Program] = [:]
+    @ObservationIgnored private var publishedPostIds: Set<String> = []
 
     @ObservationIgnored let store: AppStore
     @ObservationIgnored let config: SupabaseConfig?
@@ -423,7 +424,7 @@ final class AccountSession {
                     profile.followerCount = counts.followers
                     profile.followingCount = counts.following
                 }
-                profile.isFollowing = store.state.followingIds.contains(id)
+                profile.isFollowing = store.state.followingIds.contains(where: { SocialID.matches($0, id) })
             }
             socialAuthors[id] = profile
             return profile
@@ -434,16 +435,17 @@ final class AccountSession {
     }
 
     func toggleFollow(_ userId: String) async {
-        guard let social, let me = session?.userId, userId != me else {
+        let target = SocialID.normalize(userId)
+        guard let social, let me = session?.userId, !SocialID.matches(target, me) else {
             showAuthSheet = backendConfigured
             return
         }
-        let wasFollowing = store.state.followingIds.contains(userId)
+        let wasFollowing = store.state.followingIds.contains(where: { SocialID.matches($0, target) })
         var next = store.state
         if wasFollowing {
-            next.followingIds.removeAll { $0 == userId }
-        } else if !next.followingIds.contains(userId) {
-            next.followingIds.append(userId)
+            next.followingIds.removeAll { SocialID.matches($0, target) }
+        } else if !next.followingIds.contains(where: { SocialID.matches($0, target) }) {
+            next.followingIds.append(target)
         }
         store.state = next
         ownFollowingCount = max(0, ownFollowingCount + (wasFollowing ? -1 : 1))
@@ -456,17 +458,17 @@ final class AccountSession {
         defer { followWrites = max(0, followWrites - 1) }
         do {
             if wasFollowing {
-                try await social.unfollow(followerId: me, followingId: userId)
+                try await social.unfollow(followerId: me, followingId: target)
             } else {
-                try await social.follow(followerId: me, followingId: userId)
+                try await social.follow(followerId: me, followingId: target)
             }
             await refreshSocialFeed()
         } catch {
             var reverted = store.state
             if wasFollowing {
-                if !reverted.followingIds.contains(userId) { reverted.followingIds.append(userId) }
+                if !reverted.followingIds.contains(where: { SocialID.matches($0, target) }) { reverted.followingIds.append(target) }
             } else {
-                reverted.followingIds.removeAll { $0 == userId }
+                reverted.followingIds.removeAll { SocialID.matches($0, target) }
             }
             store.state = reverted
             ownFollowingCount = max(0, ownFollowingCount + (wasFollowing ? 1 : -1))
@@ -501,17 +503,16 @@ final class AccountSession {
             return
         }
         do {
-            let remote = try await social.followingIds(userId: userId)
+            let remote = try await social.followingIds(userId: userId).map(SocialID.normalize)
             var next = store.state
             // Cloud is source of truth unless a follow/unfollow write is still in flight.
-            if followWrites == 0, Set(next.followingIds) != Set(remote) {
+            if followWrites == 0, Set(next.followingIds.map(SocialID.normalize)) != Set(remote) {
                 next.followingIds = remote.sorted()
                 store.applyRemote(next)
             }
             await refreshSocialFeed()
             await refreshOwnFollowCounts()
             socialReady = true
-            socialError = nil
         } catch {
             socialError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             socialReady = true
@@ -523,9 +524,11 @@ final class AccountSession {
             socialFeed = []
             return
         }
-        let authors = Array(Set(store.state.followingIds + [userId]))
+        let authors = Array(Set(store.state.followingIds.map(SocialID.normalize) + [SocialID.normalize(userId)]))
         do {
+            await flushPendingPosts()
             let rows = try await social.fetchFeed(authorIds: authors)
+            publishedPostIds.formUnion(rows.map(\.id))
             let visible = SocialFeed.visiblePosts(
                 rows,
                 followingIds: Set(store.state.followingIds),
@@ -541,7 +544,7 @@ final class AccountSession {
             for row in likeRows {
                 guard let postId = JSONValue.string(row["post_id"]) else { continue }
                 likeCount[postId, default: 0] += 1
-                if JSONValue.string(row["user_id"]) == userId { liked.insert(postId) }
+                if SocialID.matches(JSONValue.string(row["user_id"]) ?? "", userId) { liked.insert(postId) }
             }
             var commentsByPost: [String: [Comment]] = [:]
             var authorIds = Set(visible.map(\.authorId))
@@ -552,7 +555,7 @@ final class AccountSession {
                 authorIds.insert(author)
                 let comment = Comment(
                     id: id,
-                    authorId: author == userId ? "me" : author,
+                    authorId: SocialID.matches(author, userId) ? "me" : SocialID.normalize(author),
                     text: JSONValue.string(row["body"]) ?? "",
                     time: SocialFeed.relativeTime(ISO8601Stamp.ms(from: row["created_at"])),
                     replyTo: JSONValue.string(row["reply_to"])
@@ -563,7 +566,7 @@ final class AccountSession {
             for profile in profiles { socialAuthors[profile.id] = profile }
             let mapped = visible.map { row -> FeedPost in
                 var post = row.asFeedPost(liked: liked.contains(row.id), likeCount: likeCount[row.id] ?? 0, comments: commentsByPost[row.id] ?? [])
-                if row.authorId == userId { post.authorId = "me" }
+                if SocialID.matches(row.authorId, userId) { post.authorId = "me" }
                 return post
             }
             socialFeed = PostPhotos.mergedFeed(
@@ -576,12 +579,25 @@ final class AccountSession {
             for id in liked { next.kudos[id] = true }
             if next.kudos != store.state.kudos { store.applyRemote(next) }
             await hydratePostPhotos(socialFeed)
+            socialError = nil
         } catch {
             socialError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
     }
 
+    /// Re-upload any local posts that never landed in `public.posts`.
+    func flushPendingPosts() async {
+        guard session?.userId != nil else { return }
+        for post in store.state.userPosts where post.authorId == "me" && !publishedPostIds.contains(post.id) {
+            await publishSocialPost(post, refresh: false)
+        }
+    }
+
     func publishSocialPost(_ post: FeedPost) async {
+        await publishSocialPost(post, refresh: true)
+    }
+
+    private func publishSocialPost(_ post: FeedPost, refresh: Bool) async {
         guard let social, let userId = session?.userId else { return }
         var imagePath = post.imagePath
         if imagePath == nil, let data = PostPhotos.localJPEGData(named: post.image), PostPhotos.looksLikeJPEG(data) {
@@ -609,7 +625,8 @@ final class AccountSession {
                 imagePath: imagePath,
                 stats: post.stats
             )
-            await refreshSocialFeed()
+            publishedPostIds.insert(post.id)
+            if refresh { await refreshSocialFeed() }
         } catch {
             socialError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
@@ -662,7 +679,13 @@ final class AccountSession {
 
     func loadPublicPosts(authorId: String) async -> [FeedPost] {
         guard let social else { return [] }
-        let rows = (try? await social.fetchPosts(authorId: authorId)) ?? []
+        let rows: [SocialPostRow]
+        do {
+            rows = try await social.fetchPosts(authorId: authorId)
+        } catch {
+            socialError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            return []
+        }
         let ids = rows.map(\.id)
         let likeRows = (try? await social.likes(postIds: ids)) ?? []
         let commentRows = (try? await social.comments(postIds: ids)) ?? []
@@ -672,7 +695,7 @@ final class AccountSession {
         for row in likeRows {
             guard let postId = JSONValue.string(row["post_id"]) else { continue }
             likeCount[postId, default: 0] += 1
-            if JSONValue.string(row["user_id"]) == me { liked.insert(postId) }
+            if let me, SocialID.matches(JSONValue.string(row["user_id"]) ?? "", me) { liked.insert(postId) }
         }
         var commentsByPost: [String: [Comment]] = [:]
         for row in commentRows {
@@ -681,7 +704,7 @@ final class AccountSession {
                   let author = JSONValue.string(row["author_id"]) else { continue }
             commentsByPost[postId, default: []].append(Comment(
                 id: id,
-                authorId: author == me ? "me" : author,
+                authorId: (me.map { SocialID.matches(author, $0) } ?? false) ? "me" : SocialID.normalize(author),
                 text: JSONValue.string(row["body"]) ?? "",
                 time: SocialFeed.relativeTime(ISO8601Stamp.ms(from: row["created_at"])),
                 replyTo: JSONValue.string(row["reply_to"])
@@ -689,12 +712,13 @@ final class AccountSession {
         }
         var posts = rows.map { row -> FeedPost in
             var post = row.asFeedPost(liked: liked.contains(row.id), likeCount: likeCount[row.id] ?? 0, comments: commentsByPost[row.id] ?? [])
-            if row.authorId == me { post.authorId = "me" }
+            if let me, SocialID.matches(row.authorId, me) { post.authorId = "me" }
             return PostPhotos.resolved(post, local: store.state.userPosts.first { $0.id == post.id })
         }
+        let viewingSelf = me.map { SocialID.matches(authorId, $0) } ?? false
         posts = ProfileContent.publicPosts(
             social: posts,
-            authorId: authorId == me ? "me" : authorId,
+            authorId: viewingSelf ? "me" : SocialID.normalize(authorId),
             hidden: store.state.hiddenPostIds,
             blocked: store.state.blockedAuthorIds
         )

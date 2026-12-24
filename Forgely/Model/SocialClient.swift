@@ -16,7 +16,7 @@ struct PublicProfile: Equatable, Hashable, Identifiable, Codable {
     static func parse(_ row: [String: Any]) -> PublicProfile? {
         guard let id = JSONValue.string(row["id"]), !id.isEmpty else { return nil }
         return PublicProfile(
-            id: id,
+            id: SocialID.normalize(id),
             handle: Username.normalize(JSONValue.string(row["handle"]) ?? ""),
             displayName: JSONValue.string(row["display_name"]) ?? "",
             bio: JSONValue.string(row["bio"]) ?? "",
@@ -42,7 +42,7 @@ struct SocialPostRow: Equatable {
         guard let id = JSONValue.string(row["id"]), let author = JSONValue.string(row["author_id"]) else { return nil }
         return SocialPostRow(
             id: id,
-            authorId: author,
+            authorId: SocialID.normalize(author),
             body: JSONValue.string(row["body"]) ?? "",
             tag: JSONValue.string(row["tag"]),
             programId: JSONValue.string(row["program_id"]),
@@ -86,6 +86,24 @@ struct SocialPostRow: Equatable {
     }
 }
 
+enum SocialID {
+    /// Supabase UUIDs can arrive in mixed case. Compare and query them in lowercase.
+    static func normalize(_ value: String) -> String {
+        value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    static func matches(_ lhs: String, _ rhs: String) -> Bool {
+        normalize(lhs) == normalize(rhs)
+    }
+
+    /// PostgREST `in.()` values. Quote each id so UUID hyphens stay intact.
+    static func inFilter(_ ids: [String]) -> String {
+        let unique = Array(Set(ids.map(normalize).filter { !$0.isEmpty })).sorted()
+        let quoted = unique.map { "\"\($0)\"" }.joined(separator: ",")
+        return "in.(\(quoted))"
+    }
+}
+
 enum SocialFeed {
     static func visiblePosts(
         _ posts: [SocialPostRow],
@@ -94,11 +112,15 @@ enum SocialFeed {
         hidden: [String] = [],
         blocked: [String] = []
     ) -> [SocialPostRow] {
-        posts
+        let following = Set(followingIds.map(SocialID.normalize))
+        let me = myId.map(SocialID.normalize)
+        let hiddenSet = Set(hidden)
+        let blockedSet = Set(blocked.map(SocialID.normalize))
+        return posts
             .filter { row in
-                if hidden.contains(row.id) || blocked.contains(row.authorId) { return false }
-                if let myId, row.authorId == myId { return true }
-                return followingIds.contains(row.authorId)
+                if hiddenSet.contains(row.id) || blockedSet.contains(SocialID.normalize(row.authorId)) { return false }
+                if let me, SocialID.matches(row.authorId, me) { return true }
+                return following.contains(SocialID.normalize(row.authorId))
             }
             .sorted { $0.createdAt > $1.createdAt }
     }
@@ -140,32 +162,31 @@ final class SocialClient: @unchecked Sendable {
     func publicProfile(id: String) async throws -> PublicProfile? {
         let rows = try await rest.select(
             table: "public_profiles",
-            query: ["id": "eq.\(id)", "select": "id,handle,display_name,bio,is_creator"],
+            query: ["id": "eq.\(SocialID.normalize(id))", "select": "id,handle,display_name,bio,is_creator"],
             allowAnonymous: true
         )
         return rows.first.flatMap(PublicProfile.parse)
     }
 
     func publicProfiles(ids: [String]) async throws -> [PublicProfile] {
-        let unique = Array(Set(ids.filter { !$0.isEmpty }))
+        let unique = Array(Set(ids.map(SocialID.normalize).filter { !$0.isEmpty }))
         guard !unique.isEmpty else { return [] }
-        let list = unique.joined(separator: ",")
         let rows = try await rest.select(
             table: "public_profiles",
-            query: ["id": "in.(\(list))", "select": "id,handle,display_name,bio,is_creator"],
+            query: ["id": SocialID.inFilter(unique), "select": "id,handle,display_name,bio,is_creator"],
             allowAnonymous: true
         )
         return rows.compactMap(PublicProfile.parse)
     }
 
     func followingIds(userId: String) async throws -> [String] {
-        let rows = try await rest.select(table: "follows", query: ["follower_id": "eq.\(userId)", "select": "following_id"])
-        return rows.compactMap { JSONValue.string($0["following_id"]) }
+        let rows = try await rest.select(table: "follows", query: ["follower_id": "eq.\(SocialID.normalize(userId))", "select": "following_id"])
+        return rows.compactMap { JSONValue.string($0["following_id"]).map(SocialID.normalize) }
     }
 
     func followerIds(userId: String) async throws -> [String] {
-        let rows = try await rest.select(table: "follows", query: ["following_id": "eq.\(userId)", "select": "follower_id"])
-        return rows.compactMap { JSONValue.string($0["follower_id"]) }
+        let rows = try await rest.select(table: "follows", query: ["following_id": "eq.\(SocialID.normalize(userId))", "select": "follower_id"])
+        return rows.compactMap { JSONValue.string($0["follower_id"]).map(SocialID.normalize) }
     }
 
     /// Live follower and following totals from `public.follows`.
@@ -176,20 +197,41 @@ final class SocialClient: @unchecked Sendable {
     }
 
     func follow(followerId: String, followingId: String) async throws {
-        try await rest.insert(table: "follows", rows: [["follower_id": followerId, "following_id": followingId]])
+        try await rest.insert(table: "follows", rows: [["follower_id": SocialID.normalize(followerId), "following_id": SocialID.normalize(followingId)]])
     }
 
     func unfollow(followerId: String, followingId: String) async throws {
         try await rest.delete(table: "follows", query: [
-            "follower_id": "eq.\(followerId)",
-            "following_id": "eq.\(followingId)"
+            "follower_id": "eq.\(SocialID.normalize(followerId))",
+            "following_id": "eq.\(SocialID.normalize(followingId))"
         ])
     }
 
+    func ensureProfile(userId: String) async throws {
+        try await rest.upsert(table: "profiles", rows: [["id": SocialID.normalize(userId)]], onConflict: "id")
+    }
+
     func publishPost(id: String, authorId: String, body: String, tag: String?, programId: String?, imagePath: String? = nil, stats: [StatPair]? = nil) async throws {
+        let author = SocialID.normalize(authorId)
+        _ = try? await rest.rpc("ensure_own_profile", args: [:])
+        try? await ensureProfile(userId: author)
+        var rpcArgs: [String: Any] = [
+            "post_id": id,
+            "post_body": body,
+            "post_tag": (tag?.isEmpty == false ? tag! : NSNull()),
+            "post_program_id": (programId?.isEmpty == false ? programId! : NSNull()),
+            "post_image_path": (imagePath?.isEmpty == false ? imagePath! : NSNull()),
+            "post_workout_summary": NSNull()
+        ]
+        if let stats, !stats.isEmpty {
+            rpcArgs["post_workout_summary"] = ["stats": stats.map { ["label": $0.label, "value": $0.value] }]
+        }
+        if (try? await rest.rpc("publish_feed_post", args: rpcArgs)) != nil {
+            return
+        }
         var row: [String: Any] = [
             "id": id,
-            "author_id": authorId,
+            "author_id": author,
             "body": body,
             "created_at": ISO8601Stamp.string(fromMs: Date().timeIntervalSince1970 * 1000),
             "updated_at": ISO8601Stamp.string(fromMs: Date().timeIntervalSince1970 * 1000)
@@ -201,43 +243,62 @@ final class SocialClient: @unchecked Sendable {
             row["workout_summary"] = ["stats": stats.map { ["label": $0.label, "value": $0.value] }]
         }
         do {
-            try await rest.upsert(table: "posts", rows: [row], onConflict: "id")
+            try await writePost(row)
         } catch let error as RESTError {
-            guard case .server(let message) = error, PostPhotos.missingSchema(message), row["image_path"] != nil || row["workout_summary"] != nil else {
+            guard case .server(let message) = error, row["image_path"] != nil, PostPhotos.missingSchema(message) || message.lowercased().contains("image_path") else {
                 throw error
             }
             row.removeValue(forKey: "image_path")
+            try await writePost(row)
+        }
+    }
+
+    private func writePost(_ row: [String: Any]) async throws {
+        do {
+            try await rest.insert(table: "posts", rows: [row])
+        } catch let error as RESTError {
+            let message: String
+            if case .server(let text) = error { message = text.lowercased() } else { throw error }
+            if PostPhotos.missingSchema(message) { throw error }
+            if message.contains("duplicate") || message.contains("23505") || message.contains("already exists") {
+                try await rest.upsert(table: "posts", rows: [row], onConflict: "id")
+                return
+            }
+            // Upsert can fail when UPDATE RLS is stricter than INSERT. Try it only after insert.
             try await rest.upsert(table: "posts", rows: [row], onConflict: "id")
         }
     }
 
     func deletePost(id: String, authorId: String) async throws {
-        try await rest.delete(table: "posts", query: ["id": "eq.\(id)", "author_id": "eq.\(authorId)"])
+        try await rest.delete(table: "posts", query: ["id": "eq.\(id)", "author_id": "eq.\(SocialID.normalize(authorId))"])
     }
 
     func fetchFeed(authorIds: [String]) async throws -> [SocialPostRow] {
-        let unique = Array(Set(authorIds.filter { !$0.isEmpty }))
+        let unique = Array(Set(authorIds.map(SocialID.normalize).filter { !$0.isEmpty }))
         guard !unique.isEmpty else { return [] }
-        let list = unique.joined(separator: ",")
+        let filter = SocialID.inFilter(unique)
         do {
             let rows = try await rest.select(
                 table: "posts",
                 query: [
-                    "author_id": "in.(\(list))",
+                    "author_id": filter,
                     "select": "id,author_id,body,tag,program_id,created_at,image_path,workout_summary",
                     "order": "created_at.desc"
-                ]
+                ],
+                allowAnonymous: true
             )
             return rows.compactMap(SocialPostRow.parse)
-        } catch let error as RESTError {
-            guard case .server(let message) = error, PostPhotos.missingSchema(message) else { throw error }
+        } catch {
+            // Existing projects may not have image_path yet. Fall back to the Phase 1 columns
+            // so Feed and public profiles still load posts.
             let rows = try await rest.select(
                 table: "posts",
                 query: [
-                    "author_id": "in.(\(list))",
+                    "author_id": filter,
                     "select": "id,author_id,body,tag,program_id,created_at",
                     "order": "created_at.desc"
-                ]
+                ],
+                allowAnonymous: true
             )
             return rows.compactMap(SocialPostRow.parse)
         }
@@ -277,7 +338,7 @@ final class SocialClient: @unchecked Sendable {
     func likes(postIds: [String]) async throws -> [[String: Any]] {
         let unique = Array(Set(postIds.filter { !$0.isEmpty }))
         guard !unique.isEmpty else { return [] }
-        return try await rest.select(table: "post_likes", query: ["post_id": "in.(\(unique.joined(separator: ",")))", "select": "post_id,user_id"])
+        return try await rest.select(table: "post_likes", query: ["post_id": SocialID.inFilter(unique), "select": "post_id,user_id"], allowAnonymous: true)
     }
 
     func addComment(id: String, postId: String, authorId: String, body: String, replyTo: String?) async throws {
@@ -297,10 +358,11 @@ final class SocialClient: @unchecked Sendable {
         return try await rest.select(
             table: "post_comments",
             query: [
-                "post_id": "in.(\(unique.joined(separator: ",")))",
+                "post_id": SocialID.inFilter(unique),
                 "select": "id,post_id,author_id,body,reply_to,created_at",
                 "order": "created_at.asc"
-            ]
+            ],
+            allowAnonymous: true
         )
     }
 }

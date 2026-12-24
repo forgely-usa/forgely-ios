@@ -246,7 +246,7 @@ final class SupabaseAuthClient: @unchecked Sendable {
             expiresAt = Date().addingTimeInterval(expiresIn)
         }
         let user = json["user"] as? [String: Any]
-        let userId = (user?["id"] as? String) ?? (json["user_id"] as? String) ?? ""
+        let userId = SocialID.normalize((user?["id"] as? String) ?? (json["user_id"] as? String) ?? "")
         let email = user?["email"] as? String
         guard !userId.isEmpty else { return nil }
         return AuthSession(

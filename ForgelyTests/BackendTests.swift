@@ -902,6 +902,12 @@ final class SocialTests: XCTestCase {
         let stranger = SocialPostRow(id: "p4", authorId: "user-9", body: "Nope", tag: "note", programId: nil, createdAt: 300)
         let visible = SocialFeed.visiblePosts([older, newer, mine, stranger], followingIds: ["user-2", "user-3"], myId: "user-1")
         XCTAssertEqual(visible.map(\.id), ["p2", "p3", "p1"])
+        let cased = SocialFeed.visiblePosts(
+            [SocialPostRow(id: "p5", authorId: "USER-2", body: "Case", tag: "note", programId: nil, createdAt: 50)],
+            followingIds: ["user-2"],
+            myId: "user-1"
+        )
+        XCTAssertEqual(cased.map(\.id), ["p5"])
         let parsed = SocialPostRow.parse([
             "id": "p2",
             "author_id": "user-3",

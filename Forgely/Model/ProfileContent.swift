@@ -93,7 +93,7 @@ enum ProfileContent {
 
     static func publicPosts(social: [FeedPost], authorId: String, hidden: [String], blocked: [String]) -> [FeedPost] {
         social.filter { post in
-            post.authorId == authorId && !hidden.contains(post.id) && !blocked.contains(post.authorId)
+            SocialID.matches(post.authorId, authorId) && !hidden.contains(post.id) && !blocked.contains(where: { SocialID.matches($0, post.authorId) })
         }
     }
 

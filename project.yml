@@ -25,6 +25,9 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true
+        LSApplicationQueriesSchemes:
+          - instagram-stories
+        FACEBOOK_APP_ID: ""
         UILaunchScreen:
           UIColorName: LaunchBackground
           UIImageName: LaunchLogo

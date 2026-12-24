@@ -64,6 +64,7 @@ struct ProgramDetailView: View {
     @Environment(AccountSession.self) private var account
     @Environment(\.theme) private var theme
     var programId: String
+    @State private var shareLaunch: ShareCardLaunch?
 
     var body: some View {
         let state = store.state
@@ -72,6 +73,7 @@ struct ProgramDetailView: View {
                 let creator = account.person(for: program.creatorId)
                 let owned = state.ownedIds.contains(program.id) || Logic.isMine(state, program.id) || program.price == 0
                 let active = state.activeProgramId == program.id
+                let loggedHere = Logic.loggedSessions(state.logs, programId: program.id) > 0
                 CoverView(program: program, height: 180)
                 Text(program.tagline).font(Fonts.display(22)).foregroundStyle(theme.ink)
                 Button {
@@ -100,6 +102,9 @@ struct ProgramDetailView: View {
                 .card(padding: 14)
                 if active {
                     Button("Open today") { router.reset(to: .today) }.buttonStyle(.primaryFull)
+                    Button("Share Recap") { shareLaunch = ShareCardLaunch(kind: .recap) }
+                        .buttonStyle(.ghostFull)
+                        .accessibilityIdentifier("shareProgramRecapDetail")
                 } else if owned {
                     Button(state.activeProgramId != nil ? "Switch to this program" : "Start program") {
                         guard account.allow(.startProgram) else { return }
@@ -109,6 +114,11 @@ struct ProgramDetailView: View {
                     }
                     .buttonStyle(.primaryFull)
                     .accessibilityIdentifier("startProgram")
+                    if loggedHere {
+                        Button("Share Recap") { shareLaunch = ShareCardLaunch(kind: .recap) }
+                            .buttonStyle(.ghostFull)
+                            .accessibilityIdentifier("shareCompletedProgramRecap")
+                    }
                 } else {
                     Button("Buy · \(Logic.usd(program.price))") { router.push(.checkout(program.id)) }.buttonStyle(.primaryFull)
                     if program.freePreview == true { Fine("Week 1 is a free preview.") }
@@ -153,6 +163,7 @@ struct ProgramDetailView: View {
         }
         .navigationTitle("Program")
         .navigationBarTitleDisplayMode(.inline)
+        .shareCardSheet($shareLaunch)
         .toolbar {
             if let program = Logic.getProgram(store.state, programId), !Logic.isMine(store.state, program.id) {
                 ToolbarItem(placement: .topBarTrailing) {

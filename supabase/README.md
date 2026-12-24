@@ -21,6 +21,7 @@ Do **not** copy the `service_role` or `sb_secret_...` key into the iOS app or Co
 3. Click **Run**. The script is idempotent, so running it again is safe.
 4. Open a new query, paste [`migrations/20261224000001_phase1_social.sql`](migrations/20261224000001_phase1_social.sql), and run it. That follow-up is also idempotent.
 5. Open a new query, paste [`migrations/20261224000002_feed_photos_profile.sql`](migrations/20261224000002_feed_photos_profile.sql), and run it. That adds feed photo storage, `posts.image_path`, `profiles.share_stats`, and `public_profile_stats`. It is also idempotent.
+6. Open a new query, paste [`migrations/20261224000003_follow_profile.sql`](migrations/20261224000003_follow_profile.sql), and run it. That lets Follow create the signed-in user's `profiles` row before inserting into `follows`, so the first follow works even if a full cloud sync has not finished. It is also idempotent.
 
 You should see tables: `profiles`, `programs`, `workout_logs`, `cardio_logs`, `exercise_orders`, `body_metrics`, `entitlements`, `follows`, `posts`, `post_likes`, `post_comments`. You should also see the `public_profiles` view, the `post-photos` Storage bucket, and the `is_username_available` / `search_users` / `public_profile_stats` functions.
 

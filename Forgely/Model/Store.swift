@@ -308,10 +308,13 @@ final class AppStore {
 
     func toggleKudos(_ postId: String) { state.kudos[postId] = !(state.kudos[postId] ?? false) }
 
-    func addComment(_ postId: String, _ text: String, replyTo: String? = nil) {
+    @discardableResult
+    func addComment(_ postId: String, _ text: String, replyTo: String? = nil, id: String? = nil) -> Comment? {
         let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !body.isEmpty else { return }
-        state.extraComments[postId, default: []].append(Comment(id: Logic.uid("c"), authorId: "me", text: body, time: "Just now", replyTo: replyTo))
+        guard !body.isEmpty else { return nil }
+        let comment = Comment(id: id ?? Logic.uid("c"), authorId: "me", text: body, time: "Just now", replyTo: replyTo)
+        state.extraComments[postId, default: []].append(comment)
+        return comment
     }
 
     func hidePost(_ postId: String) { if !state.hiddenPostIds.contains(postId) { state.hiddenPostIds.append(postId) } }

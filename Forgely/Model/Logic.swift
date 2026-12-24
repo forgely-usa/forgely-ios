@@ -657,8 +657,9 @@ enum Logic {
     static func orderKey(_ programId: String, _ slot: Int) -> String { "\(programId):\(slot)" }
 
     /// Saved lift order for a session. Unknown ids are dropped and new lifts stay at the end.
+    /// Superset partners stay next to each other, with A before B.
     static func orderedExercises(_ day: TrainingDay, _ ids: [String]?) -> [Exercise] {
-        guard let ids, !ids.isEmpty else { return day.exercises }
+        guard let ids, !ids.isEmpty else { return keepSupersetsTogether(day.exercises) }
         var remaining = day.exercises
         var result: [Exercise] = []
         for id in ids {
@@ -667,7 +668,114 @@ enum Logic {
             }
         }
         result.append(contentsOf: remaining)
+        return keepSupersetsTogether(result)
+    }
+
+    struct SessionLift: Hashable, Identifiable {
+        var exercise: Exercise
+        /// Index in the flattened session list, used by set logging and the rest timer.
+        var exerciseIndex: Int
+        /// `1`, `2A`, or `2B`.
+        var label: String
+        var id: String { exercise.id }
+    }
+
+    /// One numbered slot in a session. A standalone lift is one slot; a superset is one slot with A and B.
+    struct SessionSlot: Hashable, Identifiable {
+        var number: Int
+        var lifts: [SessionLift]
+        var id: String { lifts.map(\.id).joined(separator: "+") }
+        var isSuperset: Bool { lifts.count > 1 }
+    }
+
+    /// Groups a session into numbered slots (`1`, `2A`/`2B`, `3`).
+    static func sessionSlots(_ exercises: [Exercise]) -> [SessionSlot] {
+        let grouped = keepSupersetsTogether(exercises)
+        var slots: [SessionSlot] = []
+        var index = 0
+        var number = 1
+        while index < grouped.count {
+            let current = grouped[index]
+            if let groupId = current.supersetId, !groupId.isEmpty,
+               index + 1 < grouped.count,
+               grouped[index + 1].supersetId == groupId {
+                let first = SessionLift(exercise: grouped[index], exerciseIndex: index, label: "\(number)A")
+                let second = SessionLift(exercise: grouped[index + 1], exerciseIndex: index + 1, label: "\(number)B")
+                slots.append(SessionSlot(number: number, lifts: [first, second]))
+                index += 2
+            } else {
+                slots.append(SessionSlot(number: number, lifts: [
+                    SessionLift(exercise: current, exerciseIndex: index, label: "\(number)")
+                ]))
+                index += 1
+            }
+            number += 1
+        }
+        return slots
+    }
+
+    /// Slot labels for the program builder, one pair per draft lift.
+    static func draftSlotLabels(_ exercises: [DraftExercise]) -> [(a: String, b: String?)] {
+        exercises.enumerated().map { index, exercise in
+            let number = index + 1
+            if exercise.isSupersetOn { return ("\(number)A", "\(number)B") }
+            return ("\(number)", nil)
+        }
+    }
+
+    /// Tester-style preview: `3×8`, then `2A` / `2B` names.
+    static func sessionPreviewLines(_ exercises: [Exercise]) -> [String] {
+        sessionSlots(exercises).flatMap { slot -> [String] in
+            if slot.isSuperset, let lead = slot.lifts.first {
+                var lines = ["\(lead.exercise.sets)×\(lead.exercise.reps)"]
+                lines.append(contentsOf: slot.lifts.map { "\($0.label) \($0.exercise.name)" })
+                return lines
+            }
+            guard let lift = slot.lifts.first else { return [] }
+            return ["\(lift.label) \(lift.exercise.name)"]
+        }
+    }
+
+    /// Compact names for a week row, keeping `2A` / `2B` when a slot is a superset.
+    static func sessionNameSummary(_ exercises: [Exercise], limit: Int = 3) -> String {
+        let names = sessionSlots(exercises).flatMap { slot in
+            slot.lifts.map { "\($0.label) \($0.exercise.name)" }
+        }
+        return names.prefix(limit).joined(separator: ", ")
+    }
+
+    /// Moves a whole slot, so a superset pair stays together.
+    static func moveSessionSlot(_ exercises: [Exercise], slotIndex: Int, delta: Int) -> [Exercise] {
+        var slots = sessionSlots(exercises)
+        let other = slotIndex + delta
+        guard slots.indices.contains(slotIndex), slots.indices.contains(other) else { return keepSupersetsTogether(exercises) }
+        slots.swapAt(slotIndex, other)
+        return slots.flatMap { $0.lifts.map(\.exercise) }
+    }
+
+    /// Pulls each B movement next to its A, and puts A first.
+    static func keepSupersetsTogether(_ exercises: [Exercise]) -> [Exercise] {
+        var remaining = exercises
+        var result: [Exercise] = []
+        while !remaining.isEmpty {
+            var next = remaining.removeFirst()
+            guard let groupId = next.supersetId, !groupId.isEmpty,
+                  let partnerIndex = remaining.firstIndex(where: { $0.supersetId == groupId }) else {
+                result.append(next)
+                continue
+            }
+            var partner = remaining.remove(at: partnerIndex)
+            if supersetRank(partner) < supersetRank(next) {
+                swap(&next, &partner)
+            }
+            result.append(next)
+            result.append(partner)
+        }
         return result
+    }
+
+    private static func supersetRank(_ exercise: Exercise) -> Int {
+        (exercise.supersetRole ?? "").uppercased() == "B" ? 1 : 0
     }
 
     static func nextTrainingWeekday(_ program: Program, from weekday: Int, _ profile: Profile) -> Int {

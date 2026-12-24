@@ -126,13 +126,20 @@ struct ProgramDetailView: View {
                 ForEach(0..<7, id: \.self) { index in
                     let slot = Logic.trainingSlot(program, weekday: index, state.profile) ?? index
                     let day = program.days[min(slot, program.days.count - 1)]
-                    HStack {
-                        Text(WEEKDAY_SHORT[index]).font(.system(size: 13, weight: .bold)).foregroundStyle(theme.gold).frame(width: 40, alignment: .leading)
-                        VStack(alignment: .leading) {
-                            Text(day.name).foregroundStyle(theme.ink)
-                            Text(day.exercises.isEmpty ? day.focus : day.exercises.map(\.name).prefix(3).joined(separator: ", ")).font(.system(size: 13)).foregroundStyle(theme.muted).lineLimit(2)
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text(WEEKDAY_SHORT[index]).font(.system(size: 13, weight: .bold)).foregroundStyle(theme.gold).frame(width: 40, alignment: .leading)
+                            VStack(alignment: .leading) {
+                                Text(day.name).foregroundStyle(theme.ink)
+                                Text(day.exercises.isEmpty ? day.focus : Logic.sessionNameSummary(day.exercises, limit: 6)).font(.system(size: 13)).foregroundStyle(theme.muted).lineLimit(2)
+                            }
+                            Spacer()
                         }
-                        Spacer()
+                        if !day.exercises.isEmpty {
+                            ForEach(Logic.sessionSlots(day.exercises)) { slot in
+                                SessionSlotPreview(slot: slot, compact: true)
+                            }
+                        }
                     }
                     .padding(.vertical, 4)
                 }

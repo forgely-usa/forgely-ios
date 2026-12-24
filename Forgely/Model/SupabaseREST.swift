@@ -104,7 +104,11 @@ final class SupabaseRESTClient: @unchecked Sendable {
         let response = try await send(request, allowAnonymous: allowAnonymous)
         if response.status == 401 { throw RESTError.unauthorized }
         guard response.isSuccess else { throw RESTError.server(text(response.body) ?? "Could not load \(table).") }
-        return (try? JSONSerialization.jsonObject(with: response.body)) as? [[String: Any]] ?? []
+        if response.body.isEmpty { return [] }
+        guard let rows = (try? JSONSerialization.jsonObject(with: response.body)) as? [[String: Any]] else {
+            throw RESTError.server("Could not read \(table).")
+        }
+        return rows
     }
 
     func upsert(table: String, rows: [[String: Any]], onConflict: String) async throws {

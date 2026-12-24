@@ -460,6 +460,7 @@ private struct RestBanner: View {
 struct CelebrationView: View {
     @Environment(AppStore.self) private var store
     @Environment(Router.self) private var router
+    @Environment(AccountSession.self) private var account
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
     var celebration: Celebration
@@ -489,6 +490,7 @@ struct CelebrationView: View {
                 post.image = photoName
                 store.addPost(post)
                 store.notify("Shared to the program feed.")
+                Task { await account.publishSocialPost(post) }
                 store.celebration = nil
                 router.go(.feed)
             }
@@ -502,7 +504,7 @@ struct CelebrationView: View {
         .onChange(of: photoItem) { _, picked in
             guard let picked else { return }
             Task {
-                guard let data = try? await picked.loadTransferable(type: Data.self),
+                guard let data = await PhotoImport.data(from: picked),
                       let name = LocalImages.saveJPEG(data, maxPixel: 1600) else { return }
                 await MainActor.run {
                     if let old = photoName { MediaFiles.delete(old) }

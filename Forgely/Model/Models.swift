@@ -177,6 +177,8 @@ struct FeedPost: Codable, Hashable, Identifiable {
     var kudos: Int
     var stats: [StatPair]?
     var image: String?
+    /// Storage object path (`{userId}/{postId}.jpg`) when the photo is in the cloud.
+    var imagePath: String? = nil
     var comments: [Comment]
 }
 
@@ -352,6 +354,8 @@ struct Profile: Codable, Hashable {
     var allergies: [String] = []
     var bio = ""
     var photosPrivate = true
+    /// When false, public profiles hide PRs, recent activity, and session counts.
+    var shareStats = true
     var gender: Gender = BodyDefaults.gender
     var units: Units = BodyDefaults.units
     var heightCm: Double = BodyDefaults.heightCm
@@ -380,6 +384,7 @@ struct Profile: Codable, Hashable {
         allergies = c.value(.allergies, d.allergies)
         bio = c.value(.bio, d.bio)
         photosPrivate = c.value(.photosPrivate, d.photosPrivate)
+        shareStats = c.value(.shareStats, d.shareStats)
         gender = c.value(.gender, d.gender)
         units = c.value(.units, d.units)
         heightCm = c.value(.heightCm, d.heightCm)

@@ -144,6 +144,7 @@ final class CloudSyncEngine: @unchecked Sendable {
         if let allergies = extra["allergies"] as? [String] { state.profile.allergies = allergies }
         if let role = (extra["role"] as? String).flatMap(Role.init(rawValue:)) { state.profile.role = role }
         if let body = extra["bodyStatsSet"] as? Bool { state.profile.bodyStatsSet = body || state.profile.bodyStatsSet }
+        if let share = extra["shareStats"] as? Bool { state.profile.shareStats = share }
         AppState.reconcileIdentity(&state.profile, &state.creator)
     }
 
@@ -154,6 +155,12 @@ final class CloudSyncEngine: @unchecked Sendable {
             try await rest.upsert(table: "profiles", rows: [row], onConflict: "id")
         } catch let error as RESTError {
             let handle = row["handle"] as? String
+            if case .server(let message) = error, PostPhotos.missingSchema(message), row["share_stats"] != nil {
+                var retry = row
+                retry.removeValue(forKey: "share_stats")
+                try await rest.upsert(table: "profiles", rows: [retry], onConflict: "id")
+                return
+            }
             guard case .server(let message) = error, Self.isHandleConflict(message), let handle, !handle.isEmpty else {
                 throw error
             }

@@ -153,6 +153,9 @@ struct PublicLifterView: View {
     var userId: String
     @State private var profile: PublicProfile?
     @State private var posts: [FeedPost] = []
+    @State private var programs: [Program] = []
+    @State private var stats = PublicProfileStats.hidden
+    @State private var tab: ProfileTab = .posts
 
     var body: some View {
         let live = account.socialAuthors[userId] ?? profile
@@ -168,11 +171,7 @@ struct PublicLifterView: View {
                     if !live.bio.isEmpty {
                         Text(live.bio).foregroundStyle(theme.muted).multilineTextAlignment(.center)
                     }
-                    HStack {
-                        StatTile(value: "\(live.followerCount)", label: "Followers")
-                        StatTile(value: "\(live.followingCount)", label: "Following")
-                    }
-                    .card(padding: 14)
+                    FollowCountsRow(followers: live.followerCount, following: live.followingCount)
                     if live.isFollowing {
                         Button("Following") {
                             Task { await account.toggleFollow(userId) }
@@ -186,13 +185,14 @@ struct PublicLifterView: View {
                     }
                 }
                 .frame(maxWidth: .infinity)
-                SectionHead("Posts")
-                if posts.isEmpty { Fine("No public posts yet.") }
-                ForEach(posts) { post in PostCard(post: post) }
-                let programs = Logic.programsForPerson(userId, store.state)
-                if !programs.isEmpty {
-                    SectionHead("Programs")
-                    ForEach(programs) { program in ProgramCard(program: program) }
+                ProfileTabBar(selection: $tab)
+                switch tab {
+                case .posts:
+                    ProfilePostsTab(posts: posts, emptyMessage: "No public posts yet.")
+                case .stats:
+                    PublicStatsTab(stats: stats)
+                case .programs:
+                    ProfileProgramsTab(programs: programs, emptyMessage: "No public programs yet.")
                 }
             } else {
                 Fine("Loading profile…")
@@ -201,16 +201,74 @@ struct PublicLifterView: View {
         .navigationTitle(live?.shownName ?? "Lifter")
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
+        .onChange(of: account.socialAuthors[userId]?.followerCount) { _, _ in
+            if let live = account.socialAuthors[userId] { profile = live }
+        }
     }
 
     private func load() async {
         profile = await account.loadPublicProfile(userId)
-        guard let social = account.social else { return }
-        let rows = (try? await social.fetchPosts(authorId: userId)) ?? []
-        posts = rows.map { row in
-            var post = row.asFeedPost(liked: store.state.kudos[row.id] == true, likeCount: 0, comments: [])
-            if row.authorId == account.session?.userId { post.authorId = "me" }
-            return post
+        posts = await account.loadPublicPosts(authorId: userId)
+        let live = account.socialAuthors[userId] ?? profile
+        programs = await account.loadPublicPrograms(ownerId: userId, ownerName: live?.shownName ?? "Lifter", isCreator: live?.isCreator ?? false)
+        stats = await account.loadPublicStats(userId: userId)
+    }
+}
+
+struct PublicStatsTab: View {
+    @Environment(\.theme) private var theme
+    var stats: PublicProfileStats
+
+    var body: some View {
+        if !stats.shared {
+            EmptyStateView(title: "Stats are private", message: "This lifter is not sharing PRs or recent activity.")
+                .card()
+        } else {
+            HStack {
+                StatTile(value: "\(stats.sessions)", label: "Sessions")
+                StatTile(value: "\(stats.cardio)", label: "Cardio")
+                StatTile(value: "\(stats.prs.count)", label: "PRs")
+            }
+            .card(padding: 14)
+            SectionHead("Personal records")
+            if stats.prs.isEmpty {
+                Fine("No shared records yet.")
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(stats.prs) { pr in
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text(pr.exercise).foregroundStyle(theme.ink).font(.system(size: 16, weight: .semibold))
+                                Text(pr.detail).font(.system(size: 13)).foregroundStyle(theme.muted)
+                            }
+                            Spacer()
+                            Text(Logic.loadLine(pr.weight, pr.reps)).font(.system(size: 15, weight: .bold)).foregroundStyle(theme.accent2)
+                        }
+                        .padding(.vertical, 10)
+                        .overlay(alignment: .bottom) { Rectangle().fill(theme.line).frame(height: 1) }
+                    }
+                }
+                .card(padding: 14)
+            }
+            SectionHead("Recent activity")
+            if stats.activity.isEmpty {
+                Fine("No shared activity yet.")
+            }
+            ForEach(stats.activity) { item in
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.title).font(.system(size: 16, weight: .semibold)).foregroundStyle(theme.ink)
+                        if !item.detail.isEmpty {
+                            Text(item.detail).font(.system(size: 13)).foregroundStyle(theme.muted)
+                        }
+                    }
+                    Spacer()
+                    Text(item.kind == "cardio" ? "Cardio" : "Session")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(theme.accent2)
+                }
+                .card(padding: 12)
+            }
         }
     }
 }

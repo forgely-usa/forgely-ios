@@ -543,7 +543,7 @@ final class CloudSyncTests: XCTestCase {
         let snap = CloudSync.snapshot(from: state, userId: "user-1")
 
         let profile = snap.profile!.json(userId: "user-1")
-        for key in ["id", "handle", "display_name", "bio", "height_cm", "weight_kg", "gender", "experience", "goals", "equipment", "weekly_frequency", "is_creator", "accent", "appearance", "active_program_id", "current_week", "week_schedule", "week_anchor", "diet", "units", "photos_private", "onboarded", "updated_at"] {
+        for key in ["id", "handle", "display_name", "bio", "height_cm", "weight_kg", "gender", "experience", "goals", "equipment", "weekly_frequency", "is_creator", "accent", "appearance", "active_program_id", "current_week", "week_schedule", "week_anchor", "diet", "units", "photos_private", "share_stats", "onboarded", "updated_at"] {
             XCTAssertNotNil(profile[key], "profiles payload missing \(key)")
         }
         XCTAssertTrue(JSONSerialization.isValidJSONObject(profile))
@@ -902,6 +902,12 @@ final class SocialTests: XCTestCase {
         let stranger = SocialPostRow(id: "p4", authorId: "user-9", body: "Nope", tag: "note", programId: nil, createdAt: 300)
         let visible = SocialFeed.visiblePosts([older, newer, mine, stranger], followingIds: ["user-2", "user-3"], myId: "user-1")
         XCTAssertEqual(visible.map(\.id), ["p2", "p3", "p1"])
+        let cased = SocialFeed.visiblePosts(
+            [SocialPostRow(id: "p5", authorId: "USER-2", body: "Case", tag: "note", programId: nil, createdAt: 50)],
+            followingIds: ["user-2"],
+            myId: "user-1"
+        )
+        XCTAssertEqual(cased.map(\.id), ["p5"])
         let parsed = SocialPostRow.parse([
             "id": "p2",
             "author_id": "user-3",

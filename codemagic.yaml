@@ -30,6 +30,9 @@ workflows:
       ios_signing:
         distribution_type: app_store
         bundle_identifier: com.forgely.app
+      # Injects SUPABASE_URL and SUPABASE_ANON_KEY from the Codemagic variable group.
+      groups:
+        - supabase
       # Optional: add a Codemagic variable group named "forgely_signing" that holds
       # CERTIFICATE_PRIVATE_KEY, used only by the CLI signing fallback.
       # groups:

@@ -167,6 +167,19 @@ final class SupabaseRESTClient: @unchecked Sendable {
         guard response.isSuccess else { throw RESTError.server(text(response.body) ?? "Could not delete from \(table).") }
     }
 
+    func update(table: String, query: [String: String], values: [String: Any]) async throws {
+        let session = try await auth.validSession()
+        var components = URLComponents(url: config.restBase.appendingPathComponent(table), resolvingAgainstBaseURL: false)!
+        components.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }
+        var headers = auth.restHeaders(accessToken: session.accessToken)
+        headers["Prefer"] = "return=minimal"
+        let body = try JSONSerialization.data(withJSONObject: values)
+        let request = HTTPRequest(method: "PATCH", url: components.url!, headers: headers, body: body)
+        let response = try await send(request)
+        if response.status == 401 { throw RESTError.unauthorized }
+        guard response.isSuccess else { throw RESTError.server(text(response.body) ?? "Could not update \(table).") }
+    }
+
     private func headers(allowAnonymous: Bool) async throws -> [String: String] {
         do {
             let session = try await auth.validSession()

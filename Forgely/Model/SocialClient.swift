@@ -365,4 +365,87 @@ final class SocialClient: @unchecked Sendable {
             allowAnonymous: true
         )
     }
+
+    func fetchPost(id: String) async throws -> SocialPostRow? {
+        do {
+            let rows = try await rest.select(
+                table: "posts",
+                query: [
+                    "id": "eq.\(id)",
+                    "select": "id,author_id,body,tag,program_id,created_at,image_path,workout_summary"
+                ],
+                allowAnonymous: true
+            )
+            return rows.first.flatMap(SocialPostRow.parse)
+        } catch {
+            let rows = try await rest.select(
+                table: "posts",
+                query: [
+                    "id": "eq.\(id)",
+                    "select": "id,author_id,body,tag,program_id,created_at"
+                ],
+                allowAnonymous: true
+            )
+            return rows.first.flatMap(SocialPostRow.parse)
+        }
+    }
+
+    /// Inbox for the signed-in user. Missing `notifications` table returns an empty list.
+    func fetchNotifications(recipientId: String, limit: Int = 80) async throws -> [AppNotification] {
+        do {
+            let rows = try await rest.select(
+                table: "notifications",
+                query: [
+                    "recipient_id": "eq.\(SocialID.normalize(recipientId))",
+                    "select": "id,recipient_id,actor_id,kind,post_id,comment_preview,body,read_at,created_at",
+                    "order": "created_at.desc",
+                    "limit": "\(max(1, min(limit, 100)))"
+                ]
+            )
+            let parsed = rows.compactMap(AppNotification.parse)
+            let profiles = (try? await publicProfiles(ids: parsed.map(\.actorId))) ?? []
+            return NotificationInbox.sorted(NotificationInbox.enrich(parsed, profiles: profiles))
+        } catch let error as RESTError {
+            if case .server(let message) = error, NotificationInbox.missingSchema(message) {
+                return []
+            }
+            throw error
+        }
+    }
+
+    func markNotificationRead(id: String, recipientId: String) async throws {
+        do {
+            try await rest.update(
+                table: "notifications",
+                query: [
+                    "id": "eq.\(id)",
+                    "recipient_id": "eq.\(SocialID.normalize(recipientId))"
+                ],
+                values: ["read_at": ISO8601Stamp.string(fromMs: Date().timeIntervalSince1970 * 1000)]
+            )
+        } catch let error as RESTError {
+            if case .server(let message) = error, NotificationInbox.missingSchema(message) {
+                return
+            }
+            throw error
+        }
+    }
+
+    func markAllNotificationsRead(recipientId: String) async throws {
+        do {
+            try await rest.update(
+                table: "notifications",
+                query: [
+                    "recipient_id": "eq.\(SocialID.normalize(recipientId))",
+                    "read_at": "is.null"
+                ],
+                values: ["read_at": ISO8601Stamp.string(fromMs: Date().timeIntervalSince1970 * 1000)]
+            )
+        } catch let error as RESTError {
+            if case .server(let message) = error, NotificationInbox.missingSchema(message) {
+                return
+            }
+            throw error
+        }
+    }
 }

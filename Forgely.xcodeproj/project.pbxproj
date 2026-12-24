@@ -55,6 +55,9 @@
 		E1F2A3B4C5D60718293A4B02 /* ProfileContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1F2A3B4C5D60718293A4B12 /* ProfileContent.swift */; };
 		E1F2A3B4C5D60718293A4B03 /* SupabaseStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1F2A3B4C5D60718293A4B13 /* SupabaseStorage.swift */; };
 		E1F2A3B4C5D60718293A4B04 /* PhotoProfileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1F2A3B4C5D60718293A4B14 /* PhotoProfileTests.swift */; };
+		F3A1B2C3D4E5F60718293A01 /* Notifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3A1B2C3D4E5F60718293A11 /* Notifications.swift */; };
+		F3A1B2C3D4E5F60718293A02 /* ActivityNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3A1B2C3D4E5F60718293A12 /* ActivityNotifications.swift */; };
+		F3A1B2C3D4E5F60718293A03 /* NotificationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3A1B2C3D4E5F60718293A13 /* NotificationTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -120,6 +123,9 @@
 		E1F2A3B4C5D60718293A4B12 /* ProfileContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileContent.swift; sourceTree = "<group>"; };
 		E1F2A3B4C5D60718293A4B13 /* SupabaseStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseStorage.swift; sourceTree = "<group>"; };
 		E1F2A3B4C5D60718293A4B14 /* PhotoProfileTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoProfileTests.swift; sourceTree = "<group>"; };
+		F3A1B2C3D4E5F60718293A11 /* Notifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications.swift; sourceTree = "<group>"; };
+		F3A1B2C3D4E5F60718293A12 /* ActivityNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityNotifications.swift; sourceTree = "<group>"; };
+		F3A1B2C3D4E5F60718293A13 /* NotificationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -146,6 +152,7 @@
 				5B4EC501CE9BBD1D208C0CF1 /* ForgelyTests.swift */,
 				A1B2C3D4E5F60718293A4B1C /* BackendTests.swift */,
 				E1F2A3B4C5D60718293A4B14 /* PhotoProfileTests.swift */,
+				F3A1B2C3D4E5F60718293A13 /* NotificationTests.swift */,
 			);
 			path = ForgelyTests;
 			sourceTree = "<group>";
@@ -196,6 +203,7 @@
 				C2287550A6F3085917AEE72A /* Onboarding.swift */,
 				A1B2C3D4E5F60718293A4B1B /* Account.swift */,
 				D2E3F405162738495A6B7C13 /* Social.swift */,
+				F3A1B2C3D4E5F60718293A12 /* ActivityNotifications.swift */,
 				2E0ADBBB4D52D1760B0D7A17 /* Profile.swift */,
 				ED43B00E18F9411744B68BED /* Studio.swift */,
 				C04977C9FB5C1D1CA2E2A234 /* Today.swift */,
@@ -241,6 +249,7 @@
 				E1F2A3B4C5D60718293A4B11 /* PostPhotos.swift */,
 				E1F2A3B4C5D60718293A4B12 /* ProfileContent.swift */,
 				E1F2A3B4C5D60718293A4B13 /* SupabaseStorage.swift */,
+				F3A1B2C3D4E5F60718293A11 /* Notifications.swift */,
 			);
 			path = Model;
 			sourceTree = "<group>";
@@ -343,6 +352,7 @@
 				B9F1E27689396F7D5E523D5B /* ForgelyTests.swift in Sources */,
 				A1B2C3D4E5F60718293A4B0C /* BackendTests.swift in Sources */,
 				E1F2A3B4C5D60718293A4B04 /* PhotoProfileTests.swift in Sources */,
+				F3A1B2C3D4E5F60718293A03 /* NotificationTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -388,6 +398,8 @@
 				E1F2A3B4C5D60718293A4B01 /* PostPhotos.swift in Sources */,
 				E1F2A3B4C5D60718293A4B02 /* ProfileContent.swift in Sources */,
 				E1F2A3B4C5D60718293A4B03 /* SupabaseStorage.swift in Sources */,
+				F3A1B2C3D4E5F60718293A01 /* Notifications.swift in Sources */,
+				F3A1B2C3D4E5F60718293A02 /* ActivityNotifications.swift in Sources */,
 				A1B2C3D4E5F60718293A4B0B /* Account.swift in Sources */,
 				1C4BFBE25728460E655D90ED /* Studio.swift in Sources */,
 				95AB919888D619F7081D687F /* Theme.swift in Sources */,

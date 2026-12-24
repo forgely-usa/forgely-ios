@@ -47,6 +47,7 @@ enum Route: Hashable {
     case shopping
     case appearance
     case notifications
+    case activity
     case settings
     case studio(String)
     case creatorSettings
@@ -168,6 +169,7 @@ struct RouteView: View {
         case .shopping: GroceryView()
         case .appearance: AppearanceSettingsView()
         case .notifications: NotificationsView()
+        case .activity: ActivityNotificationsView()
         case .settings: ProfileSettingsView()
         case let .studio(id): StudioView(programId: id)
         case .creatorSettings: CreatorSettingsView()

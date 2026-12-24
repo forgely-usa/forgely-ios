@@ -489,6 +489,50 @@ struct RingView: View {
     }
 }
 
+/// Bell with an unread count. Opens the in-app notifications feed.
+struct NotificationBellButton: View {
+    @Environment(Router.self) private var router
+    @Environment(AccountSession.self) private var account
+    @Environment(\.theme) private var theme
+    var size: CGFloat = 42
+
+    var body: some View {
+        Button { router.push(.activity) } label: {
+            Image(systemName: "bell")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(theme.ink)
+                .frame(width: size, height: size)
+                .background(Circle().fill(theme.card))
+                .overlay(Circle().stroke(theme.line, lineWidth: 1))
+                .overlay(alignment: .topTrailing) {
+                    if account.unreadNotificationCount > 0 {
+                        Text(badgeLabel)
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(theme.btnInk)
+                            .padding(.horizontal, account.unreadNotificationCount > 9 ? 4 : 0)
+                            .frame(minWidth: 16, minHeight: 16)
+                            .background(Capsule().fill(theme.accent))
+                            .offset(x: 4, y: -2)
+                    }
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(accessibilityText)
+        .accessibilityIdentifier("notificationBell")
+    }
+
+    private var badgeLabel: String {
+        account.unreadNotificationCount > 9 ? "9+" : "\(account.unreadNotificationCount)"
+    }
+
+    private var accessibilityText: String {
+        let count = account.unreadNotificationCount
+        if count == 0 { return "Notifications" }
+        if count == 1 { return "Notifications, 1 unread" }
+        return "Notifications, \(count) unread"
+    }
+}
+
 struct EmptyStateView: View {
     @Environment(\.theme) private var theme
     var title: String

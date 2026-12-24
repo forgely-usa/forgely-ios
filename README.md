@@ -12,6 +12,7 @@ This is a native SwiftUI rebuild of the Forgely clickable prototype ([web versio
 The public repo never stores project URLs or keys. Setup steps for a new Supabase project are in [`supabase/README.md`](supabase/README.md).
 
 - Schema and Row-Level Security: [`supabase/migrations/20261224000000_phase1.sql`](supabase/migrations/20261224000000_phase1.sql)
+- In-app notifications (likes, comments, follows, new posts): [`supabase/migrations/20261224000003_notifications.sql`](supabase/migrations/20261224000003_notifications.sql). Run it in the Supabase SQL Editor after the earlier migrations.
 - The app reads `SUPABASE_URL` and `SUPABASE_ANON_KEY` from `Info.plist` (Codemagic injects them from environment variables when present)
 - Redirect URL: `forgely://auth-callback`
 - Sign in with Apple needs the capability on the App ID and a refreshed provisioning profile before TestFlight
@@ -95,7 +96,8 @@ Before a public release, replace the sample data and the placeholder payout and 
   - **Workouts:** set logging with previous bests, a typed weight, reordering lifts, a rest timer, PR detection, and a celebration screen that can share to the feed.
   - **Week and day views, and recipes:** each recipe has a servings scaler.
   - **Discover:** sample programs plus programs published by creators, with program detail and a checkout confirmation. Free programs from lifters are not listed here. **Find lifters** searches cloud users by `@username` or display name.
-  - **Feed:** communities you own or joined sit in a row at the top, with Find to join another. When signed in, Feed shows posts from people you follow plus your own posts. If you are not following anyone yet, Feed asks you to find and follow lifters. Local-only builds keep the program feed. Kudos, comments, hide and block, and a photo on your own posts still work. Signed-in photo posts upload to the `post-photos` Storage bucket so followers can see them.
+  - **Feed:** communities you own or joined sit in a row at the top, with Find to join another. When signed in, Feed shows posts from people you follow plus your own posts. If you are not following anyone yet, Feed asks you to find and follow lifters. Local-only builds keep the program feed. Kudos, comments, hide and block, and a photo on your own posts still work. Signed-in photo posts upload to the `post-photos` Storage bucket so followers can see them. A bell in the top-right opens the in-app notifications feed for likes, comments, follows, and new posts.
+  - **Notifications:** Today and Feed share a bell with an unread badge. The feed lists each actor, a sentence such as “@nk23 liked your post”, and a relative time. Tapping a follow opens that lifter’s profile; tapping a like, comment, or post opens the post. Mark all read is on the inbox. Reminder toggles stay under You → Settings → Notifications.
   - **The Forge:** My programs and Build a program. Non-creators also see Become a creator. After the upgrade: Dashboard, Earnings, Creator settings, and the public storefront preview. A published program’s community is opened from its row or from Feed.
   - **You:** one profile. Photo, name, username, bio, and live follower / following counts stay in the header. Posts, Stats, and Programs sit in tabs under the header. Account, appearance, notifications, body stats, sharing, edit setup, and reset live behind the gear button. No program builder and no community list.
   - **Shopping list:** opened from Today’s meals or the week view. Same list as before: aisles, check-offs, add and remove. It is not a tab.

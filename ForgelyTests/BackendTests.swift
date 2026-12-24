@@ -151,6 +151,21 @@ final class SupabaseAuthClientTests: XCTestCase {
         XCTAssertEqual(json["id_token"] as? String, "apple-id-token")
         XCTAssertEqual(json["nonce"] as? String, "raw-nonce")
         XCTAssertTrue(transport.requests[0].url.absoluteString.contains("grant_type=id_token"))
+        XCTAssertEqual(transport.requests[0].headers["apikey"], "anon")
+        XCTAssertNil(transport.requests[0].headers["Authorization"], "Apple id_token exchange must not send Authorization: Bearer publishable key")
+    }
+
+    func testAppleIDTokenExchangeWithPublishableKeyOmitsBearer() async throws {
+        let publishable = "sb_publishable_test_key_not_a_jwt"
+        let transport = MockHTTPTransport()
+        transport.enqueue(status: 200, json: sessionJSON())
+        let config = SupabaseConfig(url: URL(string: "https://example.supabase.co")!, anonKey: publishable, callbackURL: URL(string: "forgely://auth-callback")!)
+        let client = SupabaseAuthClient(config: config, transport: transport, storage: MemorySessionStorage())
+        _ = try await client.signInWithApple(idToken: "apple-id-token", nonce: "raw-nonce")
+        let request = try XCTUnwrap(transport.requests.first)
+        XCTAssertEqual(request.headers["apikey"], publishable)
+        XCTAssertNil(request.headers["Authorization"])
+        XCTAssertFalse((request.headers["Authorization"] ?? "").contains(publishable))
     }
 
     func testGooglePKCEURLAndCodeExchange() async throws {
@@ -298,6 +313,307 @@ final class CloudSyncTests: XCTestCase {
         XCTAssertFalse(account.allow(.startProgram))
         XCTAssertTrue(account.showAuthSheet)
         XCTAssertFalse(account.allow(.openFeed))
+    }
+
+    func testRESTErrorShowsServerMessage() {
+        let error = RESTError.server("duplicate key value violates unique constraint \"profiles_handle_key\"")
+        XCTAssertEqual(error.errorDescription, "duplicate key value violates unique constraint \"profiles_handle_key\"")
+        XCTAssertFalse(error.localizedDescription.contains("RESTError error"))
+        XCTAssertEqual(RESTError.network.errorDescription, "Could not reach the server. Your data is still saved on this phone.")
+    }
+
+    func testWeekScheduleEditStampsProfileAndSurvivesOlderCloudPull() {
+        var local = AppState()
+        local.onboarded = true
+        local.profile.name = "Matt"
+        local.syncStamps["profile"] = 100
+        var edited = local
+        edited.profile.weekSchedule = WeekSchedule.standard.swapping(0, 1)
+        CloudSync.stampChanges(from: local, to: &edited, now: 250)
+        XCTAssertEqual(edited.syncStamps["profile"], 250)
+
+        var cloudProfile = ProfileRow.from(state: local, userId: "user-google", updatedAt: 200)
+        cloudProfile.weekSchedule = WeekSchedule.standard.slots
+        cloudProfile.onboarded = true
+        cloudProfile.displayName = "Matt"
+        let cloud = CloudSnapshot(profile: cloudProfile, programs: [], workoutLogs: [], cardioLogs: [], exerciseOrders: [], bodyMetrics: [])
+        let merged = CloudSync.merge(local: edited, cloud: cloud)
+        XCTAssertEqual(merged.state.profile.weekSchedule, WeekSchedule.standard.swapping(0, 1))
+        XCTAssertTrue(merged.upload)
+        XCTAssertFalse(merged.appliedCloudProfile)
+    }
+
+    func testRapidWeekScheduleEditsAreNotRevertedByCloudStub() {
+        var local = AppState()
+        local.onboarded = true
+        local.profile.name = "Matt"
+        var schedule = WeekSchedule.standard
+        for step in 0..<3 {
+            var next = local
+            schedule = schedule.swapping(0, min(step + 1, 6))
+            next.profile.weekSchedule = schedule
+            CloudSync.stampChanges(from: local, to: &next, now: 300 + Double(step))
+            local = next
+        }
+        var cloudProfile = ProfileRow.from(state: AppState(), userId: "user-google", updatedAt: 50)
+        cloudProfile.onboarded = false
+        cloudProfile.displayName = ""
+        cloudProfile.weekSchedule = WeekSchedule.standard.slots
+        let merged = CloudSync.merge(
+            local: local,
+            cloud: CloudSnapshot(profile: cloudProfile, programs: [], workoutLogs: [], cardioLogs: [], exerciseOrders: [], bodyMetrics: [])
+        )
+        XCTAssertEqual(merged.state.profile.weekSchedule, schedule)
+        XCTAssertTrue(merged.upload)
+    }
+
+    func testFailedUploadDoesNotLetLaterPullRevertLocalEdits() {
+        var local = AppState()
+        local.onboarded = true
+        local.profile.name = "Matt"
+        local.profile.weekSchedule = WeekSchedule.standard.swapping(0, 2)
+        local.syncStamps["profile"] = 400
+        var cloudProfile = ProfileRow.from(state: AppState(), userId: "user-1", updatedAt: 100)
+        cloudProfile.onboarded = true
+        cloudProfile.displayName = "Matt"
+        cloudProfile.weekSchedule = WeekSchedule.standard.slots
+        let merged = CloudSync.merge(
+            local: local,
+            cloud: CloudSnapshot(profile: cloudProfile, programs: [], workoutLogs: [], cardioLogs: [], exerciseOrders: [], bodyMetrics: [])
+        )
+        XCTAssertEqual(merged.state.profile.weekSchedule, WeekSchedule.standard.swapping(0, 2))
+        XCTAssertTrue(merged.upload)
+    }
+
+    func testWeekScheduleLivesOnProfileAndDoesNotChangeProgramDraft() {
+        var state = AppState()
+        state.onboarded = true
+        let before = CloudSync.snapshot(from: state, userId: "user-1")
+        state.profile.weekSchedule = WeekSchedule.standard.swapping(0, 3)
+        let after = CloudSync.snapshot(from: state, userId: "user-1")
+        XCTAssertEqual(after.profile?.weekSchedule, WeekSchedule.standard.swapping(0, 3).slots)
+        XCTAssertEqual(before.programs.map(\.draft), after.programs.map(\.draft))
+        XCTAssertEqual(before.programs.map(\.id), after.programs.map(\.id))
+        let profileJSON = after.profile!.json(userId: "user-1")
+        XCTAssertEqual(profileJSON["week_schedule"] as? [Int], WeekSchedule.standard.swapping(0, 3).slots)
+        XCTAssertNil(after.programs.first?.json()["week_schedule"])
+    }
+
+    func testEmptyHandleEncodesAsNull() {
+        var state = AppState()
+        state.creator.handle = ""
+        let json = ProfileRow.from(state: state, userId: "user-1", updatedAt: 1).json(userId: "user-1")
+        XCTAssertTrue(json["handle"] is NSNull)
+        state.creator.handle = "@matt"
+        let named = ProfileRow.from(state: state, userId: "user-1", updatedAt: 1).json(userId: "user-1")
+        XCTAssertEqual(named["handle"] as? String, "matt")
+    }
+
+    func testCloudRecordIdsAreNamespacedPerUser() {
+        XCTAssertEqual(CloudSync.cloudRecordId(userId: "aaa", localId: "my-draft"), "aaa:my-draft")
+        XCTAssertEqual(CloudSync.cloudRecordId(userId: "bbb", localId: "my-draft"), "bbb:my-draft")
+        XCTAssertEqual(CloudSync.localRecordId(userId: "aaa", cloudId: "aaa:my-draft"), "my-draft")
+        XCTAssertEqual(CloudSync.localRecordId(userId: "aaa", cloudId: "my-draft"), "my-draft")
+
+        var state = AppState()
+        state.prs = [PR(id: "seed-bench", exercise: "Bench press", weight: 155, reps: 8, detail: "Week 2")]
+        state.weightLog = [WeightEntry(id: "w-onboard", date: "2026-12-24", kg: 80, sample: nil)]
+        state.cardioLogs = [CardioLog(id: "c1", date: "2026-12-24", activity: "Walk", minutes: 20, miles: nil, incline: nil, speed: nil, notes: "", sessionKey: nil)]
+        let snapA = CloudSync.snapshot(from: state, userId: "user-a")
+        let snapB = CloudSync.snapshot(from: state, userId: "user-b")
+        XCTAssertEqual(snapA.programs.first?.json()["id"] as? String, "user-a:my-draft")
+        XCTAssertEqual(snapB.programs.first?.json()["id"] as? String, "user-b:my-draft")
+        XCTAssertEqual(snapA.bodyMetrics.first { $0.id == "seed-bench" }?.json()["id"] as? String, "user-a:seed-bench")
+        XCTAssertEqual(snapB.bodyMetrics.first { $0.id == "w-onboard" }?.json()["id"] as? String, "user-b:w-onboard")
+        XCTAssertEqual(snapA.cardioLogs.first?.json()["id"] as? String, "user-a:c1")
+        XCTAssertNotEqual(snapA.programs.first?.json()["id"] as? String, snapB.programs.first?.json()["id"] as? String)
+    }
+
+    func testPayloadsMatchPhase1SchemaAndConflictTargets() throws {
+        var state = AppState()
+        state.onboarded = true
+        state.profile.name = "Matt"
+        state.profile.weekSchedule = WeekSchedule.standard.swapping(1, 2)
+        state.logs["ember:1:0"] = SessionLog(sets: ["bench": [SetEntry(weight: 185, reps: 5, done: true)]], completed: true, startedAt: 1, finishedAt: 2)
+        state.cardioLogs = [CardioLog(id: "c1", date: "2026-12-24", activity: "Walk", minutes: 20, miles: 1, incline: nil, speed: nil, notes: "", sessionKey: nil)]
+        state.exerciseOrder["ember:0"] = ["bench"]
+        state.weightLog = [WeightEntry(id: "w-onboard", date: "2026-12-24", kg: 81, sample: false)]
+        let snap = CloudSync.snapshot(from: state, userId: "user-1")
+
+        let profile = snap.profile!.json(userId: "user-1")
+        for key in ["id", "handle", "display_name", "bio", "height_cm", "weight_kg", "gender", "experience", "goals", "equipment", "weekly_frequency", "is_creator", "accent", "appearance", "active_program_id", "current_week", "week_schedule", "week_anchor", "diet", "units", "photos_private", "onboarded", "updated_at"] {
+            XCTAssertNotNil(profile[key], "profiles payload missing \(key)")
+        }
+        XCTAssertTrue(JSONSerialization.isValidJSONObject(profile))
+        XCTAssertTrue(profile["goals"] is [String])
+        XCTAssertTrue(profile["week_schedule"] is [Int])
+
+        let program = try XCTUnwrap(snap.programs.first).json()
+        for key in ["id", "owner_id", "title", "tagline", "description", "visibility", "is_public", "published", "price_cents", "metadata", "days", "meals", "draft", "updated_at"] {
+            XCTAssertNotNil(program[key], "programs payload missing \(key)")
+        }
+        XCTAssertEqual(program["owner_id"] as? String, "user-1")
+        XCTAssertTrue(["private", "public"].contains(program["visibility"] as? String ?? ""))
+        XCTAssertTrue(JSONSerialization.isValidJSONObject(program))
+
+        let log = try XCTUnwrap(snap.workoutLogs.first).json()
+        for key in ["id", "user_id", "program_id", "week", "day_index", "session_key", "sets", "completed", "seeded", "started_at", "completed_at", "updated_at"] {
+            XCTAssertNotNil(log[key], "workout_logs payload missing \(key)")
+        }
+        XCTAssertEqual(log["id"] as? String, "user-1:ember:1:0")
+
+        let cardio = try XCTUnwrap(snap.cardioLogs.first).json()
+        for key in ["id", "user_id", "date", "session_key", "activity", "duration_min", "distance", "incline", "speed", "notes", "updated_at"] {
+            XCTAssertNotNil(cardio[key], "cardio_logs payload missing \(key)")
+        }
+
+        let order = try XCTUnwrap(snap.exerciseOrders.first).json()
+        for key in ["user_id", "program_id", "slot", "exercise_ids", "updated_at"] {
+            XCTAssertNotNil(order[key], "exercise_orders payload missing \(key)")
+        }
+
+        let metric = try XCTUnwrap(snap.bodyMetrics.first).json()
+        for key in ["id", "user_id", "kind", "recorded_on", "payload", "updated_at"] {
+            XCTAssertNotNil(metric[key], "body_metrics payload missing \(key)")
+        }
+        XCTAssertEqual(metric["kind"] as? String, "weight")
+    }
+
+    func testPushWritesProfilesBeforeDependentTablesAndUsesSchemaConflictKeys() async throws {
+        var state = AppState()
+        state.onboarded = true
+        state.profile.name = "Matt"
+        state.logs["ember:1:0"] = SessionLog(sets: [:], completed: false)
+        state.cardioLogs = [CardioLog(id: "c1", date: "2026-12-24", activity: "Walk", minutes: 10, miles: nil, incline: nil, speed: nil, notes: "", sessionKey: nil)]
+        state.exerciseOrder["ember:0"] = ["bench"]
+        state.weightLog = [WeightEntry(id: "w-onboard", date: "2026-12-24", kg: 80, sample: nil)]
+
+        let transport = MockHTTPTransport()
+        transport.fallback = HTTPResponse(status: 201, headers: [:], body: Data())
+        let storage = MemorySessionStorage()
+        storage.save(AuthSession(accessToken: "access", refreshToken: "refresh", expiresAt: Date().addingTimeInterval(3600), userId: "user-1", email: "matt@example.com"))
+        let config = SupabaseConfig(url: URL(string: "https://example.supabase.co")!, anonKey: "anon", callbackURL: URL(string: "forgely://auth-callback")!)
+        let auth = SupabaseAuthClient(config: config, transport: transport, storage: storage)
+        let engine = CloudSyncEngine(rest: SupabaseRESTClient(config: config, transport: transport, auth: auth), queueURL: FileManager.default.temporaryDirectory.appendingPathComponent("q-\(UUID().uuidString).json"))
+        try await engine.push(state: state, userId: "user-1")
+
+        let posts = transport.requests.filter { $0.method == "POST" }
+        XCTAssertEqual(posts.map { $0.url.lastPathComponent }, ["profiles", "programs", "workout_logs", "cardio_logs", "exercise_orders", "body_metrics"])
+        XCTAssertEqual(URLComponents(url: posts[0].url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "on_conflict" }?.value, "id")
+        XCTAssertEqual(URLComponents(url: posts[1].url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "on_conflict" }?.value, "id")
+        XCTAssertEqual(URLComponents(url: posts[2].url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "on_conflict" }?.value, "user_id,session_key")
+        XCTAssertEqual(URLComponents(url: posts[3].url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "on_conflict" }?.value, "id")
+        XCTAssertEqual(URLComponents(url: posts[4].url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "on_conflict" }?.value, "user_id,program_id,slot")
+        XCTAssertEqual(URLComponents(url: posts[5].url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "on_conflict" }?.value, "id")
+
+        let profileBody = try XCTUnwrap(posts[0].body)
+        let profileRows = try XCTUnwrap(JSONSerialization.jsonObject(with: profileBody) as? [[String: Any]])
+        XCTAssertTrue(profileRows[0]["handle"] is NSNull)
+        XCTAssertNotNil(profileRows[0]["extra"])
+
+        let programBody = try XCTUnwrap(posts[1].body)
+        let programRows = try XCTUnwrap(JSONSerialization.jsonObject(with: programBody) as? [[String: Any]])
+        XCTAssertEqual(programRows[0]["id"] as? String, "user-1:my-draft")
+    }
+
+    func testHandleUniqueConflictRetriesWithNullHandle() async throws {
+        var state = AppState()
+        state.onboarded = true
+        state.creator.handle = "@matt"
+        let transport = MockHTTPTransport()
+        transport.enqueue(status: 409, json: ["code": "23505", "message": "duplicate key value violates unique constraint \"profiles_handle_key\""], matching: { $0.method == "POST" && $0.url.lastPathComponent == "profiles" })
+        transport.fallback = HTTPResponse(status: 201, headers: [:], body: Data())
+        let storage = MemorySessionStorage()
+        storage.save(AuthSession(accessToken: "access", refreshToken: "refresh", expiresAt: Date().addingTimeInterval(3600), userId: "user-apple", email: "mattvruno@icloud.com"))
+        let config = SupabaseConfig(url: URL(string: "https://example.supabase.co")!, anonKey: "anon", callbackURL: URL(string: "forgely://auth-callback")!)
+        let auth = SupabaseAuthClient(config: config, transport: transport, storage: storage)
+        let engine = CloudSyncEngine(rest: SupabaseRESTClient(config: config, transport: transport, auth: auth), queueURL: FileManager.default.temporaryDirectory.appendingPathComponent("q-\(UUID().uuidString).json"))
+        try await engine.push(state: state, userId: "user-apple")
+        let profilePosts = transport.requests.filter { $0.method == "POST" && $0.url.lastPathComponent == "profiles" }
+        XCTAssertEqual(profilePosts.count, 2)
+        let retry = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(profilePosts[1].body)) as? [[String: Any]])
+        XCTAssertTrue(retry[0]["handle"] is NSNull)
+    }
+
+    func testAccountSwitchClearsPreviousHandleAndUploadsNamespacedIds() async throws {
+        let store = AppStore(state: AppState(), persistence: nil)
+        store.onboard({
+            var p = Profile(); p.name = "Matt"; return p
+        }())
+        store.patchCreator { $0.handle = "@matt" }
+        store.patchProfile { $0.weekSchedule = WeekSchedule.standard.swapping(0, 1) }
+
+        let transport = MockHTTPTransport()
+        transport.fallback = HTTPResponse(status: 200, headers: [:], body: Data("[]".utf8))
+        let storage = MemorySessionStorage()
+        let config = SupabaseConfig(url: URL(string: "https://example.supabase.co")!, anonKey: "anon", callbackURL: URL(string: "forgely://auth-callback")!)
+        let queue = FileManager.default.temporaryDirectory.appendingPathComponent("q-\(UUID().uuidString).json")
+        let account = AccountSession(store: store, config: config, transport: transport, storage: storage, queueURL: queue)
+
+        let google = AuthSession(accessToken: "access-g", refreshToken: "refresh-g", expiresAt: Date().addingTimeInterval(3600), userId: "user-google", email: "matt@gmail.com")
+        storage.save(google)
+        await account.finishSignIn(google)
+        XCTAssertEqual(account.status.label, "Synced")
+
+        await account.signOut()
+        let requestsBeforeApple = transport.requests.count
+        let apple = AuthSession(accessToken: "access-a", refreshToken: "refresh-a", expiresAt: Date().addingTimeInterval(3600), userId: "user-apple", email: "mattvruno@icloud.com")
+        storage.save(apple)
+        await account.finishSignIn(apple)
+
+        XCTAssertEqual(store.state.creator.handle, "")
+        XCTAssertEqual(store.state.profile.weekSchedule, WeekSchedule.standard.swapping(0, 1))
+        let appleRequests = Array(transport.requests.dropFirst(requestsBeforeApple))
+        let programPosts = appleRequests.filter { $0.method == "POST" && $0.url.lastPathComponent == "programs" }
+        XCTAssertFalse(programPosts.isEmpty)
+        let programRows = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(programPosts.last?.body)) as? [[String: Any]])
+        XCTAssertEqual(programRows.first?["id"] as? String, "user-apple:my-draft")
+        let profilePosts = appleRequests.filter { $0.method == "POST" && $0.url.lastPathComponent == "profiles" }
+        let profileRows = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(profilePosts.last?.body)) as? [[String: Any]])
+        XCTAssertTrue(profileRows.first?["handle"] is NSNull)
+    }
+
+    func testParseWeekScheduleFromJSONNumbers() {
+        let row: [String: Any] = [
+            "id": "user-1",
+            "display_name": "Matt",
+            "week_schedule": [NSNumber(value: 1), NSNumber(value: 0), NSNumber(value: 2), NSNumber(value: 3), NSNumber(value: 4), NSNumber(value: 5), NSNumber(value: 6)],
+            "current_week": NSNumber(value: 2),
+            "height_cm": NSNumber(value: 180),
+            "onboarded": true,
+            "updated_at": "2026-12-24T03:07:00.000Z"
+        ]
+        let parsed = ProfileRow.parse(row)
+        XCTAssertEqual(parsed.weekSchedule, [1, 0, 2, 3, 4, 5, 6])
+        XCTAssertEqual(parsed.currentWeek, 2)
+        XCTAssertEqual(parsed.heightCm, 180)
+    }
+
+    func testSyncDuringWeekEditKeepsLocalOrder() async throws {
+        let store = AppStore(state: AppState(), persistence: nil)
+        store.onboard({
+            var p = Profile(); p.name = "Matt"; return p
+        }())
+        let moved = WeekSchedule.standard.swapping(0, 1).swapping(1, 2).swapping(2, 3)
+        store.patchProfile { $0.weekSchedule = moved }
+
+        let transport = MockHTTPTransport()
+        let staleProfile: [String: Any] = [
+            "id": "user-1",
+            "display_name": "Matt",
+            "onboarded": true,
+            "week_schedule": [0, 1, 2, 3, 4, 5, 6],
+            "updated_at": "2026-12-24T03:07:00.000Z"
+        ]
+        transport.enqueue(status: 200, json: [staleProfile], matching: { $0.method == "GET" && $0.url.lastPathComponent == "profiles" })
+        transport.fallback = HTTPResponse(status: 200, headers: [:], body: Data("[]".utf8))
+        let storage = MemorySessionStorage()
+        storage.save(AuthSession(accessToken: "access", refreshToken: "refresh", expiresAt: Date().addingTimeInterval(3600), userId: "user-1", email: "matt@example.com"))
+        let config = SupabaseConfig(url: URL(string: "https://example.supabase.co")!, anonKey: "anon", callbackURL: URL(string: "forgely://auth-callback")!)
+        let account = AccountSession(store: store, config: config, transport: transport, storage: storage, queueURL: FileManager.default.temporaryDirectory.appendingPathComponent("q-\(UUID().uuidString).json"))
+        await account.syncNow()
+        XCTAssertEqual(store.state.profile.weekSchedule, moved)
+        XCTAssertEqual(account.status.label, "Synced")
     }
 }
 

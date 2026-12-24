@@ -39,7 +39,8 @@ final class CloudSyncEngine: @unchecked Sendable {
         let snap = CloudSync.snapshot(from: state, userId: userId)
         var profileJSON = snap.profile?.json(userId: userId) ?? ["id": userId]
         profileJSON["extra"] = ProfileRow.extraObject(from: state)
-        try await rest.upsert(table: "profiles", rows: [profileJSON], onConflict: "id")
+        try await upsertProfile(profileJSON)
+        // Profiles must exist before dependent tables (programs.owner_id, logs.user_id, …).
         try await rest.upsert(table: "programs", rows: snap.programs.map { $0.json() }, onConflict: "id")
         try await rest.upsert(table: "workout_logs", rows: snap.workoutLogs.map { $0.json() }, onConflict: "user_id,session_key")
         try await rest.upsert(table: "cardio_logs", rows: snap.cardioLogs.map { $0.json() }, onConflict: "id")
@@ -52,9 +53,13 @@ final class CloudSyncEngine: @unchecked Sendable {
 
     func enqueueFailure(state: AppState, userId: String) {
         let snap = CloudSync.snapshot(from: state, userId: userId)
-        if let profile = snap.profile, let data = try? JSONSerialization.data(withJSONObject: profile.json(userId: userId)) {
-            queue.removeAll { $0.table == "profiles" && $0.recordId == userId }
-            queue.append(SyncOp(kind: .upsert, table: "profiles", recordId: userId, payload: data, updatedAt: profile.updatedAt))
+        if let profile = snap.profile {
+            var json = profile.json(userId: userId)
+            json["extra"] = ProfileRow.extraObject(from: state)
+            if let data = try? JSONSerialization.data(withJSONObject: json) {
+                queue.removeAll { $0.table == "profiles" && $0.recordId == userId }
+                queue.append(SyncOp(kind: .upsert, table: "profiles", recordId: userId, payload: data, updatedAt: profile.updatedAt))
+            }
         }
         persistQueue()
     }
@@ -65,7 +70,11 @@ final class CloudSyncEngine: @unchecked Sendable {
         for op in queue {
             do {
                 if op.kind == .upsert, let object = try JSONSerialization.jsonObject(with: op.payload) as? [String: Any] {
-                    try await rest.upsert(table: op.table, rows: [object], onConflict: conflictKey(op.table))
+                    if op.table == "profiles" {
+                        try await upsertProfile(object)
+                    } else {
+                        try await rest.upsert(table: op.table, rows: [object], onConflict: conflictKey(op.table))
+                    }
                 }
             } catch {
                 remaining.append(op)
@@ -120,18 +129,47 @@ final class CloudSyncEngine: @unchecked Sendable {
         AppState.reconcileIdentity(&state.profile, &state.creator)
     }
 
+    /// `profiles.handle` is UNIQUE. Empty handles go up as NULL. If another account
+    /// on this device already claimed the same handle, retry with NULL so sync can finish.
+    private func upsertProfile(_ row: [String: Any]) async throws {
+        do {
+            try await rest.upsert(table: "profiles", rows: [row], onConflict: "id")
+        } catch let error as RESTError {
+            let handle = row["handle"] as? String
+            guard case .server(let message) = error, Self.isHandleConflict(message), let handle, !handle.isEmpty else {
+                throw error
+            }
+            var retry = row
+            retry["handle"] = NSNull()
+            try await rest.upsert(table: "profiles", rows: [retry], onConflict: "id")
+        }
+    }
+
+    static func isHandleConflict(_ message: String) -> Bool {
+        let text = message.lowercased()
+        return text.contains("handle") && (text.contains("unique") || text.contains("duplicate") || text.contains("23505") || text.contains("already exists"))
+    }
+
     private func apply(tomb: SyncTombstone, userId: String) async throws {
         switch tomb.table {
         case "cardio_logs":
-            try await rest.delete(table: "cardio_logs", query: ["id": "eq.\(tomb.recordId)", "user_id": "eq.\(userId)"])
+            try await deleteOwned(table: "cardio_logs", userId: userId, localId: tomb.recordId, ownerColumn: "user_id")
         case "workout_logs":
             try await rest.delete(table: "workout_logs", query: ["session_key": "eq.\(tomb.recordId)", "user_id": "eq.\(userId)"])
         case "body_metrics":
-            try await rest.delete(table: "body_metrics", query: ["id": "eq.\(tomb.recordId)", "user_id": "eq.\(userId)"])
+            try await deleteOwned(table: "body_metrics", userId: userId, localId: tomb.recordId, ownerColumn: "user_id")
         case "programs":
-            try await rest.delete(table: "programs", query: ["id": "eq.\(tomb.recordId)", "owner_id": "eq.\(userId)"])
+            try await deleteOwned(table: "programs", userId: userId, localId: tomb.recordId, ownerColumn: "owner_id")
         default:
             break
+        }
+    }
+
+    private func deleteOwned(table: String, userId: String, localId: String, ownerColumn: String) async throws {
+        let cloudId = CloudSync.cloudRecordId(userId: userId, localId: localId)
+        try await rest.delete(table: table, query: ["id": "eq.\(cloudId)", ownerColumn: "eq.\(userId)"])
+        if cloudId != localId {
+            try await rest.delete(table: table, query: ["id": "eq.\(localId)", ownerColumn: "eq.\(userId)"])
         }
     }
 

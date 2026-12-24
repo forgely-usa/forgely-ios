@@ -117,6 +117,10 @@ struct Exercise: Codable, Hashable, Identifiable {
     var reps: String
     var restSec: Int
     var last: LastSet?
+    /// Shared id for a superset pair. Nil on a standalone lift and on every older save.
+    var supersetId: String? = nil
+    /// `"A"` or `"B"` when this lift is one half of a superset.
+    var supersetRole: String? = nil
 }
 
 struct TrainingDay: Codable, Hashable {
@@ -190,6 +194,30 @@ struct DraftExercise: Codable, Hashable, Identifiable {
     var reps: String
     var restSec: Int
     var note: String?
+    /// Nil or false keeps this slot a single lift, which is what every older draft stores.
+    var superset: Bool? = nil
+    /// Stable id for the paired B movement so workout logs stay attached across edits.
+    var partnerId: String? = nil
+    var partnerName: String? = nil
+    var partnerCue: String? = nil
+    /// Nil or blank means the B movement uses the same rep target as A.
+    var partnerReps: String? = nil
+
+    var isSupersetOn: Bool { superset == true }
+
+    var hasPartner: Bool {
+        isSupersetOn && !(partnerName ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var resolvedPartnerId: String {
+        let trimmed = (partnerId ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "\(id)-b" : trimmed
+    }
+
+    var resolvedPartnerReps: String {
+        let custom = (partnerReps ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return custom.isEmpty ? reps : custom
+    }
 }
 
 struct LibraryExercise: Codable, Hashable {

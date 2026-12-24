@@ -10,6 +10,7 @@ struct StudioView: View {
     var programId: String
     @State private var sessionIndex = 0
     @State private var libraryOpen = false
+    @State private var partnerLibraryId: String?
     @State private var confirmDelete = false
 
     var body: some View {
@@ -129,10 +130,22 @@ struct StudioView: View {
             LibrarySheet { item in
                 patch { d in
                     guard index < d.sessions.count else { return }
-                    d.sessions[index].exercises.append(DraftExercise(id: Logic.uid("ex"), name: item.name, cue: item.cue, sets: item.sets, reps: item.reps, restSec: item.restSec, note: nil))
+                    if let partnerLibraryId, let exerciseIndex = d.sessions[index].exercises.firstIndex(where: { $0.id == partnerLibraryId }) {
+                        d.sessions[index].exercises[exerciseIndex].partnerName = item.name
+                        d.sessions[index].exercises[exerciseIndex].partnerCue = item.cue
+                        if (d.sessions[index].exercises[exerciseIndex].partnerReps ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            d.sessions[index].exercises[exerciseIndex].partnerReps = d.sessions[index].exercises[exerciseIndex].reps
+                        }
+                    } else {
+                        d.sessions[index].exercises.append(DraftExercise(id: Logic.uid("ex"), name: item.name, cue: item.cue, sets: item.sets, reps: item.reps, restSec: item.restSec, note: nil))
+                    }
                 }
+                partnerLibraryId = nil
                 libraryOpen = false
             }
+        }
+        .onChange(of: libraryOpen) { _, open in
+            if !open { partnerLibraryId = nil }
         }
         .confirmationDialog("Delete this program?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
@@ -316,9 +329,10 @@ struct StudioView: View {
             LabeledField(label: "Session name", placeholder: "Day \(index + 1)", text: Binding(get: { session.name }, set: { v in patch { if index < $0.sessions.count { $0.sessions[index].name = v } } }))
             LabeledField(label: "Focus", placeholder: "e.g. Squat, bench, row.", text: Binding(get: { session.focus }, set: { v in patch { if index < $0.sessions.count { $0.sessions[index].focus = v } } }))
             if !session.exercises.isEmpty {
+                let labels = Logic.draftSlotLabels(session.exercises)
                 List {
                     ForEach(Array(session.exercises.enumerated()), id: \.element.id) { i, exercise in
-                        exerciseEditor(exercise, sessionIndex: index, index: i, count: session.exercises.count)
+                        exerciseEditor(exercise, sessionIndex: index, index: i, count: session.exercises.count, labels: labels[i])
                             .accessibilityAction(named: "Delete") {
                                 patch { d in
                                     guard index < d.sessions.count, i < d.sessions[index].exercises.count else { return }
@@ -336,11 +350,15 @@ struct StudioView: View {
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
                 .scrollDisabled(true)
-                .frame(minHeight: CGFloat(session.exercises.count) * 210)
+                .frame(minHeight: session.exercises.reduce(CGFloat(0)) { $0 + ($1.isSupersetOn ? 430 : 250) })
+                sessionPreview(session.exercises)
             }
             if session.exercises.isEmpty { EmptyStateView(title: "No lifts yet", message: "Add one from the library or write your own.") }
             HStack(spacing: 8) {
-                Button("From library") { libraryOpen = true }.buttonStyle(.ghostSmall)
+                Button("From library") {
+                    partnerLibraryId = nil
+                    libraryOpen = true
+                }.buttonStyle(.ghostSmall)
                 Button("Custom lift") {
                     patch { d in
                         guard index < d.sessions.count else { return }
@@ -354,7 +372,7 @@ struct StudioView: View {
         .card()
     }
 
-    private func exerciseEditor(_ exercise: DraftExercise, sessionIndex s: Int, index i: Int, count: Int) -> some View {
+    private func exerciseEditor(_ exercise: DraftExercise, sessionIndex s: Int, index i: Int, count: Int, labels: (a: String, b: String?)) -> some View {
         func edit(_ update: @escaping (inout DraftExercise) -> Void) {
             patch { d in
                 guard s < d.sessions.count, i < d.sessions[s].exercises.count else { return }
@@ -363,6 +381,7 @@ struct StudioView: View {
         }
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
+                Text(labels.a).font(.system(size: 13, weight: .bold)).foregroundStyle(theme.gold).frame(minWidth: 28, alignment: .leading)
                 TextField("Lift name", text: Binding(get: { exercise.name }, set: { v in edit { $0.name = v } }))
                     .font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.ink)
                 Button { patch { d in if i > 0 { d.sessions[s].exercises.swapAt(i, i - 1) } } } label: { Image(systemName: "arrow.up") }.disabled(i == 0).accessibilityLabel("Move up")
@@ -388,10 +407,67 @@ struct StudioView: View {
             }
             TextField("Target weight or effort, e.g. RPE 8", text: Binding(get: { exercise.note ?? "" }, set: { v in edit { $0.note = v } }))
                 .font(.system(size: 14)).foregroundStyle(theme.muted)
+            Toggle(isOn: Binding(get: { exercise.isSupersetOn }, set: { on in
+                edit { draft in
+                    draft.superset = on
+                    if on {
+                        if (draft.partnerId ?? "").isEmpty { draft.partnerId = Logic.uid("ex") }
+                        if draft.partnerName == nil { draft.partnerName = "" }
+                        if (draft.partnerReps ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            draft.partnerReps = draft.reps
+                        }
+                    }
+                }
+            })) {
+                Text("Superset").font(.system(size: 15, weight: .semibold)).foregroundStyle(theme.ink)
+            }
+            .tint(theme.accent)
+            .accessibilityLabel("Superset")
+            if exercise.isSupersetOn {
+                if let partnerLabel = labels.b {
+                    Text(partnerLabel).font(.system(size: 13, weight: .bold)).foregroundStyle(theme.gold)
+                }
+                TextField("Paired lift", text: Binding(get: { exercise.partnerName ?? "" }, set: { v in edit { $0.partnerName = v } }))
+                    .font(.system(size: 16, weight: .semibold)).foregroundStyle(theme.ink)
+                    .accessibilityIdentifier("supersetPartnerName")
+                HStack(spacing: 8) {
+                    Button("From library") {
+                        partnerLibraryId = exercise.id
+                        libraryOpen = true
+                    }
+                    .buttonStyle(.ghostSmall)
+                    TextField("Partner reps", text: Binding(get: { exercise.partnerReps ?? exercise.reps }, set: { v in edit { $0.partnerReps = v } }))
+                        .font(.system(size: 14)).foregroundStyle(theme.ink)
+                        .padding(.horizontal, 10).frame(height: 36)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(theme.bgDeep))
+                }
+                TextField("Paired lift cue", text: Binding(get: { exercise.partnerCue ?? "" }, set: { v in edit { $0.partnerCue = v } }))
+                    .font(.system(size: 14)).foregroundStyle(theme.muted)
+                Fine("Same sets as the first lift. Leave partner reps blank to use \(exercise.reps).")
+            }
         }
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 16).fill(theme.bgDeep.opacity(0.6)))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(theme.line))
+    }
+
+    @ViewBuilder private func sessionPreview(_ exercises: [DraftExercise]) -> some View {
+        let published = exercises.flatMap { exercise -> [Exercise] in
+            let primary = Exercise(id: exercise.id, name: exercise.name, cue: exercise.cue, sets: exercise.sets, reps: exercise.reps, restSec: exercise.restSec, last: nil)
+            guard exercise.hasPartner else { return [primary] }
+            var lead = primary
+            lead.supersetId = "\(exercise.id):ss"
+            lead.supersetRole = "A"
+            let partner = Exercise(id: exercise.resolvedPartnerId, name: exercise.partnerName ?? "", cue: exercise.partnerCue ?? "", sets: exercise.sets, reps: exercise.resolvedPartnerReps, restSec: exercise.restSec, last: nil, supersetId: lead.supersetId, supersetRole: "B")
+            return [lead, partner]
+        }
+        VStack(alignment: .leading, spacing: 4) {
+            Kicker("How this session reads")
+            ForEach(Array(Logic.sessionPreviewLines(published).enumerated()), id: \.offset) { _, line in
+                Text(line).font(.system(size: 14, weight: .medium)).foregroundStyle(theme.ink)
+            }
+        }
+        .padding(.top, 4)
     }
 
     private func numberStepper(_ label: String, value: Int, range: ClosedRange<Int>, step: Int = 1, onChange: @escaping (Int) -> Void) -> some View {

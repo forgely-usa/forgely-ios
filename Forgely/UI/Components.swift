@@ -57,6 +57,44 @@ struct Fine: View {
     }
 }
 
+/// Numbered session lines, including `2A` / `2B` when a slot is a superset.
+struct SessionSlotPreview: View {
+    @Environment(\.theme) private var theme
+    var slot: Logic.SessionSlot
+    var showCue = false
+    var compact = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: compact ? 3 : 4) {
+            if slot.isSuperset, let lead = slot.lifts.first {
+                Text("\(lead.exercise.sets) × \(lead.exercise.reps)").font(.system(size: compact ? 13 : 14, weight: .semibold)).foregroundStyle(theme.muted)
+            }
+            ForEach(slot.lifts) { lift in
+                liftLines(lift)
+            }
+        }
+    }
+
+    @ViewBuilder private func liftLines(_ lift: Logic.SessionLift) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("\(lift.label)  \(lift.exercise.name)")
+                .font(.system(size: compact ? 15 : 17, weight: .semibold))
+                .foregroundStyle(theme.ink)
+            if slot.isSuperset {
+                if lift.exercise.reps != slot.lifts.first?.exercise.reps {
+                    Text("\(lift.exercise.sets) × \(lift.exercise.reps)").font(.system(size: 13)).foregroundStyle(theme.muted)
+                }
+            } else {
+                Text("\(lift.exercise.sets) × \(lift.exercise.reps) · rest \(Logic.formatRest(lift.exercise.restSec))")
+                    .font(.system(size: 14)).foregroundStyle(theme.muted)
+            }
+            if showCue, !lift.exercise.cue.isEmpty {
+                Text(lift.exercise.cue).font(.system(size: 14)).foregroundStyle(theme.faint)
+            }
+        }
+    }
+}
+
 struct SectionHead: View {
     @Environment(\.theme) private var theme
     var title: String

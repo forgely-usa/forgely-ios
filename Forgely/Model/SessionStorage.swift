@@ -9,6 +9,8 @@ struct AuthSession: Codable, Equatable, Hashable, Sendable {
     var expiresAt: Date
     var userId: String
     var email: String?
+    /// Name from Apple or Google, used to prefill onboarding.
+    var displayName: String? = nil
 
     var isExpired: Bool { Date() >= expiresAt.addingTimeInterval(-60) }
 }

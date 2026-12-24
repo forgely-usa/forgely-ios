@@ -164,7 +164,16 @@ final class AccountSession {
     }
 
     func syncNow() async {
+        await waitUntilSyncIdle()
         await runSync(pushFirst: true)
+        await waitUntilSyncIdle()
+    }
+
+    /// `finishSignIn` already starts a sync. Callers that route after sign-in must wait for it.
+    func waitUntilSyncIdle() async {
+        while syncInFlight {
+            try? await Task.sleep(nanoseconds: 30_000_000)
+        }
     }
 
     func onForeground() {
@@ -177,7 +186,42 @@ final class AccountSession {
         lastError = nil
         showAuthSheet = false
         pendingAction = nil
+        applyProviderNameIfNeeded()
         await runSync(pushFirst: true)
+    }
+
+    /// Keep a name Apple just returned; GoTrue often omits it after the first authorization.
+    func rememberProviderName(_ name: String?) {
+        let trimmed = (name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if var session {
+            session.displayName = trimmed
+            self.session = session
+            auth?.storage.save(session)
+        }
+        applyProviderNameIfNeeded()
+    }
+
+    func applyProviderNameIfNeeded() {
+        let preferred = OnboardingGate.preferredName(profileName: store.state.profile.name, providerName: session?.displayName)
+        guard !preferred.isEmpty, store.state.profile.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        var next = store.state
+        next.profile.name = preferred
+        store.state = next
+    }
+
+    /// After splash sign-in: wait for the first cloud sync, then skip onboarding for a returning account.
+    func completeReturningSignIn() async -> OnboardingGate.ReturningDestination {
+        applyProviderNameIfNeeded()
+        await waitUntilSyncIdle()
+        await syncNow()
+        applyProviderNameIfNeeded()
+        if OnboardingGate.shouldSkipOnboarding(store.state), !store.state.onboarded {
+            var next = store.state
+            next.onboarded = true
+            store.state = next
+        }
+        return OnboardingGate.destinationAfterSignIn(store.state)
     }
 
     /// A second account on the same phone still has the previous account's local

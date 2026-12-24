@@ -124,10 +124,11 @@ final class SupabaseAuthClient: @unchecked Sendable {
             query: ["grant_type": "refresh_token"],
             body: ["refresh_token": current.refreshToken]
         )
-        guard let session = parseSession(json) else {
+        guard var session = parseSession(json) else {
             storage.clear()
             throw mapAuthError(json, fallback: .missingSession)
         }
+        if (session.displayName ?? "").isEmpty { session.displayName = current.displayName }
         current = session
         storage.save(session)
         return session
@@ -239,7 +240,33 @@ final class SupabaseAuthClient: @unchecked Sendable {
         let userId = (user?["id"] as? String) ?? (json["user_id"] as? String) ?? ""
         let email = user?["email"] as? String
         guard !userId.isEmpty else { return nil }
-        return AuthSession(accessToken: access, refreshToken: refresh, expiresAt: expiresAt, userId: userId, email: email)
+        return AuthSession(
+            accessToken: access,
+            refreshToken: refresh,
+            expiresAt: expiresAt,
+            userId: userId,
+            email: email,
+            displayName: Self.providerName(from: user)
+        )
+    }
+
+    /// Pulls a display name out of GoTrue `user_metadata` (Google, Apple, email).
+    static func providerName(from user: [String: Any]?) -> String? {
+        let metadata = user?["user_metadata"] as? [String: Any]
+        let candidates: [String?] = [
+            metadata?["full_name"] as? String,
+            metadata?["name"] as? String,
+            [metadata?["given_name"] as? String, metadata?["family_name"] as? String]
+                .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+                .joined(separator: " "),
+            user?["full_name"] as? String
+        ]
+        for candidate in candidates {
+            let trimmed = (candidate ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { return trimmed }
+        }
+        return nil
     }
 
     private func decodeJSON(_ data: Data) -> [String: Any] {

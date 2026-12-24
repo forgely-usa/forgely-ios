@@ -617,6 +617,119 @@ final class CloudSyncTests: XCTestCase {
     }
 }
 
+final class OnboardingGateTests: XCTestCase {
+    func testAlreadyOnboardedAccountSkipsToToday() {
+        var state = AppState()
+        state.onboarded = true
+        XCTAssertTrue(OnboardingGate.shouldSkipOnboarding(state))
+        XCTAssertEqual(OnboardingGate.destinationAfterSignIn(state), .today)
+    }
+
+    func testActiveProgramSkipsOnboarding() {
+        var state = AppState()
+        state.activeProgramId = "ember"
+        XCTAssertTrue(OnboardingGate.shouldSkipOnboarding(state))
+        XCTAssertEqual(OnboardingGate.destinationAfterSignIn(state), .today)
+    }
+
+    func testWorkoutLogsSkipOnboarding() {
+        var state = AppState()
+        state.logs["ember:1:0"] = SessionLog(sets: [:], completed: true)
+        XCTAssertTrue(OnboardingGate.shouldSkipOnboarding(state))
+        XCTAssertEqual(OnboardingGate.destinationAfterSignIn(state), .today)
+    }
+
+    func testCardioLogsSkipOnboarding() {
+        var state = AppState()
+        state.cardioLogs = [CardioLog(id: "c1", date: "2026-12-22", activity: "Run", minutes: 30, miles: 3, incline: nil, speed: nil, notes: "", sessionKey: nil)]
+        XCTAssertTrue(OnboardingGate.shouldSkipOnboarding(state))
+        XCTAssertEqual(OnboardingGate.destinationAfterSignIn(state), .today)
+    }
+
+    func testBrandNewAccountGoesToLifterOnboarding() {
+        let state = AppState()
+        XCTAssertFalse(OnboardingGate.shouldSkipOnboarding(state))
+        XCTAssertEqual(OnboardingGate.destinationAfterSignIn(state), .lifter)
+    }
+
+    func testAccountStepShownWhenSignedOutAndCloudConfigured() {
+        XCTAssertTrue(OnboardingGate.shouldShowAccountStep(backendConfigured: true, isSignedIn: false))
+    }
+
+    func testAccountStepBypassedWhenAlreadySignedIn() {
+        XCTAssertFalse(OnboardingGate.shouldShowAccountStep(backendConfigured: true, isSignedIn: true))
+    }
+
+    func testAccountStepBypassedWhenLocalOnly() {
+        XCTAssertFalse(OnboardingGate.shouldShowAccountStep(backendConfigured: false, isSignedIn: false))
+        XCTAssertFalse(OnboardingGate.shouldShowAccountStep(backendConfigured: false, isSignedIn: true))
+    }
+
+    func testSplashSignInShownWhenSignedOut() {
+        XCTAssertTrue(OnboardingGate.shouldShowSplashSignIn(isSignedIn: false))
+        XCTAssertFalse(OnboardingGate.shouldShowSplashSignIn(isSignedIn: true))
+    }
+
+    func testPreferredNameUsesProfileThenProvider() {
+        XCTAssertEqual(OnboardingGate.preferredName(profileName: "Matt", providerName: "Google Name"), "Matt")
+        XCTAssertEqual(OnboardingGate.preferredName(profileName: "  ", providerName: "Ada Lovelace"), "Ada Lovelace")
+        XCTAssertEqual(OnboardingGate.preferredName(profileName: "", providerName: nil), "")
+    }
+
+    func testProviderNameReadsUserMetadata() {
+        let user: [String: Any] = [
+            "id": "user-1",
+            "email": "ada@example.com",
+            "user_metadata": ["full_name": "Ada Lovelace"]
+        ]
+        XCTAssertEqual(SupabaseAuthClient.providerName(from: user), "Ada Lovelace")
+        XCTAssertEqual(
+            SupabaseAuthClient.providerName(from: ["user_metadata": ["given_name": "Ada", "family_name": "Lovelace"]]),
+            "Ada Lovelace"
+        )
+        XCTAssertNil(SupabaseAuthClient.providerName(from: ["email": "ada@example.com"]))
+    }
+
+    func testReturningSignInMarksLogsAsOnboardedAndRoutesToday() async {
+        var local = AppState()
+        local.logs["ember:1:0"] = SessionLog(sets: [:], completed: true)
+        let store = AppStore(state: local, persistence: nil)
+        let account = AccountSession(
+            store: store,
+            config: nil,
+            transport: MockHTTPTransport(),
+            storage: MemorySessionStorage(),
+            queueURL: FileManager.default.temporaryDirectory.appendingPathComponent("q-\(UUID().uuidString).json")
+        )
+        let destination = await account.completeReturningSignIn()
+        XCTAssertEqual(destination, .today)
+        XCTAssertTrue(store.state.onboarded)
+    }
+
+    func testReturningSignInSendsBrandNewAccountToLifter() async {
+        let store = AppStore(state: AppState(), persistence: nil)
+        let account = AccountSession(
+            store: store,
+            config: nil,
+            transport: MockHTTPTransport(),
+            storage: MemorySessionStorage(),
+            queueURL: FileManager.default.temporaryDirectory.appendingPathComponent("q-\(UUID().uuidString).json")
+        )
+        account.session = AuthSession(
+            accessToken: "access",
+            refreshToken: "refresh",
+            expiresAt: Date().addingTimeInterval(3600),
+            userId: "user-new",
+            email: "new@example.com",
+            displayName: "New Lifter"
+        )
+        let destination = await account.completeReturningSignIn()
+        XCTAssertEqual(destination, .lifter)
+        XCTAssertFalse(store.state.onboarded)
+        XCTAssertEqual(store.state.profile.name, "New Lifter")
+    }
+}
+
 private extension String {
     static func * (lhs: String, rhs: Int) -> String { String(repeating: lhs, count: rhs) }
 }

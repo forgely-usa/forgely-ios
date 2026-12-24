@@ -115,7 +115,16 @@ struct AuthSheet: View {
             }
             AppleNonce.current = nil
             await account.signInWithApple(idToken: token, nonce: nonce)
+            if account.isSignedIn {
+                account.rememberProviderName(Self.appleDisplayName(credential.fullName))
+            }
         }
+    }
+
+    private static func appleDisplayName(_ components: PersonNameComponents?) -> String? {
+        guard let components else { return nil }
+        let formatted = PersonNameComponentsFormatter().string(from: components).trimmingCharacters(in: .whitespacesAndNewlines)
+        return formatted.isEmpty ? nil : formatted
     }
     #endif
 

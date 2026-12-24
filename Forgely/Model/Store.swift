@@ -205,16 +205,15 @@ final class AppStore {
         reconcileProgress()
     }
 
-    /// Move to the next week once every session in the current week is finished.
-    /// The new week opens on the following day, so its first session waits for that session's weekday.
-    func reconcileProgress() {
+    /// Keep the program week aligned with the real Monday–Sunday calendar week.
+    /// Skipped sessions stay catch-up work inside that week; they do not pin Today
+    /// to an earlier weekday or block the week from advancing on Monday.
+    func reconcileProgress(today: String = BodyStats.todayStr()) {
         guard let id = state.activeProgramId, let program = Logic.getProgram(state, id) else { return }
-        let week = Logic.currentWeek(program, from: state.week, logs: state.logs, state.profile)
-        if week != state.week {
-            state.week = week
-            state.weekAnchor = Logic.dayAfter(BodyStats.todayStr())
-        } else if state.weekAnchor.isEmpty {
-            state.weekAnchor = Logic.mondayString()
+        let rolled = Logic.rolledWeek(from: state.week, anchor: state.weekAnchor, today: today, maxWeeks: program.weeks)
+        if rolled.week != state.week || state.weekAnchor != rolled.anchor {
+            state.week = rolled.week
+            state.weekAnchor = rolled.anchor
         }
     }
 

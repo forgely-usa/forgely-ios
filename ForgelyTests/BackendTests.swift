@@ -319,7 +319,109 @@ final class CloudSyncTests: XCTestCase {
         let error = RESTError.server("duplicate key value violates unique constraint \"profiles_handle_key\"")
         XCTAssertEqual(error.errorDescription, "duplicate key value violates unique constraint \"profiles_handle_key\"")
         XCTAssertFalse(error.localizedDescription.contains("RESTError error"))
-        XCTAssertEqual(RESTError.network.errorDescription, "Could not reach the server. Your data is still saved on this phone.")
+        XCTAssertEqual(RESTError.network(nil).errorDescription, "Could not reach the server. Your data is still saved on this phone.")
+        XCTAssertEqual(
+            RESTError.network("The request timed out.").errorDescription,
+            "Could not reach the server (The request timed out.). Your data is still saved on this phone."
+        )
+    }
+
+    func testRetryAfterServerErrorDoesNotFlipToOffline() async {
+        let store = AppStore(state: AppState(), persistence: nil)
+        store.onboard({
+            var p = Profile(); p.name = "Matt"; return p
+        }())
+        let transport = MockHTTPTransport()
+        transport.fallback = HTTPResponse(status: 503, headers: [:], body: Data("{\"message\":\"down\"}".utf8))
+        let storage = MemorySessionStorage()
+        storage.save(AuthSession(accessToken: "access", refreshToken: "refresh", expiresAt: Date().addingTimeInterval(3600), userId: "user-1", email: "matt@example.com"))
+        let queue = FileManager.default.temporaryDirectory.appendingPathComponent("q-\(UUID().uuidString).json")
+        let config = SupabaseConfig(url: URL(string: "https://example.supabase.co")!, anonKey: "anon", callbackURL: URL(string: "forgely://auth-callback")!)
+        let account = AccountSession(store: store, config: config, transport: transport, storage: storage, queueURL: queue)
+        await account.syncNow()
+        XCTAssertEqual(account.status, .error("Could not sync. Saved locally."))
+        XCTAssertEqual(account.lastError, "down")
+
+        await account.syncNow()
+        XCTAssertEqual(account.status, .error("Could not sync. Saved locally."))
+        XCTAssertNotEqual(account.status, .offline)
+        XCTAssertEqual(account.status.label, "Could not sync. Saved locally.")
+        XCTAssertEqual(account.lastError, "down")
+    }
+
+    func testStaleQueueFromPreviousAccountDoesNotBlockSync() async throws {
+        let store = AppStore(state: AppState(), persistence: nil)
+        store.onboard({
+            var p = Profile(); p.name = "Matt"; return p
+        }())
+        let queue = FileManager.default.temporaryDirectory.appendingPathComponent("q-\(UUID().uuidString).json")
+        let stale = SyncOp(
+            kind: .upsert,
+            table: "profiles",
+            recordId: "previous-user",
+            payload: try JSONSerialization.data(withJSONObject: ["id": "previous-user", "display_name": "Old"]),
+            updatedAt: 1
+        )
+        try JSONEncoder().encode([stale]).write(to: queue)
+
+        let transport = MockHTTPTransport()
+        transport.fallback = HTTPResponse(status: 200, headers: [:], body: Data("[]".utf8))
+        let storage = MemorySessionStorage()
+        storage.save(AuthSession(accessToken: "access", refreshToken: "refresh", expiresAt: Date().addingTimeInterval(3600), userId: "user-1", email: "matt@example.com"))
+        let config = SupabaseConfig(url: URL(string: "https://example.supabase.co")!, anonKey: "anon", callbackURL: URL(string: "forgely://auth-callback")!)
+        let account = AccountSession(store: store, config: config, transport: transport, storage: storage, queueURL: queue)
+        XCTAssertEqual(account.engine?.queue.first?.recordId, "previous-user")
+        await account.syncNow()
+        XCTAssertEqual(account.status.label, "Synced")
+        XCTAssertTrue(account.engine?.queue.isEmpty ?? false)
+        XCTAssertFalse(transport.requests.contains { request in
+            request.method == "POST" && request.url.lastPathComponent == "profiles" && String(data: request.body ?? Data(), encoding: .utf8)?.contains("previous-user") == true
+        })
+    }
+
+    func testCancellationIsNotReportedAsOffline() async {
+        let store = AppStore(state: AppState(), persistence: nil)
+        store.onboard({
+            var p = Profile(); p.name = "Matt"; return p
+        }())
+        let transport = FailingHTTPTransport(error: CancellationError())
+        let storage = MemorySessionStorage()
+        storage.save(AuthSession(accessToken: "access", refreshToken: "refresh", expiresAt: Date().addingTimeInterval(3600), userId: "user-1", email: "matt@example.com"))
+        let config = SupabaseConfig(url: URL(string: "https://example.supabase.co")!, anonKey: "anon", callbackURL: URL(string: "forgely://auth-callback")!)
+        let account = AccountSession(store: store, config: config, transport: transport, storage: storage, queueURL: FileManager.default.temporaryDirectory.appendingPathComponent("q-\(UUID().uuidString).json"))
+        let before = account.status
+        await account.syncNow()
+        XCTAssertNotEqual(account.status, .offline)
+        XCTAssertEqual(account.status, before)
+        XCTAssertNil(account.lastError)
+    }
+
+    func testURLSessionCancelledIsNotReportedAsOffline() async {
+        let store = AppStore(state: AppState(), persistence: nil)
+        let transport = FailingHTTPTransport(error: URLError(.cancelled))
+        let storage = MemorySessionStorage()
+        storage.save(AuthSession(accessToken: "access", refreshToken: "refresh", expiresAt: Date().addingTimeInterval(3600), userId: "user-1", email: "matt@example.com"))
+        let config = SupabaseConfig(url: URL(string: "https://example.supabase.co")!, anonKey: "anon", callbackURL: URL(string: "forgely://auth-callback")!)
+        let account = AccountSession(store: store, config: config, transport: transport, storage: storage, queueURL: FileManager.default.temporaryDirectory.appendingPathComponent("q-\(UUID().uuidString).json"))
+        await account.syncNow()
+        XCTAssertNotEqual(account.status, .offline)
+        XCTAssertNil(account.lastError)
+    }
+
+    func testNetworkFailureShowsDiagnosticDetail() async {
+        let store = AppStore(state: AppState(), persistence: nil)
+        store.onboard({
+            var p = Profile(); p.name = "Matt"; return p
+        }())
+        let transport = FailingHTTPTransport(error: HTTPTransportError.offline("The request timed out."))
+        let storage = MemorySessionStorage()
+        storage.save(AuthSession(accessToken: "access", refreshToken: "refresh", expiresAt: Date().addingTimeInterval(3600), userId: "user-1", email: "matt@example.com"))
+        let config = SupabaseConfig(url: URL(string: "https://example.supabase.co")!, anonKey: "anon", callbackURL: URL(string: "forgely://auth-callback")!)
+        let account = AccountSession(store: store, config: config, transport: transport, storage: storage, queueURL: FileManager.default.temporaryDirectory.appendingPathComponent("q-\(UUID().uuidString).json"))
+        await account.syncNow()
+        XCTAssertEqual(account.status, .offline)
+        XCTAssertEqual(account.status.label, "Offline — saved locally")
+        XCTAssertTrue(account.lastError?.contains("The request timed out.") == true)
     }
 
     func testWeekScheduleEditStampsProfileAndSurvivesOlderCloudPull() {
@@ -839,4 +941,11 @@ final class SocialTests: XCTestCase {
 
 private extension String {
     static func * (lhs: String, rhs: Int) -> String { String(repeating: lhs, count: rhs) }
+}
+
+/// Transport that always throws, used to cover cancellation and offline mapping.
+final class FailingHTTPTransport: HTTPTransport, @unchecked Sendable {
+    let error: Error
+    init(error: Error) { self.error = error }
+    func send(_ request: HTTPRequest) async throws -> HTTPResponse { throw error }
 }

@@ -615,7 +615,7 @@ final class LogicTests: XCTestCase {
         let first = Logic.nextSession(program, week: 1, logs: [:], profile)
         XCTAssertEqual(first?.slot, 0)
         XCTAssertEqual(first?.name, "Back & Biceps (with Deadlift)")
-        XCTAssertFalse(Logic.canLog(program, today: 3, week: 1, slot: 0, logs: [:], profile, anchor: "2026-12-14", on: "2026-12-17"))
+        XCTAssertTrue(Logic.canLog(program, today: 3, week: 1, slot: 0, logs: [:], profile, anchor: "2026-12-14", on: "2026-12-17"), "a missed Monday session stays loggable from This week on Thursday")
         XCTAssertTrue(Logic.canLog(program, today: 0, week: 1, slot: 0, logs: [:], profile, anchor: "2026-12-14", on: "2026-12-14"))
         XCTAssertFalse(Logic.canLog(program, today: 0, week: 1, slot: 1, logs: [:], profile, anchor: "2026-12-14", on: "2026-12-14"))
         XCTAssertFalse(Logic.restDayTrainingNote.isEmpty)
@@ -644,7 +644,7 @@ final class LogicTests: XCTestCase {
             logs[Logic.sessionKey(program.id, 1, slot)] = SessionLog(sets: [:], completed: true, startedAt: 1, finishedAt: 2)
         }
         XCTAssertTrue(Logic.weekIsComplete(program, logs, 1))
-        XCTAssertEqual(Logic.currentWeek(program, from: 1, logs: logs, profile), 2)
+        XCTAssertEqual(Logic.currentWeek(program, from: 1, logs: logs, profile), 1, "finishing the week early does not skip ahead of the calendar")
         XCTAssertEqual(Logic.nextSession(program, week: 2, logs: logs, profile)?.slot, 0)
 
         let store = AppStore(state: AppState(), persistence: nil)
@@ -655,7 +655,77 @@ final class LogicTests: XCTestCase {
         for slot in Logic.sessionSlots(program, store.state.profile) {
             store.finishSession(key: Logic.sessionKey(program.id, 1, slot), seed: SessionLog(sets: [:], completed: false, startedAt: 1), prs: [])
         }
+        XCTAssertEqual(store.state.week, 1)
+        store.state.weekAnchor = "2026-12-21"
+        store.reconcileProgress(today: "2026-12-28")
         XCTAssertEqual(store.state.week, 2)
+        XCTAssertEqual(store.state.weekAnchor, "2026-12-28")
+    }
+
+    func testThursdayShowsThursdayEvenWhenEarlierDaysAreUnfinished() {
+        let program = Catalog.programs.first { $0.id == "five-day" }!
+        var profile = Profile()
+        profile.weekSchedule = WeekSchedule.standard.swapping(3, 4) // move Friday's workout onto Thursday
+        let anchor = "2026-12-21" // Monday
+        let logs: [String: SessionLog] = [:]
+        XCTAssertEqual(Logic.weekdayIndex(BodyStats.date("2026-12-24")), 3)
+        let thursday = Logic.todayFocus(program, weekday: 3, week: 1, logs: logs, profile, anchor: anchor, on: "2026-12-24")
+        guard case .session(let session, let loggable) = thursday else {
+            return XCTFail("Thursday should show Thursday's mapped session, not Monday")
+        }
+        XCTAssertEqual(session.weekday, 3)
+        XCTAssertEqual(session.name, "Back & Biceps")
+        XCTAssertTrue(loggable)
+        XCTAssertTrue(Logic.canLog(program, today: 3, week: 1, slot: session.slot, logs: logs, profile, anchor: anchor, on: "2026-12-24"))
+
+        var standard = Profile()
+        let fiveDayThursday = Logic.trainingDay(program, weekday: 3, standard)
+        XCTAssertEqual(fiveDayThursday?.exercises.isEmpty, true, "standard five-day Thursday is rest")
+        standard.weekSchedule = WeekSchedule.standard.swapping(2, 3) // put Wednesday's Legs onto Thursday
+        let moved = Logic.todayFocus(program, weekday: 3, week: 1, logs: [:], standard, anchor: anchor, on: "2026-12-24")
+        guard case .session(let movedSession, let movedLoggable) = moved else {
+            return XCTFail("moving a workout onto Thursday should make it Today's session")
+        }
+        XCTAssertEqual(movedSession.name, "Legs")
+        XCTAssertTrue(movedLoggable)
+    }
+
+    func testLoggingThursdayPreviewsFridayAndTuesdayCatchUpStaysOpen() {
+        let program = Catalog.programs.first { $0.id == "ember" }!
+        let profile = Profile()
+        let anchor = "2026-12-21"
+        var logs: [String: SessionLog] = [:]
+        let thursdaySlot = Logic.trainingSlot(program, weekday: 3, profile)!
+        logs[Logic.sessionKey(program.id, 1, thursdaySlot)] = SessionLog(sets: [:], completed: true, startedAt: 1, finishedAt: 2)
+        let focus = Logic.todayFocus(program, weekday: 3, week: 1, logs: logs, profile, anchor: anchor, on: "2026-12-24")
+        guard case .preview(let friday) = focus else {
+            return XCTFail("after Thursday is logged, Today should preview Friday")
+        }
+        XCTAssertEqual(friday.weekday, 4)
+        XCTAssertFalse(Logic.canLog(program, today: 3, week: 1, slot: friday.slot, logs: logs, profile, anchor: anchor, on: "2026-12-24"))
+
+        let tuesdaySlot = Logic.trainingSlot(program, weekday: 1, profile)!
+        XCTAssertTrue(Logic.canLog(program, today: 3, week: 1, slot: tuesdaySlot, logs: logs, profile, anchor: anchor, on: "2026-12-24"), "Tuesday can be opened from This week to catch up")
+        XCTAssertEqual(Logic.todayFocus(program, weekday: 3, week: 1, logs: logs, profile, anchor: anchor, on: "2026-12-24"), focus, "catch-up days do not hijack Today")
+    }
+
+    func testCalendarWeekRolloverAdvancesToWeekTwo() {
+        let rolled = Logic.rolledWeek(from: 1, anchor: "2026-12-21", today: "2026-12-24", maxWeeks: 12)
+        XCTAssertEqual(rolled.week, 1)
+        XCTAssertEqual(rolled.anchor, "2026-12-21")
+        let next = Logic.rolledWeek(from: 1, anchor: "2026-12-21", today: "2026-12-28", maxWeeks: 12)
+        XCTAssertEqual(next.week, 2)
+        XCTAssertEqual(next.anchor, "2026-12-28")
+
+        let store = AppStore(state: AppState(), persistence: nil)
+        store.startProgram("ember", price: 49, weeks: 12, purchase: true)
+        store.state.week = 1
+        store.state.weekAnchor = "2026-12-21"
+        store.reconcileProgress(today: "2026-12-27")
+        XCTAssertEqual(store.state.week, 1, "Sunday is still the same calendar week")
+        store.reconcileProgress(today: "2026-12-28")
+        XCTAssertEqual(store.state.week, 2)
+        XCTAssertEqual(store.state.weekAnchor, "2026-12-28")
     }
 
     func testLaterSessionStaysPreviewUntilItsDay() {

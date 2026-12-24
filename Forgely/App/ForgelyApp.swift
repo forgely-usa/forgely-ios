@@ -4,16 +4,21 @@ import SwiftUI
 struct ForgelyApp: App {
     @State private var store: AppStore
     @State private var router: Router
+    @State private var account: AccountSession
 
     init() {
         let demo = DemoScene.fromLaunchArguments()
         if let demo {
             let built = demo.build()
-            _store = State(initialValue: AppStore(state: built.state, persistence: nil))
+            let store = AppStore(state: built.state, persistence: nil)
+            _store = State(initialValue: store)
             _router = State(initialValue: built.router)
+            _account = State(initialValue: AccountSession.live(store: store, demoMode: true))
         } else {
-            _store = State(initialValue: AppStore())
+            let store = AppStore()
+            _store = State(initialValue: store)
             _router = State(initialValue: Router())
+            _account = State(initialValue: AccountSession.live(store: store))
         }
     }
 
@@ -22,6 +27,8 @@ struct ForgelyApp: App {
             RootView()
                 .environment(store)
                 .environment(router)
+                .environment(account)
+                .onOpenURL { account.handleOpenURL($0) }
         }
     }
 }
@@ -93,6 +100,7 @@ final class Router {
 struct RootView: View {
     @Environment(AppStore.self) private var store
     @Environment(Router.self) private var router
+    @Environment(AccountSession.self) private var account
     @Environment(\.colorScheme) private var systemScheme
     @Environment(\.scenePhase) private var scenePhase
 
@@ -126,9 +134,18 @@ struct RootView: View {
         .sheet(item: Binding(get: { store.celebration }, set: { store.celebration = $0 })) { celebration in
             CelebrationView(celebration: celebration).environment(\.theme, theme)
         }
-        .onAppear { DailyReminders.syncIfAuthorized(store.state) }
+        .onAppear {
+            DailyReminders.syncIfAuthorized(store.state)
+            account.onForeground()
+        }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { DailyReminders.syncIfAuthorized(store.state) }
+            if phase == .active {
+                DailyReminders.syncIfAuthorized(store.state)
+                account.onForeground()
+            }
+        }
+        .sheet(isPresented: Binding(get: { account.showAuthSheet }, set: { account.showAuthSheet = $0 })) {
+            AuthSheet().environment(\.theme, theme)
         }
     }
 }

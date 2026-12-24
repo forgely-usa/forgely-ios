@@ -5,6 +5,7 @@ private let REST_OPTIONS = [45, 60, 75, 90, 120, 150, 180, 240]
 struct StudioView: View {
     @Environment(AppStore.self) private var store
     @Environment(Router.self) private var router
+    @Environment(AccountSession.self) private var account
     @Environment(\.theme) private var theme
     var programId: String
     @State private var sessionIndex = 0
@@ -40,7 +41,10 @@ struct StudioView: View {
                     Text(draft.published ? "Live in Discover on this phone." : "Only you can see it.").font(.system(size: 13)).foregroundStyle(theme.faint)
                 }
                 Spacer()
-                Toggle("Published", isOn: Binding(get: { draft.published }, set: { on in patch { $0.published = on } })).labelsHidden().tint(theme.accent)
+                Toggle("Published", isOn: Binding(get: { draft.published }, set: { on in
+                    if on && !account.allow(.publishProgram) { return }
+                    patch { $0.published = on }
+                })).labelsHidden().tint(theme.accent)
             }
             .card(padding: 14)
 
@@ -105,6 +109,7 @@ struct StudioView: View {
             }
 
             Button(publishTitle(draft)) {
+                guard account.allow(.publishProgram) else { return }
                 let creator = Logic.isCreator(store.state)
                 patch {
                     $0.published = true

@@ -55,6 +55,10 @@ workflows:
           xcodegen generate
           ls -la Forgely.xcodeproj
 
+      - name: Inject Supabase config when present
+        script: |
+          bash scripts/inject-supabase-config.sh Forgely/Info.plist
+
       - name: Run unit tests (simulator, unsigned)
         script: |
           UDID=$(xcrun simctl list devices available -j | python3 -c '

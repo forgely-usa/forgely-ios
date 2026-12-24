@@ -5,8 +5,19 @@ import Observation
 final class AppStore {
     var state: AppState {
         didSet {
+            if !stamping && !applyingRemote {
+                var stamped = state
+                CloudSync.stampChanges(from: oldValue, to: &stamped)
+                if stamped != state {
+                    stamping = true
+                    state = stamped
+                    stamping = false
+                    return
+                }
+            }
             persist()
             scheduleReminders(from: oldValue, to: state)
+            if !applyingRemote { onLocalChange?(oldValue, state) }
         }
     }
     var toast: String?
@@ -14,6 +25,10 @@ final class AppStore {
     var storageWarning = false
     @ObservationIgnored let persistence: StatePersistence?
     @ObservationIgnored private var toastToken = 0
+    @ObservationIgnored private var stamping = false
+    @ObservationIgnored private var applyingRemote = false
+    /// Called after a local persist so cloud sync can debounce an upload.
+    @ObservationIgnored var onLocalChange: ((AppState, AppState) -> Void)?
 
     init(persistence: StatePersistence? = StatePersistence(fileURL: StatePersistence.defaultURL())) {
         self.persistence = persistence
@@ -400,5 +415,12 @@ final class AppStore {
         MediaFiles.deleteAll()
         persistence?.clear()
         state = AppState()
+    }
+
+    /// Apply a merged cloud snapshot without treating it as a new local edit.
+    func applyRemote(_ next: AppState) {
+        applyingRemote = true
+        state = next
+        applyingRemote = false
     }
 }

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct CardioTodaySection: View {
     @Environment(AppStore.self) private var store
+    @Environment(AccountSession.self) private var account
     @Environment(\.theme) private var theme
     @State private var editing: CardioLog?
     @State private var adding = false
@@ -17,7 +18,10 @@ struct CardioTodaySection: View {
             ForEach(entries) { entry in
                 CardioRow(entry: entry) { editing = entry }
             }
-            Button("Log cardio") { adding = true }
+            Button("Log cardio") {
+                guard account.allow(.logCardio) else { return }
+                adding = true
+            }
                 .buttonStyle(.ghostFull)
                 .accessibilityIdentifier("logCardio")
         }
@@ -32,6 +36,7 @@ struct CardioTodaySection: View {
 
 struct CardioSessionSection: View {
     @Environment(AppStore.self) private var store
+    @Environment(AccountSession.self) private var account
     var sessionKey: String
     @State private var editing: CardioLog?
     @State private var adding = false
@@ -44,7 +49,10 @@ struct CardioSessionSection: View {
             ForEach(entries) { entry in
                 CardioRow(entry: entry) { editing = entry }
             }
-            Button("Log cardio") { adding = true }
+            Button("Log cardio") {
+                guard account.allow(.logCardio) else { return }
+                adding = true
+            }
                 .buttonStyle(.ghostFull)
         }
         .sheet(isPresented: $adding) {
@@ -110,6 +118,7 @@ private struct CardioRow: View {
 
 struct CardioEditor: View {
     @Environment(AppStore.self) private var store
+    @Environment(AccountSession.self) private var account
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
     var existing: CardioLog?
@@ -196,6 +205,7 @@ struct CardioEditor: View {
     }
 
     private func save() {
+        guard account.allow(.logCardio) else { return }
         guard let duration = Logic.parseCardioNumber(minutes, max: 600), !activity.isEmpty else { return }
         let log = CardioLog(
             id: existing?.id ?? Logic.uid("cardio"),

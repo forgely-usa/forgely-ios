@@ -25,6 +25,7 @@ private struct ViewportHeightKey: PreferenceKey {
 struct WorkoutView: View {
     @Environment(AppStore.self) private var store
     @Environment(Router.self) private var router
+    @Environment(AccountSession.self) private var account
     @Environment(\.theme) private var theme
     var programId: String
     var week: Int
@@ -55,7 +56,9 @@ struct WorkoutView: View {
         Group {
             if let program = Logic.getProgram(state, programId), dayIndex < program.days.count, !program.days[dayIndex].exercises.isEmpty {
                 let day = shownDay(program.days[dayIndex], state)
-                if Logic.canLog(program, today: Logic.weekdayIndex(), week: week, slot: dayIndex, logs: state.logs, state.profile, anchor: state.weekAnchor, on: BodyStats.todayStr()) {
+                if account.requiresSignIn(.logWorkout) {
+                    Screen { SignInPrompt(action: .logWorkout) }
+                } else if Logic.canLog(program, today: Logic.weekdayIndex(), week: week, slot: dayIndex, logs: state.logs, state.profile, anchor: state.weekAnchor, on: BodyStats.todayStr()) {
                     let log = state.logs[key] ?? seed ?? makeSeed(program, day, state)
                     let stats = Logic.sessionStats(log)
                     let done = day.exercises.map { exercise in (log.sets[exercise.id] ?? []).map(\.done) }

@@ -4,12 +4,33 @@ import PhotosUI
 struct FeedView: View {
     @Environment(AppStore.self) private var store
     @Environment(Router.self) private var router
+    @Environment(AccountSession.self) private var account
     @Environment(\.theme) private var theme
     @State private var composing = false
 
     var body: some View {
         let state = store.state
         Screen {
+            if account.requiresSignIn(.openFeed) {
+                SignInPrompt(action: .openFeed)
+            } else {
+                feedContent(state)
+            }
+        }
+        .toolbar(.hidden, for: .navigationBar)
+        .sheet(isPresented: $composing) {
+            ComposeSheet(title: "Post to the feed", button: "Post", allowPin: false) { text, _, image in
+                if let id = store.state.activeProgramId {
+                    store.addPost(FeedPost(id: Logic.uid("post"), programId: id, authorId: "me", kind: "note", pinned: nil, time: "Just now", text: text, kudos: 0, stats: nil, image: image, comments: []))
+                    store.notify("Posted to the feed.")
+                }
+                composing = false
+            }
+        }
+    }
+
+    @ViewBuilder private func feedContent(_ state: AppState) -> some View {
+        Group {
             HStack {
                 VStack(alignment: .leading, spacing: 6) {
                     Kicker("Program feed")
@@ -27,16 +48,6 @@ struct FeedView: View {
             } else {
                 EmptyStateView(title: "No feed yet", message: "Each program has its own feed. Start one to join it.", actionTitle: "Browse programs") { router.go(.discover) }
                     .card()
-            }
-        }
-        .toolbar(.hidden, for: .navigationBar)
-        .sheet(isPresented: $composing) {
-            ComposeSheet(title: "Post to the feed", button: "Post", allowPin: false) { text, _, image in
-                if let id = store.state.activeProgramId {
-                    store.addPost(FeedPost(id: Logic.uid("post"), programId: id, authorId: "me", kind: "note", pinned: nil, time: "Just now", text: text, kudos: 0, stats: nil, image: image, comments: []))
-                    store.notify("Posted to the feed.")
-                }
-                composing = false
             }
         }
     }

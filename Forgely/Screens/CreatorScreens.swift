@@ -95,6 +95,7 @@ struct DashboardView: View {
 struct ProgramsView: View {
     @Environment(AppStore.self) private var store
     @Environment(Router.self) private var router
+    @Environment(AccountSession.self) private var account
     @Environment(\.theme) private var theme
     var body: some View {
         let state = store.state
@@ -123,6 +124,7 @@ struct ProgramsView: View {
                     .buttonStyle(.plain)
                     HStack {
                         Toggle(isOn: Binding(get: { item.draft.published }, set: { on in
+                            if on && !account.allow(.publishProgram) { return }
                             store.setPublished(on, id: item.id)
                             store.notify(on ? "\(program.title) is live in Discover." : "\(program.title) is unpublished.")
                         })) {

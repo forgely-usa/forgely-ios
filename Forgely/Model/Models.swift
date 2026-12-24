@@ -398,11 +398,20 @@ struct SessionLog: Codable, Hashable {
     /// Milliseconds since 1970, like the web prototype.
     var startedAt: Double?
     var finishedAt: Double?
+    /// Milliseconds since 1970. Used for last-write-wins cloud sync.
+    var updatedAt: Double? = nil
 }
 
 struct AddedGrocery: Codable, Hashable, Identifiable { var id: String; var weekKey: String; var name: String; var aisle: String }
 
-struct PR: Codable, Hashable, Identifiable { var id: String; var exercise: String; var weight: Double; var reps: Int; var detail: String }
+struct PR: Codable, Hashable, Identifiable {
+    var id: String
+    var exercise: String
+    var weight: Double
+    var reps: Int
+    var detail: String
+    var updatedAt: Double? = nil
+}
 
 struct MealMark: Codable, Hashable { var eaten: Bool }
 
@@ -417,6 +426,8 @@ struct CardioLog: Codable, Hashable, Identifiable {
     var speed: Double?
     var notes: String
     var sessionKey: String?
+    /// Milliseconds since 1970. Used for last-write-wins cloud sync.
+    var updatedAt: Double? = nil
 }
 
 struct Notifs: Codable, Hashable {
@@ -458,10 +469,31 @@ struct Notifs: Codable, Hashable {
     private static func clamp(_ value: Int, _ low: Int, _ high: Int) -> Int { min(high, max(low, value)) }
 }
 
-struct WeightEntry: Codable, Hashable, Identifiable { var id: String; var date: String; var kg: Double; var sample: Bool? }
+struct WeightEntry: Codable, Hashable, Identifiable {
+    var id: String
+    var date: String
+    var kg: Double
+    var sample: Bool?
+    var updatedAt: Double? = nil
+}
 
 /// Lift weights are stored in pounds, the unit the workout logger uses.
-struct LiftEntry: Codable, Hashable, Identifiable { var id: String; var lift: LiftId; var date: String; var weight: Double; var reps: Int; var sample: Bool? }
+struct LiftEntry: Codable, Hashable, Identifiable {
+    var id: String
+    var lift: LiftId
+    var date: String
+    var weight: Double
+    var reps: Int
+    var sample: Bool?
+    var updatedAt: Double? = nil
+}
+
+/// A record removed locally that still needs a matching cloud delete.
+struct SyncTombstone: Codable, Hashable {
+    var table: String
+    var recordId: String
+    var deletedAt: Double
+}
 
 struct AppState: Codable, Hashable {
     var version = 1
@@ -502,6 +534,9 @@ struct AppState: Codable, Hashable {
     /// Date the current program week became active. Later sessions stay closed until their weekday on or after this date.
     var weekAnchor = ""
     var cardioLogs: [CardioLog] = []
+    /// Per-record last-write timestamps (milliseconds). Keys look like `profile`, `log:ember:1:0`.
+    var syncStamps: [String: Double] = [:]
+    var syncTombstones: [SyncTombstone] = []
 
     init() {}
 
@@ -543,6 +578,8 @@ struct AppState: Codable, Hashable {
         exerciseOrder = c.value(.exerciseOrder, d.exerciseOrder)
         weekAnchor = c.value(.weekAnchor, d.weekAnchor)
         cardioLogs = c.value(.cardioLogs, d.cardioLogs)
+        syncStamps = c.value(.syncStamps, d.syncStamps)
+        syncTombstones = c.value(.syncTombstones, d.syncTombstones)
         AppState.reconcileIdentity(&profile, &creator)
     }
 

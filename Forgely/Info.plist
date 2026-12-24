@@ -6,6 +6,23 @@
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
 	<string>Forgely</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.forgely.app</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>forgely</string>
+			</array>
+		</dict>
+	</array>
+	<key>FORGELY_AUTH_CALLBACK</key>
+	<string>forgely://auth-callback</string>
+	<key>SUPABASE_ANON_KEY</key>
+	<string></string>
+	<key>SUPABASE_URL</key>
+	<string></string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

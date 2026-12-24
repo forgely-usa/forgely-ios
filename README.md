@@ -1,10 +1,21 @@
 # Forgely for iOS (SwiftUI)
 
-This is a native SwiftUI rebuild of the Forgely clickable prototype ([web version](https://forgely-usa.github.io/), source in [forgely-prototype](https://github.com/forgely-usa/forgely-prototype)). It runs entirely on the device, with fictional sample data and no backend.
+This is a native SwiftUI rebuild of the Forgely clickable prototype ([web version](https://forgely-usa.github.io/), source in [forgely-prototype](https://github.com/forgely-usa/forgely-prototype)). Training still saves instantly on the device. When `SUPABASE_URL` and `SUPABASE_ANON_KEY` are set, accounts and cloud sync turn on; otherwise the app stays in local-only mode.
 
 - iOS 17+, Swift 5.9+, SwiftUI, Swift Charts, Observation
 - State is saved as JSON in Application Support (`Forgely/state.json`)
+- Optional Supabase backend: Sign in with Apple, Google (PKCE), and email; offline-first sync
 - Bundle id placeholder: `com.forgely.app`
+
+## Backend (Supabase)
+
+The public repo never stores project URLs or keys. Setup steps for a new Supabase project are in [`supabase/README.md`](supabase/README.md).
+
+- Schema and Row-Level Security: [`supabase/migrations/20261224000000_phase1.sql`](supabase/migrations/20261224000000_phase1.sql)
+- The app reads `SUPABASE_URL` and `SUPABASE_ANON_KEY` from `Info.plist` (Codemagic injects them from environment variables when present)
+- Redirect URL: `forgely://auth-callback`
+- Sign in with Apple needs the capability on the App ID and a refreshed provisioning profile before TestFlight
+- Discover and program pages stay browsable signed out. Starting a program, logging a workout or cardio, opening Feed, and publishing ask for an account once the backend is configured
 
 ## Run it on your Mac
 
@@ -85,7 +96,7 @@ Before a public release, replace the sample data and the placeholder payout and 
   - **Discover:** sample programs plus programs published by creators, with program detail and a checkout confirmation. Free programs from lifters are not listed here.
   - **Feed:** communities you own or joined sit in a row at the top, with Find to join another. Then kudos, comments, hide and block, and a photo on your own posts.
   - **The Forge:** My programs and Build a program. Non-creators also see Become a creator. After the upgrade: Dashboard, Earnings, Creator settings, and the public storefront preview. A published program’s community is opened from its row or from Feed.
-  - **You:** one profile. Appearance, notifications, edit setup, reset, body stats, PRs, and the profile photo. No program builder and no community list.
+  - **You:** one profile. Account (sign-in status, sync status, last synced time, Sync now, Sign out, Delete account), Appearance, notifications, edit setup, reset, body stats, PRs, and the profile photo. No program builder and no community list.
   - **Shopping list:** opened from Today’s meals or the week view. Same list as before: aisles, check-offs, add and remove. It is not a tab.
   - **Profile details on You:**
     - body stats card

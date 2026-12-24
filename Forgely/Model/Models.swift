@@ -362,6 +362,8 @@ struct Profile: Codable, Hashable {
     var weekSchedule = WeekSchedule.standard
     /// Unlocks pricing, Discover featuring, and the earnings dashboard. Not a separate account.
     var isCreator = false
+    /// Public username without a leading `@`.
+    var handle = ""
 
     init() {}
 
@@ -386,6 +388,7 @@ struct Profile: Codable, Hashable {
         avatarFile = c.value(.avatarFile, d.avatarFile)
         weekSchedule = c.value(.weekSchedule, d.weekSchedule).normalized()
         isCreator = c.value(.isCreator, d.isCreator)
+        handle = Username.normalize(c.value(.handle, d.handle))
     }
 }
 
@@ -534,6 +537,8 @@ struct AppState: Codable, Hashable {
     /// Date the current program week became active. Later sessions stay closed until their weekday on or after this date.
     var weekAnchor = ""
     var cardioLogs: [CardioLog] = []
+    /// Cloud user ids this account follows. Kept locally so a background sync cannot snap follows back.
+    var followingIds: [String] = []
     /// Per-record last-write timestamps (milliseconds). Keys look like `profile`, `log:ember:1:0`.
     var syncStamps: [String: Double] = [:]
     var syncTombstones: [SyncTombstone] = []
@@ -578,6 +583,7 @@ struct AppState: Codable, Hashable {
         exerciseOrder = c.value(.exerciseOrder, d.exerciseOrder)
         weekAnchor = c.value(.weekAnchor, d.weekAnchor)
         cardioLogs = c.value(.cardioLogs, d.cardioLogs)
+        followingIds = c.value(.followingIds, d.followingIds)
         syncStamps = c.value(.syncStamps, d.syncStamps)
         syncTombstones = c.value(.syncTombstones, d.syncTombstones)
         AppState.reconcileIdentity(&profile, &creator)
@@ -597,6 +603,11 @@ struct AppState: Codable, Hashable {
         }
         if creator.setup || profile.role == .creator {
             profile.isCreator = true
+        }
+        if profile.handle.isEmpty {
+            profile.handle = Username.normalize(creator.handle)
+        } else if creator.handle.isEmpty {
+            creator.handle = Username.display(profile.handle)
         }
     }
 

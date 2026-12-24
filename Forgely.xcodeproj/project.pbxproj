@@ -44,6 +44,10 @@
 		A1B2C3D4E5F60718293A4B0A /* SupabaseREST.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B1A /* SupabaseREST.swift */; };
 		A1B2C3D4E5F60718293A4B0B /* Account.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B1B /* Account.swift */; };
 		A1B2C3D4E5F60718293A4B0C /* BackendTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B1C /* BackendTests.swift */; };
+		C1D2E3F405162738495A6B01 /* OnboardingGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1D2E3F405162738495A6B11 /* OnboardingGate.swift */; };
+		D2E3F405162738495A6B7C01 /* Username.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2E3F405162738495A6B7C11 /* Username.swift */; };
+		D2E3F405162738495A6B7C02 /* SocialClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2E3F405162738495A6B7C12 /* SocialClient.swift */; };
+		D2E3F405162738495A6B7C03 /* Social.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2E3F405162738495A6B7C13 /* Social.swift */; };
 		B1C2D3E4F5061728394A5B01 /* Cardio.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C2D3E4F5061728394A5B11 /* Cardio.swift */; };
 		B1C2D3E4F5061728394A5B02 /* ExerciseLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C2D3E4F5061728394A5B12 /* ExerciseLibrary.swift */; };
 		B1C2D3E4F5061728394A5B03 /* DailyReminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C2D3E4F5061728394A5B13 /* DailyReminders.swift */; };
@@ -100,6 +104,10 @@
 		A1B2C3D4E5F60718293A4B1A /* SupabaseREST.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseREST.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B1B /* Account.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Account.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B1C /* BackendTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackendTests.swift; sourceTree = "<group>"; };
+		C1D2E3F405162738495A6B11 /* OnboardingGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingGate.swift; sourceTree = "<group>"; };
+		D2E3F405162738495A6B7C11 /* Username.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Username.swift; sourceTree = "<group>"; };
+		D2E3F405162738495A6B7C12 /* SocialClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialClient.swift; sourceTree = "<group>"; };
+		D2E3F405162738495A6B7C13 /* Social.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Social.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B1D /* Forgely.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Forgely.entitlements; sourceTree = "<group>"; };
 		B1C2D3E4F5061728394A5B11 /* Cardio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cardio.swift; sourceTree = "<group>"; };
 		B1C2D3E4F5061728394A5B12 /* ExerciseLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExerciseLibrary.swift; sourceTree = "<group>"; };
@@ -178,6 +186,7 @@
 				FEF3E6B99AC795DB529002E9 /* Meals.swift */,
 				C2287550A6F3085917AEE72A /* Onboarding.swift */,
 				A1B2C3D4E5F60718293A4B1B /* Account.swift */,
+				D2E3F405162738495A6B7C13 /* Social.swift */,
 				2E0ADBBB4D52D1760B0D7A17 /* Profile.swift */,
 				ED43B00E18F9411744B68BED /* Studio.swift */,
 				C04977C9FB5C1D1CA2E2A234 /* Today.swift */,
@@ -208,6 +217,9 @@
 				D37FED4EE4CB4E293F5CB49D /* SampleData.swift */,
 				A17EFCAFA8FCD8C854A68577 /* Store.swift */,
 				A1B2C3D4E5F60718293A4B11 /* AccessGate.swift */,
+				C1D2E3F405162738495A6B11 /* OnboardingGate.swift */,
+				D2E3F405162738495A6B7C11 /* Username.swift */,
+				D2E3F405162738495A6B7C12 /* SocialClient.swift */,
 				A1B2C3D4E5F60718293A4B12 /* AccountSession.swift */,
 				A1B2C3D4E5F60718293A4B13 /* CloudSync.swift */,
 				A1B2C3D4E5F60718293A4B14 /* CloudSyncEngine.swift */,
@@ -347,6 +359,10 @@
 				4B00ADED3069B94C5AE9E7C1 /* SampleData.swift in Sources */,
 				8B1BDC9AFD86068BA3C33ED3 /* Store.swift in Sources */,
 				A1B2C3D4E5F60718293A4B01 /* AccessGate.swift in Sources */,
+				C1D2E3F405162738495A6B01 /* OnboardingGate.swift in Sources */,
+				D2E3F405162738495A6B7C01 /* Username.swift in Sources */,
+				D2E3F405162738495A6B7C02 /* SocialClient.swift in Sources */,
+				D2E3F405162738495A6B7C03 /* Social.swift in Sources */,
 				A1B2C3D4E5F60718293A4B02 /* AccountSession.swift in Sources */,
 				A1B2C3D4E5F60718293A4B03 /* CloudSync.swift in Sources */,
 				A1B2C3D4E5F60718293A4B04 /* CloudSyncEngine.swift in Sources */,

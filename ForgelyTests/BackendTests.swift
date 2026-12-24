@@ -617,6 +617,226 @@ final class CloudSyncTests: XCTestCase {
     }
 }
 
+final class OnboardingGateTests: XCTestCase {
+    func testAlreadyOnboardedAccountSkipsToToday() {
+        var state = AppState()
+        state.onboarded = true
+        XCTAssertTrue(OnboardingGate.shouldSkipOnboarding(state))
+        XCTAssertEqual(OnboardingGate.destinationAfterSignIn(state), .today)
+    }
+
+    func testActiveProgramSkipsOnboarding() {
+        var state = AppState()
+        state.activeProgramId = "ember"
+        XCTAssertTrue(OnboardingGate.shouldSkipOnboarding(state))
+        XCTAssertEqual(OnboardingGate.destinationAfterSignIn(state), .today)
+    }
+
+    func testWorkoutLogsSkipOnboarding() {
+        var state = AppState()
+        state.logs["ember:1:0"] = SessionLog(sets: [:], completed: true)
+        XCTAssertTrue(OnboardingGate.shouldSkipOnboarding(state))
+        XCTAssertEqual(OnboardingGate.destinationAfterSignIn(state), .today)
+    }
+
+    func testCardioLogsSkipOnboarding() {
+        var state = AppState()
+        state.cardioLogs = [CardioLog(id: "c1", date: "2026-12-22", activity: "Run", minutes: 30, miles: 3, incline: nil, speed: nil, notes: "", sessionKey: nil)]
+        XCTAssertTrue(OnboardingGate.shouldSkipOnboarding(state))
+        XCTAssertEqual(OnboardingGate.destinationAfterSignIn(state), .today)
+    }
+
+    func testBrandNewAccountGoesToLifterOnboarding() {
+        let state = AppState()
+        XCTAssertFalse(OnboardingGate.shouldSkipOnboarding(state))
+        XCTAssertEqual(OnboardingGate.destinationAfterSignIn(state), .lifter)
+    }
+
+    func testAccountStepShownWhenSignedOutAndCloudConfigured() {
+        XCTAssertTrue(OnboardingGate.shouldShowAccountStep(backendConfigured: true, isSignedIn: false))
+    }
+
+    func testAccountStepBypassedWhenAlreadySignedIn() {
+        XCTAssertFalse(OnboardingGate.shouldShowAccountStep(backendConfigured: true, isSignedIn: true))
+    }
+
+    func testAccountStepBypassedWhenLocalOnly() {
+        XCTAssertFalse(OnboardingGate.shouldShowAccountStep(backendConfigured: false, isSignedIn: false))
+        XCTAssertFalse(OnboardingGate.shouldShowAccountStep(backendConfigured: false, isSignedIn: true))
+    }
+
+    func testSplashSignInShownWhenSignedOut() {
+        XCTAssertTrue(OnboardingGate.shouldShowSplashSignIn(isSignedIn: false))
+        XCTAssertFalse(OnboardingGate.shouldShowSplashSignIn(isSignedIn: true))
+    }
+
+    func testPreferredNameUsesProfileThenProvider() {
+        XCTAssertEqual(OnboardingGate.preferredName(profileName: "Matt", providerName: "Google Name"), "Matt")
+        XCTAssertEqual(OnboardingGate.preferredName(profileName: "  ", providerName: "Ada Lovelace"), "Ada Lovelace")
+        XCTAssertEqual(OnboardingGate.preferredName(profileName: "", providerName: nil), "")
+    }
+
+    func testProviderNameReadsUserMetadata() {
+        let user: [String: Any] = [
+            "id": "user-1",
+            "email": "ada@example.com",
+            "user_metadata": ["full_name": "Ada Lovelace"]
+        ]
+        XCTAssertEqual(SupabaseAuthClient.providerName(from: user), "Ada Lovelace")
+        XCTAssertEqual(
+            SupabaseAuthClient.providerName(from: ["user_metadata": ["given_name": "Ada", "family_name": "Lovelace"]]),
+            "Ada Lovelace"
+        )
+        XCTAssertNil(SupabaseAuthClient.providerName(from: ["email": "ada@example.com"]))
+    }
+
+    func testReturningSignInMarksLogsAsOnboardedAndRoutesToday() async {
+        var local = AppState()
+        local.logs["ember:1:0"] = SessionLog(sets: [:], completed: true)
+        let store = AppStore(state: local, persistence: nil)
+        let account = AccountSession(
+            store: store,
+            config: nil,
+            transport: MockHTTPTransport(),
+            storage: MemorySessionStorage(),
+            queueURL: FileManager.default.temporaryDirectory.appendingPathComponent("q-\(UUID().uuidString).json")
+        )
+        let destination = await account.completeReturningSignIn()
+        XCTAssertEqual(destination, .today)
+        XCTAssertTrue(store.state.onboarded)
+    }
+
+    func testReturningSignInSendsBrandNewAccountToLifter() async {
+        let store = AppStore(state: AppState(), persistence: nil)
+        let account = AccountSession(
+            store: store,
+            config: nil,
+            transport: MockHTTPTransport(),
+            storage: MemorySessionStorage(),
+            queueURL: FileManager.default.temporaryDirectory.appendingPathComponent("q-\(UUID().uuidString).json")
+        )
+        account.session = AuthSession(
+            accessToken: "access",
+            refreshToken: "refresh",
+            expiresAt: Date().addingTimeInterval(3600),
+            userId: "user-new",
+            email: "new@example.com",
+            displayName: "New Lifter"
+        )
+        let destination = await account.completeReturningSignIn()
+        XCTAssertEqual(destination, .lifter)
+        XCTAssertFalse(store.state.onboarded)
+        XCTAssertEqual(store.state.profile.name, "New Lifter")
+    }
+}
+
+final class SocialTests: XCTestCase {
+    func testUsernameNormalizeAndValidate() {
+        XCTAssertEqual(Username.normalize("  @Matt_01 "), "matt_01")
+        XCTAssertEqual(Username.normalize("@@Ada"), "ada")
+        XCTAssertTrue(Username.isValid("matt_01"))
+        XCTAssertTrue(Username.isValid("@Lifter"))
+        XCTAssertFalse(Username.isValid("ab"))
+        XCTAssertFalse(Username.isValid("has-hyphen"))
+        XCTAssertFalse(Username.isValid("this_username_is_way_too_long"))
+        XCTAssertEqual(Username.display("Matt_01"), "@matt_01")
+        XCTAssertEqual(UsernameStatus.checking.label, "Checking…")
+        XCTAssertEqual(UsernameStatus.available.label, "Available")
+        XCTAssertEqual(UsernameStatus.taken.label, "Already taken")
+        XCTAssertEqual(UsernameStatus.invalid.label, "Invalid format")
+    }
+
+    func testUsernameAvailabilityHitsRPC() async throws {
+        let transport = MockHTTPTransport()
+        transport.enqueue(status: 200, json: "true", matching: { $0.url.path.contains("/rpc/is_username_available") })
+        let social = makeSocial(transport)
+        let available = try await social.isUsernameAvailable("@Matt_01")
+        XCTAssertTrue(available)
+        let request = try XCTUnwrap(transport.requests.last)
+        XCTAssertEqual(request.method, "POST")
+        XCTAssertTrue(request.url.path.hasSuffix("/rpc/is_username_available"))
+        let body = try XCTUnwrap(request.body)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        XCTAssertEqual(json["candidate"] as? String, "matt_01")
+        XCTAssertEqual(request.headers["apikey"], "anon")
+    }
+
+    func testSearchUsersParsesPublicProfiles() async throws {
+        let transport = MockHTTPTransport()
+        transport.enqueue(status: 200, json: [
+            ["id": "user-2", "handle": "nina", "display_name": "Nina Park", "bio": "Home training", "is_creator": false]
+        ], matching: { $0.url.path.contains("/rpc/search_users") })
+        let social = makeSocial(transport)
+        let results = try await social.searchUsers(query: "@nina")
+        XCTAssertEqual(results.count, 1)
+        XCTAssertEqual(results.first?.handle, "nina")
+        XCTAssertEqual(results.first?.displayName, "Nina Park")
+        XCTAssertEqual(results.first?.shownHandle, "@nina")
+        let body = try XCTUnwrap(transport.requests.last?.body)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        XCTAssertEqual(json["query"] as? String, "@nina")
+    }
+
+    func testFollowAndUnfollowRequests() async throws {
+        let transport = MockHTTPTransport()
+        transport.fallback = HTTPResponse(status: 201, headers: [:], body: Data())
+        let storage = MemorySessionStorage()
+        storage.save(AuthSession(accessToken: "access", refreshToken: "refresh", expiresAt: Date().addingTimeInterval(3600), userId: "user-1", email: "matt@example.com"))
+        let social = makeSocial(transport, storage: storage)
+        try await social.follow(followerId: "user-1", followingId: "user-2")
+        let follow = try XCTUnwrap(transport.requests.last)
+        XCTAssertEqual(follow.method, "POST")
+        XCTAssertTrue(follow.url.path.hasSuffix("/follows"))
+        try await social.unfollow(followerId: "user-1", followingId: "user-2")
+        let unfollow = try XCTUnwrap(transport.requests.last)
+        XCTAssertEqual(unfollow.method, "DELETE")
+        XCTAssertTrue(unfollow.url.absoluteString.contains("following_id=eq.user-2"))
+    }
+
+    func testFollowedFeedFiltersAndParsesNewestFirst() {
+        let older = SocialPostRow(id: "p1", authorId: "user-2", body: "Squats", tag: "workout", programId: nil, createdAt: 100)
+        let newer = SocialPostRow(id: "p2", authorId: "user-3", body: "Bench", tag: "note", programId: "ember", createdAt: 200)
+        let mine = SocialPostRow(id: "p3", authorId: "user-1", body: "Mine", tag: "note", programId: nil, createdAt: 150)
+        let stranger = SocialPostRow(id: "p4", authorId: "user-9", body: "Nope", tag: "note", programId: nil, createdAt: 300)
+        let visible = SocialFeed.visiblePosts([older, newer, mine, stranger], followingIds: ["user-2", "user-3"], myId: "user-1")
+        XCTAssertEqual(visible.map(\.id), ["p2", "p3", "p1"])
+        let parsed = SocialPostRow.parse([
+            "id": "p2",
+            "author_id": "user-3",
+            "body": "Bench",
+            "tag": "note",
+            "program_id": "ember",
+            "created_at": "2026-12-24T03:07:00.000Z"
+        ])
+        XCTAssertEqual(parsed?.body, "Bench")
+        XCTAssertEqual(parsed?.programId, "ember")
+        let feed = newer.asFeedPost(liked: true, likeCount: 3, comments: [])
+        XCTAssertEqual(feed.text, "Bench")
+        XCTAssertEqual(feed.kudos, 2)
+    }
+
+    func testOptimisticFollowDoesNotSnapBackOnRefresh() async {
+        let store = AppStore(state: AppState(), persistence: nil)
+        let transport = MockHTTPTransport()
+        transport.fallback = HTTPResponse(status: 200, headers: [:], body: Data("[]".utf8))
+        let storage = MemorySessionStorage()
+        storage.save(AuthSession(accessToken: "access", refreshToken: "refresh", expiresAt: Date().addingTimeInterval(3600), userId: "user-1", email: "matt@example.com"))
+        let config = SupabaseConfig(url: URL(string: "https://example.supabase.co")!, anonKey: "anon", callbackURL: URL(string: "forgely://auth-callback")!)
+        let account = AccountSession(store: store, config: config, transport: transport, storage: storage, queueURL: FileManager.default.temporaryDirectory.appendingPathComponent("q-\(UUID().uuidString).json"))
+        await account.toggleFollow("user-2")
+        XCTAssertTrue(store.state.followingIds.contains("user-2"))
+        transport.enqueue(status: 200, json: [["following_id": "user-2"]], matching: { $0.url.path.contains("/follows") && $0.method == "GET" })
+        await account.refreshSocialGraph()
+        XCTAssertTrue(store.state.followingIds.contains("user-2"))
+    }
+
+    private func makeSocial(_ transport: MockHTTPTransport, storage: SessionStorage = MemorySessionStorage()) -> SocialClient {
+        let config = SupabaseConfig(url: URL(string: "https://example.supabase.co")!, anonKey: "anon", callbackURL: URL(string: "forgely://auth-callback")!)
+        let auth = SupabaseAuthClient(config: config, transport: transport, storage: storage)
+        return SocialClient(rest: SupabaseRESTClient(config: config, transport: transport, auth: auth))
+    }
+}
+
 private extension String {
     static func * (lhs: String, rhs: Int) -> String { String(repeating: lhs, count: rhs) }
 }

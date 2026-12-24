@@ -11,11 +11,19 @@ final class AccountSession {
     var pendingGoogleVerifier: String?
     var showAuthSheet = false
     var pendingAction: GatedAction?
+    var usernameStatus: UsernameStatus = .idle
+    var socialFeed: [FeedPost] = []
+    var socialAuthors: [String: PublicProfile] = [:]
+    var socialReady = false
+    var socialError: String?
 
     @ObservationIgnored let store: AppStore
     @ObservationIgnored let config: SupabaseConfig?
     @ObservationIgnored let auth: SupabaseAuthClient?
     @ObservationIgnored let engine: CloudSyncEngine?
+    @ObservationIgnored let social: SocialClient?
+    @ObservationIgnored private var usernameCheckTask: Task<Void, Never>?
+    @ObservationIgnored private var followWrites = 0
     @ObservationIgnored private var debounceTask: Task<Void, Never>?
     @ObservationIgnored private var syncInFlight = false
     @ObservationIgnored private var syncQueued = false
@@ -32,13 +40,16 @@ final class AccountSession {
         self.lastUserURL = queueURL.deletingPathExtension().appendingPathExtension("user-id")
         if let config {
             let auth = SupabaseAuthClient(config: config, transport: transport, storage: storage)
+            let rest = SupabaseRESTClient(config: config, transport: transport, auth: auth)
             self.auth = auth
-            self.engine = CloudSyncEngine(rest: SupabaseRESTClient(config: config, transport: transport, auth: auth), queueURL: queueURL)
+            self.engine = CloudSyncEngine(rest: rest, queueURL: queueURL)
+            self.social = SocialClient(rest: rest)
             self.session = auth.session
             self.status = auth.session == nil ? .signedOut : .idle
         } else {
             self.auth = nil
             self.engine = nil
+            self.social = nil
             self.session = nil
             self.status = .localOnly
         }
@@ -149,6 +160,10 @@ final class AccountSession {
         session = nil
         status = backendConfigured ? .signedOut : .localOnly
         lastError = nil
+        socialFeed = []
+        socialAuthors = [:]
+        socialReady = false
+        usernameStatus = .idle
     }
 
     func deleteAccount() async {
@@ -164,7 +179,16 @@ final class AccountSession {
     }
 
     func syncNow() async {
+        await waitUntilSyncIdle()
         await runSync(pushFirst: true)
+        await waitUntilSyncIdle()
+    }
+
+    /// `finishSignIn` already starts a sync. Callers that route after sign-in must wait for it.
+    func waitUntilSyncIdle() async {
+        while syncInFlight {
+            try? await Task.sleep(nanoseconds: 30_000_000)
+        }
     }
 
     func onForeground() {
@@ -177,7 +201,43 @@ final class AccountSession {
         lastError = nil
         showAuthSheet = false
         pendingAction = nil
+        applyProviderNameIfNeeded()
         await runSync(pushFirst: true)
+        await refreshSocialGraph()
+    }
+
+    /// Keep a name Apple just returned; GoTrue often omits it after the first authorization.
+    func rememberProviderName(_ name: String?) {
+        let trimmed = (name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if var session {
+            session.displayName = trimmed
+            self.session = session
+            auth?.storage.save(session)
+        }
+        applyProviderNameIfNeeded()
+    }
+
+    func applyProviderNameIfNeeded() {
+        let preferred = OnboardingGate.preferredName(profileName: store.state.profile.name, providerName: session?.displayName)
+        guard !preferred.isEmpty, store.state.profile.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        var next = store.state
+        next.profile.name = preferred
+        store.state = next
+    }
+
+    /// After splash sign-in: wait for the first cloud sync, then skip onboarding for a returning account.
+    func completeReturningSignIn() async -> OnboardingGate.ReturningDestination {
+        applyProviderNameIfNeeded()
+        await waitUntilSyncIdle()
+        await syncNow()
+        applyProviderNameIfNeeded()
+        if OnboardingGate.shouldSkipOnboarding(store.state), !store.state.onboarded {
+            var next = store.state
+            next.onboarded = true
+            store.state = next
+        }
+        return OnboardingGate.destinationAfterSignIn(store.state)
     }
 
     /// A second account on the same phone still has the previous account's local
@@ -266,5 +326,260 @@ final class AccountSession {
         if merged.state != store.state {
             store.applyRemote(merged.state)
         }
+        await refreshSocialGraph()
+    }
+
+    func scheduleUsernameCheck(_ raw: String) {
+        usernameCheckTask?.cancel()
+        let normalized = Username.normalize(raw)
+        if normalized.isEmpty {
+            usernameStatus = .idle
+            return
+        }
+        if !Username.isValid(normalized) {
+            usernameStatus = .invalid
+            return
+        }
+        if demoMode || !backendConfigured {
+            usernameStatus = .available
+            return
+        }
+        usernameStatus = .checking
+        usernameCheckTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            guard !Task.isCancelled else { return }
+            await self?.runUsernameCheck(normalized)
+        }
+    }
+
+    func runUsernameCheck(_ raw: String) async {
+        let normalized = Username.normalize(raw)
+        guard Username.isValid(normalized) else {
+            usernameStatus = .invalid
+            return
+        }
+        guard let social else {
+            usernameStatus = .available
+            return
+        }
+        usernameStatus = .checking
+        do {
+            let available = try await social.isUsernameAvailable(normalized)
+            usernameStatus = available ? .available : .taken
+        } catch {
+            usernameStatus = .offline
+        }
+    }
+
+    func usernameCanSave(_ raw: String) -> Bool {
+        guard Username.isValid(raw) else { return false }
+        if demoMode || !backendConfigured { return true }
+        return usernameStatus == .available || usernameStatus == .offline
+    }
+
+    func searchUsers(_ query: String) async -> [PublicProfile] {
+        guard let social else { return [] }
+        do {
+            var results = try await social.searchUsers(query: query)
+            let mine = session?.userId
+            let following = Set(store.state.followingIds)
+            for index in results.indices {
+                results[index].isFollowing = following.contains(results[index].id)
+                socialAuthors[results[index].id] = results[index]
+            }
+            return results.filter { $0.id != mine }
+        } catch {
+            socialError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            return []
+        }
+    }
+
+    func loadPublicProfile(_ id: String) async -> PublicProfile? {
+        guard let social else { return socialAuthors[id] }
+        do {
+            guard var profile = try await social.publicProfile(id: id) else { return socialAuthors[id] }
+            if isSignedIn {
+                let followers = (try? await social.followerIds(userId: id)) ?? []
+                let following = (try? await social.followingIds(userId: id)) ?? []
+                profile.followerCount = followers.count
+                profile.followingCount = following.count
+                profile.isFollowing = store.state.followingIds.contains(id)
+            }
+            socialAuthors[id] = profile
+            return profile
+        } catch {
+            socialError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            return socialAuthors[id]
+        }
+    }
+
+    func toggleFollow(_ userId: String) async {
+        guard let social, let me = session?.userId, userId != me else {
+            showAuthSheet = backendConfigured
+            return
+        }
+        let wasFollowing = store.state.followingIds.contains(userId)
+        var next = store.state
+        if wasFollowing {
+            next.followingIds.removeAll { $0 == userId }
+        } else if !next.followingIds.contains(userId) {
+            next.followingIds.append(userId)
+        }
+        store.state = next
+        if var author = socialAuthors[userId] {
+            author.isFollowing = !wasFollowing
+            author.followerCount = max(0, author.followerCount + (wasFollowing ? -1 : 1))
+            socialAuthors[userId] = author
+        }
+        followWrites += 1
+        defer { followWrites = max(0, followWrites - 1) }
+        do {
+            if wasFollowing {
+                try await social.unfollow(followerId: me, followingId: userId)
+            } else {
+                try await social.follow(followerId: me, followingId: userId)
+            }
+            await refreshSocialFeed()
+        } catch {
+            var reverted = store.state
+            if wasFollowing {
+                if !reverted.followingIds.contains(userId) { reverted.followingIds.append(userId) }
+            } else {
+                reverted.followingIds.removeAll { $0 == userId }
+            }
+            store.state = reverted
+            socialError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    func refreshSocialGraph() async {
+        guard let social, let userId = session?.userId else {
+            socialReady = false
+            return
+        }
+        do {
+            let remote = try await social.followingIds(userId: userId)
+            var next = store.state
+            // Cloud is source of truth unless a follow/unfollow write is still in flight.
+            if followWrites == 0, Set(next.followingIds) != Set(remote) {
+                next.followingIds = remote.sorted()
+                store.applyRemote(next)
+            }
+            await refreshSocialFeed()
+            socialReady = true
+            socialError = nil
+        } catch {
+            socialError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            socialReady = true
+        }
+    }
+
+    func refreshSocialFeed() async {
+        guard let social, let userId = session?.userId else {
+            socialFeed = []
+            return
+        }
+        let authors = Array(Set(store.state.followingIds + [userId]))
+        do {
+            let rows = try await social.fetchFeed(authorIds: authors)
+            let visible = SocialFeed.visiblePosts(
+                rows,
+                followingIds: Set(store.state.followingIds),
+                myId: userId,
+                hidden: store.state.hiddenPostIds,
+                blocked: store.state.blockedAuthorIds
+            )
+            let ids = visible.map(\.id)
+            let likeRows = (try? await social.likes(postIds: ids)) ?? []
+            let commentRows = (try? await social.comments(postIds: ids)) ?? []
+            var likeCount: [String: Int] = [:]
+            var liked: Set<String> = []
+            for row in likeRows {
+                guard let postId = JSONValue.string(row["post_id"]) else { continue }
+                likeCount[postId, default: 0] += 1
+                if JSONValue.string(row["user_id"]) == userId { liked.insert(postId) }
+            }
+            var commentsByPost: [String: [Comment]] = [:]
+            var authorIds = Set(visible.map(\.authorId))
+            for row in commentRows {
+                guard let postId = JSONValue.string(row["post_id"]),
+                      let id = JSONValue.string(row["id"]),
+                      let author = JSONValue.string(row["author_id"]) else { continue }
+                authorIds.insert(author)
+                let comment = Comment(
+                    id: id,
+                    authorId: author == userId ? "me" : author,
+                    text: JSONValue.string(row["body"]) ?? "",
+                    time: SocialFeed.relativeTime(ISO8601Stamp.ms(from: row["created_at"])),
+                    replyTo: JSONValue.string(row["reply_to"])
+                )
+                commentsByPost[postId, default: []].append(comment)
+            }
+            let profiles = (try? await social.publicProfiles(ids: Array(authorIds))) ?? []
+            for profile in profiles { socialAuthors[profile.id] = profile }
+            socialFeed = visible.map { row in
+                var post = row.asFeedPost(liked: liked.contains(row.id), likeCount: likeCount[row.id] ?? 0, comments: commentsByPost[row.id] ?? [])
+                if row.authorId == userId { post.authorId = "me" }
+                return post
+            }
+            var next = store.state
+            for id in liked { next.kudos[id] = true }
+            if next.kudos != store.state.kudos { store.applyRemote(next) }
+        } catch {
+            socialError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    func publishSocialPost(_ post: FeedPost) async {
+        guard let social, let userId = session?.userId else { return }
+        do {
+            try await social.publishPost(id: post.id, authorId: userId, body: post.text, tag: post.kind, programId: post.programId)
+            await refreshSocialFeed()
+        } catch {
+            socialError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    func toggleSocialLike(_ postId: String) async {
+        guard let social, let userId = session?.userId else { return }
+        let liked = store.state.kudos[postId] == true
+        store.toggleKudos(postId)
+        do {
+            if liked {
+                try await social.unlike(postId: postId, userId: userId)
+            } else {
+                try await social.like(postId: postId, userId: userId)
+            }
+        } catch {
+            store.toggleKudos(postId)
+        }
+    }
+
+    func addSocialComment(postId: String, text: String, replyTo: String?) async {
+        store.addComment(postId, text, replyTo: replyTo)
+        guard let social, let userId = session?.userId else { return }
+        let id = Logic.uid("c")
+        do {
+            try await social.addComment(id: id, postId: postId, authorId: userId, body: text, replyTo: replyTo)
+            await refreshSocialFeed()
+        } catch {
+            socialError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    func person(for authorId: String) -> Person {
+        if authorId == "me" { return Logic.getPerson(store.state.profile, "me") }
+        if let profile = socialAuthors[authorId] {
+            return Person(
+                id: profile.id,
+                name: profile.shownName,
+                handle: profile.shownHandle,
+                hue: 28,
+                kind: profile.isCreator ? "creator" : "lifter",
+                focus: profile.isCreator ? "Creator" : "Lifter",
+                bio: profile.bio
+            )
+        }
+        return Logic.getPerson(store.state.profile, authorId)
     }
 }

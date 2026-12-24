@@ -77,6 +77,31 @@ final class SupabaseAuthClientTests: XCTestCase {
         ]
     }
 
+    func testUnauthenticatedAuthRequestsSendApiKeyWithoutBearerPublishableKey() async throws {
+        let publishable = "sb_publishable_test_key_not_a_jwt"
+        let transport = MockHTTPTransport()
+        transport.enqueue(status: 200, json: sessionJSON())
+        let config = SupabaseConfig(url: URL(string: "https://example.supabase.co")!, anonKey: publishable, callbackURL: URL(string: "forgely://auth-callback")!)
+        let client = SupabaseAuthClient(config: config, transport: transport, storage: MemorySessionStorage())
+        _ = try await client.signUp(email: "matt@example.com", password: "password1")
+        let request = try XCTUnwrap(transport.requests.first)
+        XCTAssertEqual(request.headers["apikey"], publishable)
+        XCTAssertNil(request.headers["Authorization"], "Unauthenticated GoTrue calls must not send Authorization: Bearer \(publishable)")
+        XCTAssertFalse((request.headers["Authorization"] ?? "").contains(publishable))
+
+        transport.enqueue(status: 200, json: sessionJSON())
+        _ = try await client.signIn(email: "matt@example.com", password: "password1")
+        let signIn = try XCTUnwrap(transport.requests.last)
+        XCTAssertEqual(signIn.headers["apikey"], publishable)
+        XCTAssertNil(signIn.headers["Authorization"])
+
+        transport.enqueue(status: 200, json: sessionJSON())
+        _ = try await client.refreshIfNeeded(force: true)
+        let refresh = try XCTUnwrap(transport.requests.last)
+        XCTAssertEqual(refresh.headers["apikey"], publishable)
+        XCTAssertNil(refresh.headers["Authorization"])
+    }
+
     func testEmailSignUpReturnsSession() async throws {
         let transport = MockHTTPTransport()
         transport.enqueue(status: 200, json: sessionJSON())

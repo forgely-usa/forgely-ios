@@ -51,7 +51,7 @@ final class SupabaseAuthClient: @unchecked Sendable {
         let email = try validatedEmail(email)
         try validatedPassword(password)
         let body: [String: Any] = ["email": email, "password": password]
-        let json = try await postAuth(path: "signup", query: [:], body: body, authorized: false)
+        let json = try await postAuth(path: "signup", query: [:], body: body)
         if let session = parseSession(json) {
             storage.save(session)
             return .signedIn(session)
@@ -68,8 +68,7 @@ final class SupabaseAuthClient: @unchecked Sendable {
         let json = try await postAuth(
             path: "token",
             query: ["grant_type": "password"],
-            body: ["email": email, "password": password],
-            authorized: false
+            body: ["email": email, "password": password]
         )
         guard let session = parseSession(json) else {
             throw mapAuthError(json, fallback: .invalidCredentials)
@@ -82,8 +81,7 @@ final class SupabaseAuthClient: @unchecked Sendable {
         let json = try await postAuth(
             path: "token",
             query: ["grant_type": "id_token"],
-            body: ["provider": "apple", "id_token": idToken, "nonce": nonce],
-            authorized: false
+            body: ["provider": "apple", "id_token": idToken, "nonce": nonce]
         )
         guard let session = parseSession(json) else {
             throw mapAuthError(json, fallback: .server("Apple sign-in failed."))
@@ -109,8 +107,7 @@ final class SupabaseAuthClient: @unchecked Sendable {
         let json = try await postAuth(
             path: "token",
             query: ["grant_type": "pkce"],
-            body: ["auth_code": code, "code_verifier": verifier],
-            authorized: false
+            body: ["auth_code": code, "code_verifier": verifier]
         )
         guard let session = parseSession(json) else {
             throw mapAuthError(json, fallback: .server("Google sign-in failed."))
@@ -125,8 +122,7 @@ final class SupabaseAuthClient: @unchecked Sendable {
         let json = try await postAuth(
             path: "token",
             query: ["grant_type": "refresh_token"],
-            body: ["refresh_token": current.refreshToken],
-            authorized: false
+            body: ["refresh_token": current.refreshToken]
         )
         guard let session = parseSession(json) else {
             storage.clear()
@@ -143,7 +139,7 @@ final class SupabaseAuthClient: @unchecked Sendable {
 
     func signOut() async {
         if let session = storage.load() {
-            _ = try? await postAuth(path: "logout", query: ["scope": "local"], body: [:], authorized: true, accessToken: session.accessToken)
+            _ = try? await postAuth(path: "logout", query: ["scope": "local"], body: [:], accessToken: session.accessToken)
         }
         storage.clear()
     }
@@ -167,18 +163,21 @@ final class SupabaseAuthClient: @unchecked Sendable {
 
     // MARK: - Internals
 
-    private func postAuth(path: String, query: [String: String], body: [String: Any], authorized: Bool, accessToken: String? = nil) async throws -> [String: Any] {
+    private func postAuth(path: String, query: [String: String], body: [String: Any], accessToken: String? = nil) async throws -> [String: Any] {
         var components = URLComponents(url: config.authBase.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
         if !query.isEmpty {
             components.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }
         }
         let data = try JSONSerialization.data(withJSONObject: body)
+        // Publishable keys (`sb_publishable_...`) are not JWTs. Unauthenticated GoTrue
+        // calls send only `apikey`. `Authorization: Bearer` is reserved for a user access token.
         var headers = [
             "apikey": config.anonKey,
-            "Content-Type": "application/json",
-            "Authorization": "Bearer \(accessToken ?? config.anonKey)"
+            "Content-Type": "application/json"
         ]
-        if authorized, let accessToken { headers["Authorization"] = "Bearer \(accessToken)" }
+        if let accessToken {
+            headers["Authorization"] = "Bearer \(accessToken)"
+        }
         let request = HTTPRequest(method: "POST", url: components.url!, headers: headers, body: data)
         let response: HTTPResponse
         do {

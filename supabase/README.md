@@ -1,6 +1,6 @@
 # Forgely Supabase (Backend Phase 1)
 
-This folder holds the database schema for accounts, private training data, and published programs. The iOS app talks to Supabase with the **anon** key only. Never put the service-role key in the app, Codemagic logs, or this public repo.
+This folder holds the database schema for accounts, private training data, and published programs. The iOS app talks to Supabase with the public client key only. Never put the service-role or secret key in the app, Codemagic logs, or this public repo.
 
 ## One-time setup (Matt)
 
@@ -10,9 +10,9 @@ This folder holds the database schema for accounts, private training data, and p
 2. Wait until the project is healthy.
 3. Go to **Project Settings → API**. Copy:
    - **Project URL** → this is `SUPABASE_URL` (looks like `https://xxxx.supabase.co`)
-   - **anon public** key → this is `SUPABASE_ANON_KEY`
+   - **Publishable key** (`sb_publishable_...`) **or** the legacy **anon public** key → this is `SUPABASE_ANON_KEY`. Either format works. The newer publishable key is not a JWT, so the app sends it only in the `apikey` header.
 
-Do **not** copy the `service_role` key into the iOS app or Codemagic environment used by the client build.
+Do **not** copy the `service_role` or `sb_secret_...` key into the iOS app or Codemagic environment used by the client build.
 
 ### 2. Run the migration
 
@@ -44,7 +44,7 @@ In the Codemagic app for `forgely-ios`, open **Environment variables** and add:
 | Name | Secret? | Value |
 | --- | --- | --- |
 | `SUPABASE_URL` | no | Project URL from step 1 |
-| `SUPABASE_ANON_KEY` | yes | anon public key from step 1 |
+| `SUPABASE_ANON_KEY` | yes | Publishable key (`sb_publishable_...`) or legacy anon public key from step 1 |
 
 The workflow injects these into `Info.plist` at build time when they are present. If they are missing, the app stays in **local-only** mode and does not crash.
 

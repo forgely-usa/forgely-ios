@@ -29,9 +29,69 @@ protocol HTTPTransport: Sendable {
     func send(_ request: HTTPRequest) async throws -> HTTPResponse
 }
 
-enum HTTPTransportError: Error, Equatable {
+enum HTTPTransportError: Error, Equatable, LocalizedError {
     case invalidResponse
-    case offline
+    case cancelled
+    case offline(String?)
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidResponse: return "The server returned an invalid response."
+        case .cancelled: return "The request was cancelled."
+        case .offline(let detail):
+            if let detail, !detail.isEmpty { return detail }
+            return "Could not reach the server."
+        }
+    }
+}
+
+/// Classifies transport failures so cancellation is never treated as being offline.
+enum NetworkFailure {
+    static func isCancellation(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        if let transport = error as? HTTPTransportError, transport == .cancelled { return true }
+        if let url = error as? URLError, url.code == .cancelled { return true }
+        let ns = error as NSError
+        if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled { return true }
+        if ns.domain == NSCocoaErrorDomain && ns.code == NSUserCancelledError { return true }
+        return false
+    }
+
+    static func diagnostic(_ error: Error) -> String {
+        if let url = error as? URLError {
+            return url.localizedDescription
+        }
+        if let transport = error as? HTTPTransportError {
+            return transport.errorDescription ?? "Could not reach the server."
+        }
+        let text = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        return text.isEmpty ? String(describing: error) : text
+    }
+
+    static func restError(from error: Error) -> Error {
+        if isCancellation(error) { return CancellationError() }
+        if case HTTPTransportError.offline(let detail) = error {
+            return RESTError.network(detail ?? diagnostic(error))
+        }
+        if case HTTPTransportError.invalidResponse = error {
+            return RESTError.network(HTTPTransportError.invalidResponse.errorDescription)
+        }
+        if let rest = error as? RESTError, rest.isNetwork { return error }
+        if let auth = error as? AuthClientError, auth.isNetwork { return error }
+        return RESTError.network(diagnostic(error))
+    }
+
+    static func authError(from error: Error) -> Error {
+        if isCancellation(error) { return CancellationError() }
+        if case HTTPTransportError.offline(let detail) = error {
+            return AuthClientError.network(detail ?? diagnostic(error))
+        }
+        if case HTTPTransportError.invalidResponse = error {
+            return AuthClientError.network(HTTPTransportError.invalidResponse.errorDescription)
+        }
+        if let auth = error as? AuthClientError, auth.isNetwork { return error }
+        return AuthClientError.network(diagnostic(error))
+    }
 }
 
 struct URLSessionTransport: HTTPTransport {
@@ -61,7 +121,10 @@ struct URLSessionTransport: HTTPTransport {
         } catch let error as HTTPTransportError {
             throw error
         } catch {
-            throw HTTPTransportError.offline
+            if NetworkFailure.isCancellation(error) || Task.isCancelled {
+                throw HTTPTransportError.cancelled
+            }
+            throw HTTPTransportError.offline(NetworkFailure.diagnostic(error))
         }
     }
 }

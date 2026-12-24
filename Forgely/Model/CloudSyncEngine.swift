@@ -13,24 +13,25 @@ final class CloudSyncEngine: @unchecked Sendable {
     }
 
     func pull(userId: String) async throws -> CloudSnapshot {
-        async let profiles = rest.select(table: "profiles", query: ["id": "eq.\(userId)"])
-        async let programs = rest.select(table: "programs", query: ["owner_id": "eq.\(userId)"])
-        async let logs = rest.select(table: "workout_logs", query: ["user_id": "eq.\(userId)"])
-        async let cardio = rest.select(table: "cardio_logs", query: ["user_id": "eq.\(userId)"])
-        async let orders = rest.select(table: "exercise_orders", query: ["user_id": "eq.\(userId)"])
-        async let metrics = rest.select(table: "body_metrics", query: ["user_id": "eq.\(userId)"])
-        let profileRows = try await profiles
+        // Fetch tables independently so one failure cannot cancel siblings and
+        // get rewritten as a fake offline error.
+        let profileRows = try await rest.select(table: "profiles", query: ["id": "eq.\(userId)"])
+        let programs = try await rest.select(table: "programs", query: ["owner_id": "eq.\(userId)"])
+        let logs = try await rest.select(table: "workout_logs", query: ["user_id": "eq.\(userId)"])
+        let cardio = try await rest.select(table: "cardio_logs", query: ["user_id": "eq.\(userId)"])
+        let orders = try await rest.select(table: "exercise_orders", query: ["user_id": "eq.\(userId)"])
+        let metrics = try await rest.select(table: "body_metrics", query: ["user_id": "eq.\(userId)"])
         var extraJSON: Data?
         if let extra = profileRows.first?["extra"], JSONSerialization.isValidJSONObject(extra) {
             extraJSON = try? JSONSerialization.data(withJSONObject: extra)
         }
         return CloudSnapshot(
             profile: profileRows.first.map(ProfileRow.parse),
-            programs: try await programs.compactMap(ProgramRow.parse),
-            workoutLogs: try await logs.compactMap(WorkoutLogRow.parse),
-            cardioLogs: try await cardio.compactMap(CardioLogRow.parse),
-            exerciseOrders: try await orders.compactMap(ExerciseOrderRow.parse),
-            bodyMetrics: try await metrics.compactMap(BodyMetricRow.parse),
+            programs: programs.compactMap(ProgramRow.parse),
+            workoutLogs: logs.compactMap(WorkoutLogRow.parse),
+            cardioLogs: cardio.compactMap(CardioLogRow.parse),
+            exerciseOrders: orders.compactMap(ExerciseOrderRow.parse),
+            bodyMetrics: metrics.compactMap(BodyMetricRow.parse),
             profileExtraJSON: extraJSON
         )
     }
@@ -64,7 +65,14 @@ final class CloudSyncEngine: @unchecked Sendable {
         persistQueue()
     }
 
-    func flushQueue() async throws {
+    /// Replay queued writes for `userId`. Stale rows from a previous account on
+    /// this phone are dropped so they cannot fail RLS and abort the new sync.
+    /// Failures stay queued; the caller still pushes the current local state.
+    func flushQueue(userId: String) async throws {
+        queue.removeAll { op in
+            op.table == "profiles" && op.recordId != userId
+        }
+        persistQueue()
         guard !queue.isEmpty else { return }
         var remaining: [SyncOp] = []
         for op in queue {
@@ -77,12 +85,22 @@ final class CloudSyncEngine: @unchecked Sendable {
                     }
                 }
             } catch {
+                if NetworkFailure.isCancellation(error) { throw error }
                 remaining.append(op)
             }
         }
         queue = remaining
         persistQueue()
-        if !remaining.isEmpty { throw RESTError.network }
+    }
+
+    func clearQueue() {
+        queue = []
+        persistQueue()
+    }
+
+    func dropQueue(notMatching userId: String) {
+        queue.removeAll { $0.recordId != userId }
+        persistQueue()
     }
 
     static func applyExtra(_ extra: [String: Any]?, to state: inout AppState) {

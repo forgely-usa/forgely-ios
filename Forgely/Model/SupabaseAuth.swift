@@ -7,7 +7,7 @@ enum AuthClientError: Error, Equatable, LocalizedError {
     case invalidCredentials
     case emailNotConfirmed
     case emailTaken
-    case network
+    case network(String? = nil)
     case server(String)
     case missingSession
     case cancelled
@@ -20,11 +20,20 @@ enum AuthClientError: Error, Equatable, LocalizedError {
         case .invalidCredentials: return "Email or password is incorrect."
         case .emailNotConfirmed: return "Confirm your email, then sign in. Check your inbox for the link."
         case .emailTaken: return "An account with that email already exists. Sign in instead."
-        case .network: return "Could not reach the server. Your data is still saved on this phone."
+        case .network(let detail):
+            if let detail, !detail.isEmpty {
+                return "Could not reach the server (\(detail)). Your data is still saved on this phone."
+            }
+            return "Could not reach the server. Your data is still saved on this phone."
         case .server(let message): return message
         case .missingSession: return "Sign in to continue."
         case .cancelled: return "Sign in was cancelled."
         }
+    }
+
+    var isNetwork: Bool {
+        if case .network = self { return true }
+        return false
     }
 }
 
@@ -184,7 +193,7 @@ final class SupabaseAuthClient: @unchecked Sendable {
         do {
             response = try await transport.send(request)
         } catch {
-            throw AuthClientError.network
+            throw NetworkFailure.authError(from: error)
         }
         let json = decodeJSON(response.body)
         if response.status == 401 && path != "token" {
@@ -201,7 +210,7 @@ final class SupabaseAuthClient: @unchecked Sendable {
         do {
             response = try await transport.send(request)
         } catch {
-            throw AuthClientError.network
+            throw NetworkFailure.authError(from: error)
         }
         if response.status == 401 && retryOn401 {
             let refreshed = try await refreshIfNeeded(force: true)
@@ -210,7 +219,7 @@ final class SupabaseAuthClient: @unchecked Sendable {
             do {
                 return try await transport.send(retry)
             } catch {
-                throw AuthClientError.network
+                throw NetworkFailure.authError(from: error)
             }
         }
         return response

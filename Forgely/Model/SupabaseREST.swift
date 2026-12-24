@@ -3,16 +3,30 @@ import Foundation
 enum RESTError: Error, Equatable, LocalizedError {
     case notConfigured
     case unauthorized
-    case network
+    case network(String? = nil)
     case server(String)
 
     var errorDescription: String? {
         switch self {
         case .notConfigured: return "Cloud accounts are not configured on this build."
         case .unauthorized: return "Your session expired. Sign in again."
-        case .network: return "Could not reach the server. Your data is still saved on this phone."
+        case .network(let detail):
+            if let detail, !detail.isEmpty {
+                return "Could not reach the server (\(detail)). Your data is still saved on this phone."
+            }
+            return "Could not reach the server. Your data is still saved on this phone."
         case .server(let message): return message
         }
+    }
+
+    var isNetwork: Bool {
+        if case .network = self { return true }
+        return false
+    }
+
+    var networkDetail: String? {
+        if case .network(let detail) = self { return detail }
+        return nil
     }
 }
 
@@ -150,17 +164,20 @@ final class SupabaseRESTClient: @unchecked Sendable {
     }
 
     private func headers(allowAnonymous: Bool) async throws -> [String: String] {
-        if let session = try? await auth.validSession() {
+        do {
+            let session = try await auth.validSession()
             return auth.restHeaders(accessToken: session.accessToken)
+        } catch {
+            if NetworkFailure.isCancellation(error) { throw error }
+            if allowAnonymous {
+                return [
+                    "apikey": config.anonKey,
+                    "Authorization": "Bearer \(config.anonKey)",
+                    "Content-Type": "application/json"
+                ]
+            }
+            throw error
         }
-        if allowAnonymous {
-            return [
-                "apikey": config.anonKey,
-                "Authorization": "Bearer \(config.anonKey)",
-                "Content-Type": "application/json"
-            ]
-        }
-        throw RESTError.unauthorized
     }
 
     private func send(_ request: HTTPRequest, allowAnonymous: Bool = false) async throws -> HTTPResponse {
@@ -168,7 +185,7 @@ final class SupabaseRESTClient: @unchecked Sendable {
         do {
             first = try await transport.send(request)
         } catch {
-            throw RESTError.network
+            throw NetworkFailure.restError(from: error)
         }
         if first.status != 401 { return first }
         if allowAnonymous, auth.session == nil { return first }
@@ -178,7 +195,7 @@ final class SupabaseRESTClient: @unchecked Sendable {
         do {
             return try await transport.send(retry)
         } catch {
-            throw RESTError.network
+            throw NetworkFailure.restError(from: error)
         }
     }
 

@@ -248,6 +248,7 @@ final class AccountSession {
         try? FileManager.default.createDirectory(at: lastUserURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? userId.write(to: lastUserURL, atomically: true, encoding: .utf8)
         guard let previous, !previous.isEmpty, previous != userId else { return }
+        engine?.dropQueue(notMatching: userId)
         var next = store.state
         next.creator.handle = ""
         next.syncStamps = [:]
@@ -261,7 +262,9 @@ final class AccountSession {
         debounceTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 800_000_000)
             guard !Task.isCancelled else { return }
-            await self?.runSync(pushFirst: true)
+            // Run sync in an unstructured task so a later local edit cannot
+            // cancel in-flight HTTP and get classified as Offline.
+            Task { await self?.runSync(pushFirst: true) }
         }
     }
 
@@ -275,9 +278,10 @@ final class AccountSession {
             return
         }
         syncInFlight = true
+        let previousStatus = status
         status = .syncing
         do {
-            try await engine.flushQueue()
+            try await engine.flushQueue(userId: session.userId)
             // Upload first so a pull cannot apply an older cloud week schedule
             // over edits that have not reached the server yet.
             if pushFirst {
@@ -286,18 +290,25 @@ final class AccountSession {
             try await pullAndMerge(engine: engine, userId: session.userId)
             // Catch edits that landed while the pull was in flight.
             try await engine.push(state: store.state, userId: session.userId)
+            engine.clearQueue()
             lastSyncedAt = Date()
             status = .synced(lastSyncedAt!)
             lastError = nil
         } catch {
-            engine.enqueueFailure(state: store.state, userId: session.userId)
-            if case RESTError.network = error {
-                status = .offline
-            } else if case AuthClientError.network = error {
-                status = .offline
+            if NetworkFailure.isCancellation(error) {
+                status = previousStatus == .syncing ? (lastSyncedAt.map { .synced($0) } ?? .idle) : previousStatus
             } else {
-                lastError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-                status = .error("Could not sync. Saved locally.")
+                engine.enqueueFailure(state: store.state, userId: session.userId)
+                if let rest = error as? RESTError, rest.isNetwork {
+                    lastError = rest.errorDescription
+                    status = .offline
+                } else if let auth = error as? AuthClientError, auth.isNetwork {
+                    lastError = auth.errorDescription
+                    status = .offline
+                } else {
+                    lastError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                    status = .error("Could not sync. Saved locally.")
+                }
             }
         }
         syncInFlight = false

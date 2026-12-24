@@ -31,11 +31,12 @@ struct DiscoverView: View {
 struct ProgramCard: View {
     @Environment(AppStore.self) private var store
     @Environment(Router.self) private var router
+    @Environment(AccountSession.self) private var account
     @Environment(\.theme) private var theme
     var program: Program
     var body: some View {
         let state = store.state
-        let creator = Logic.getPerson(state.profile, program.creatorId)
+        let creator = account.person(for: program.creatorId)
         let active = state.activeProgramId == program.id
         Button { router.push(.program(program.id)) } label: {
             VStack(alignment: .leading, spacing: 8) {
@@ -67,13 +68,19 @@ struct ProgramDetailView: View {
     var body: some View {
         let state = store.state
         Screen {
-            if let program = Logic.getProgram(state, programId) {
-                let creator = Logic.getPerson(state.profile, program.creatorId)
+            if let program = account.program(for: programId) {
+                let creator = account.person(for: program.creatorId)
                 let owned = state.ownedIds.contains(program.id) || Logic.isMine(state, program.id) || program.price == 0
                 let active = state.activeProgramId == program.id
                 CoverView(program: program, height: 180)
                 Text(program.tagline).font(Fonts.display(22)).foregroundStyle(theme.ink)
-                Button { router.push(.creator(program.creatorId)) } label: {
+                Button {
+                    if program.creatorId == "me" || Catalog.people.contains(where: { $0.id == program.creatorId }) {
+                        router.push(.creator(program.creatorId))
+                    } else {
+                        router.push(.lifter(program.creatorId))
+                    }
+                } label: {
                     HStack(spacing: 10) {
                         AvatarView(name: creator.name, hue: creator.hue, size: 36, photoFile: Logic.avatarFile(for: program.creatorId, state))
                         VStack(alignment: .leading) {

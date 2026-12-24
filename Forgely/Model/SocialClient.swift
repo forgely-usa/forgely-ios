@@ -35,6 +35,8 @@ struct SocialPostRow: Equatable {
     var tag: String?
     var programId: String?
     var createdAt: Double
+    var imagePath: String? = nil
+    var stats: [StatPair]? = nil
 
     static func parse(_ row: [String: Any]) -> SocialPostRow? {
         guard let id = JSONValue.string(row["id"]), let author = JSONValue.string(row["author_id"]) else { return nil }
@@ -44,7 +46,9 @@ struct SocialPostRow: Equatable {
             body: JSONValue.string(row["body"]) ?? "",
             tag: JSONValue.string(row["tag"]),
             programId: JSONValue.string(row["program_id"]),
-            createdAt: ISO8601Stamp.ms(from: row["created_at"])
+            createdAt: ISO8601Stamp.ms(from: row["created_at"]),
+            imagePath: JSONValue.string(row["image_path"]),
+            stats: parseStats(row["workout_summary"])
         )
     }
 
@@ -58,10 +62,27 @@ struct SocialPostRow: Equatable {
             time: SocialFeed.relativeTime(createdAt),
             text: body,
             kudos: max(0, likeCount - (liked ? 1 : 0)),
-            stats: nil,
-            image: nil,
+            stats: stats,
+            image: imagePath,
+            imagePath: imagePath,
             comments: comments
         )
+    }
+
+    static func parseStats(_ value: Any?) -> [StatPair]? {
+        let rows: [[String: Any]]
+        if let list = value as? [[String: Any]] {
+            rows = list
+        } else if let object = value as? [String: Any], let list = object["stats"] as? [[String: Any]] {
+            rows = list
+        } else {
+            return nil
+        }
+        let stats = rows.compactMap { item -> StatPair? in
+            guard let label = JSONValue.string(item["label"]), let value = JSONValue.string(item["value"]) else { return nil }
+            return StatPair(label: label, value: value)
+        }
+        return stats.isEmpty ? nil : stats
     }
 }
 
@@ -147,6 +168,13 @@ final class SocialClient: @unchecked Sendable {
         return rows.compactMap { JSONValue.string($0["follower_id"]) }
     }
 
+    /// Live follower and following totals from `public.follows`.
+    func followCounts(userId: String) async throws -> (followers: Int, following: Int) {
+        async let followers = followerIds(userId: userId)
+        async let following = followingIds(userId: userId)
+        return (try await followers.count, try await following.count)
+    }
+
     func follow(followerId: String, followingId: String) async throws {
         try await rest.insert(table: "follows", rows: [["follower_id": followerId, "following_id": followingId]])
     }
@@ -158,7 +186,7 @@ final class SocialClient: @unchecked Sendable {
         ])
     }
 
-    func publishPost(id: String, authorId: String, body: String, tag: String?, programId: String?) async throws {
+    func publishPost(id: String, authorId: String, body: String, tag: String?, programId: String?, imagePath: String? = nil, stats: [StatPair]? = nil) async throws {
         var row: [String: Any] = [
             "id": id,
             "author_id": authorId,
@@ -168,7 +196,19 @@ final class SocialClient: @unchecked Sendable {
         ]
         if let tag, !tag.isEmpty { row["tag"] = tag }
         if let programId, !programId.isEmpty { row["program_id"] = programId }
-        try await rest.upsert(table: "posts", rows: [row], onConflict: "id")
+        if let imagePath, !imagePath.isEmpty { row["image_path"] = imagePath }
+        if let stats, !stats.isEmpty {
+            row["workout_summary"] = ["stats": stats.map { ["label": $0.label, "value": $0.value] }]
+        }
+        do {
+            try await rest.upsert(table: "posts", rows: [row], onConflict: "id")
+        } catch let error as RESTError {
+            guard case .server(let message) = error, PostPhotos.missingSchema(message), row["image_path"] != nil || row["workout_summary"] != nil else {
+                throw error
+            }
+            row.removeValue(forKey: "image_path")
+            try await rest.upsert(table: "posts", rows: [row], onConflict: "id")
+        }
     }
 
     func deletePost(id: String, authorId: String) async throws {
@@ -179,15 +219,47 @@ final class SocialClient: @unchecked Sendable {
         let unique = Array(Set(authorIds.filter { !$0.isEmpty }))
         guard !unique.isEmpty else { return [] }
         let list = unique.joined(separator: ",")
+        do {
+            let rows = try await rest.select(
+                table: "posts",
+                query: [
+                    "author_id": "in.(\(list))",
+                    "select": "id,author_id,body,tag,program_id,created_at,image_path,workout_summary",
+                    "order": "created_at.desc"
+                ]
+            )
+            return rows.compactMap(SocialPostRow.parse)
+        } catch let error as RESTError {
+            guard case .server(let message) = error, PostPhotos.missingSchema(message) else { throw error }
+            let rows = try await rest.select(
+                table: "posts",
+                query: [
+                    "author_id": "in.(\(list))",
+                    "select": "id,author_id,body,tag,program_id,created_at",
+                    "order": "created_at.desc"
+                ]
+            )
+            return rows.compactMap(SocialPostRow.parse)
+        }
+    }
+
+    func fetchPublicPrograms(ownerId: String) async throws -> [ProgramRow] {
         let rows = try await rest.select(
-            table: "posts",
+            table: "programs",
             query: [
-                "author_id": "in.(\(list))",
-                "select": "id,author_id,body,tag,program_id,created_at",
-                "order": "created_at.desc"
-            ]
+                "owner_id": "eq.\(ownerId)",
+                "is_public": "eq.true",
+                "select": "id,owner_id,title,tagline,description,is_public,published,price_cents,draft,days,meals",
+                "order": "updated_at.desc"
+            ],
+            allowAnonymous: true
         )
-        return rows.compactMap(SocialPostRow.parse)
+        return rows.compactMap(ProgramRow.parse)
+    }
+
+    func fetchPublicStats(userId: String) async throws -> PublicProfileStats {
+        let value = try await rest.rpc("public_profile_stats", args: ["target": userId], allowAnonymous: true)
+        return PublicProfileStats.parse(value)
     }
 
     func fetchPosts(authorId: String) async throws -> [SocialPostRow] {

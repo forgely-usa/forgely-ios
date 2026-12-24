@@ -168,6 +168,7 @@ struct ProgramsView: View {
 struct CommunityView: View {
     @Environment(AppStore.self) private var store
     @Environment(Router.self) private var router
+    @Environment(AccountSession.self) private var account
     @Environment(\.theme) private var theme
     var focusId: String
     @State private var programId: String?
@@ -242,8 +243,10 @@ struct CommunityView: View {
         .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $composer) {
             ComposeSheet(title: "Post to your program", button: "Post as creator", allowPin: true) { text, pinned, image in
-                store.addPost(FeedPost(id: Logic.uid("post"), programId: current, authorId: "me", kind: "note", pinned: pinned ? true : nil, time: "Just now", text: text, kudos: 0, stats: nil, image: image, comments: []))
+                let post = FeedPost(id: Logic.uid("post"), programId: current, authorId: "me", kind: "note", pinned: pinned ? true : nil, time: "Just now", text: text, kudos: 0, stats: nil, image: image, comments: [])
+                store.addPost(post)
                 store.notify("Announcement posted.")
+                Task { await account.publishSocialPost(post) }
                 composer = false
             }
         }

@@ -20,8 +20,9 @@ Do **not** copy the `service_role` or `sb_secret_...` key into the iOS app or Co
 2. Paste the full contents of [`migrations/20261224000000_phase1.sql`](migrations/20261224000000_phase1.sql).
 3. Click **Run**. The script is idempotent, so running it again is safe.
 4. Open a new query, paste [`migrations/20261224000001_phase1_social.sql`](migrations/20261224000001_phase1_social.sql), and run it. That follow-up is also idempotent.
+5. Open a new query, paste [`migrations/20261224000002_feed_photos_profile.sql`](migrations/20261224000002_feed_photos_profile.sql), and run it. That adds feed photo storage, `posts.image_path`, `profiles.share_stats`, and `public_profile_stats`. It is also idempotent.
 
-You should see tables: `profiles`, `programs`, `workout_logs`, `cardio_logs`, `exercise_orders`, `body_metrics`, `entitlements`, `follows`, `posts`, `post_likes`, `post_comments`. You should also see the `public_profiles` view and the `is_username_available` / `search_users` functions.
+You should see tables: `profiles`, `programs`, `workout_logs`, `cardio_logs`, `exercise_orders`, `body_metrics`, `entitlements`, `follows`, `posts`, `post_likes`, `post_comments`. You should also see the `public_profiles` view, the `post-photos` Storage bucket, and the `is_username_available` / `search_users` / `public_profile_stats` functions.
 
 ### 3. Enable Apple, Google, and Email
 
@@ -72,6 +73,8 @@ To hit your project from a Mac build, set the same two values in `Forgely/Info.p
 | `public_profiles` | anyone (public fields only: id, handle, display_name, bio, is_creator) | nobody (view) |
 | `follows` | signed-in users | follower can insert/delete their own follows |
 | `posts`, `post_likes`, `post_comments` | signed-in users | author / liker / commenter for their own rows |
+| `post-photos` Storage bucket | anyone can read | owner writes `{user_id}/{post_id}.jpg` |
+| `public_profile_stats(target)` | anyone, if `share_stats` is on | nobody (security definer RPC) |
 
 `is_username_available(candidate)` is a security-definer RPC granted to `anon` and `authenticated`. It never returns private profile columns, and it treats the caller's current handle as available.
 

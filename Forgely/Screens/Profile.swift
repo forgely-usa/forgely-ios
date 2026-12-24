@@ -4,17 +4,34 @@ import PhotosUI
 struct ProfileView: View {
     @Environment(AppStore.self) private var store
     @Environment(Router.self) private var router
+    @Environment(AccountSession.self) private var account
     @Environment(\.theme) private var theme
     @State private var editing = false
-    @State private var confirmReset = false
+    @State private var tab: ProfileTab = .posts
 
     var body: some View {
         let state = store.state
         let p = state.profile
         ScrollViewReader { proxy in
             Screen {
-                Kicker("Lifter")
-                Headline("You")
+                HStack {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Kicker("Lifter")
+                        Headline("You")
+                    }
+                    Spacer()
+                    Button { router.push(.settings) } label: {
+                        Image(systemName: "gearshape")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(theme.ink)
+                            .frame(width: 40, height: 40)
+                            .background(Circle().fill(theme.card))
+                            .overlay(Circle().stroke(theme.line, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Settings")
+                    .accessibilityIdentifier("profileSettings")
+                }
                 VStack(spacing: 8) {
                     AvatarPhotoButton(name: p.name.isEmpty ? "You" : p.name, hue: 22, file: p.avatarFile, creator: false)
                     HStack(spacing: 8) {
@@ -28,77 +45,29 @@ struct ProfileView: View {
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(theme.accent2)
                         .accessibilityIdentifier("profileHandle")
-                    Text(p.bio).foregroundStyle(theme.muted).multilineTextAlignment(.center)
-                    TextLink("Edit name and bio") { editing = true }
+                    if !p.bio.isEmpty {
+                        Text(p.bio).foregroundStyle(theme.muted).multilineTextAlignment(.center)
+                    }
+                    FollowCountsRow(followers: account.ownFollowerCount, following: account.ownFollowingCount)
+                    Button("Edit profile") { editing = true }
+                        .buttonStyle(.ghostFull)
                 }
                 .frame(maxWidth: .infinity)
-                FlowLayout {
-                    TagChip(label: p.goal.label, on: true)
-                    TagChip(label: p.experience.label)
-                    TagChip(label: "\(p.daysPerWeek) days")
-                    TagChip(label: p.equipment.label)
-                    TagChip(label: p.diet.label)
-                }
-                HStack {
-                    StatTile(value: "\(Logic.loggedSessions(state.logs))", label: "Sessions")
-                    StatTile(value: "\(state.cardioLogs.count)", label: "Cardio")
-                    StatTile(value: "\(state.prs.count)", label: "PRs")
-                }
-                .card(padding: 14)
-                if let program = Logic.getProgram(state, state.activeProgramId) {
-                    Kicker("Following")
-                    Button { router.push(.program(program.id)) } label: {
-                        HStack {
-                            VStack(alignment: .leading) {
-                                Text(program.title).font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.ink)
-                                Text("Week \(state.week) of \(program.weeks)").font(.system(size: 14)).foregroundStyle(theme.muted)
-                            }
-                            Spacer()
-                            Image(systemName: "chevron.right").foregroundStyle(theme.faint)
-                        }
-                        .card(padding: 14)
-                    }
-                    .buttonStyle(.plain)
-                }
-                AccountSection()
-                StatsSections()
-                CardioHistorySection()
-                SectionHead("Personal records")
-                if state.prs.isEmpty {
-                    Fine("Log a heavier set to put a record here.")
-                } else {
-                    VStack(spacing: 0) {
-                        ForEach(state.prs.prefix(6)) { pr in
-                            HStack {
-                                VStack(alignment: .leading) {
-                                    Text(pr.exercise).foregroundStyle(theme.ink).font(.system(size: 16, weight: .semibold))
-                                    Text(pr.detail).font(.system(size: 13)).foregroundStyle(theme.muted)
-                                }
-                                Spacer()
-                                Text(Logic.loadLine(pr.weight, pr.reps)).font(.system(size: 15, weight: .bold)).foregroundStyle(theme.accent2)
-                            }
-                            .padding(.vertical, 10)
-                            .overlay(alignment: .bottom) { Rectangle().fill(theme.line).frame(height: 1) }
-                        }
-                    }
-                    .card(padding: 14)
+                ProfileTabBar(selection: $tab)
+                switch tab {
+                case .posts:
+                    ProfilePostsTab(posts: ProfileContent.ownPosts(state, social: account.socialFeed))
+                case .stats:
+                    ProfileOwnStatsTab()
+                case .programs:
+                    ProfileProgramsTab(programs: ProfileContent.ownPrograms(state), emptyMessage: "Publish a program in The Forge to show it here.")
                 }
                 EmptyView().id("links")
-                // Lifter view: no Creator studio or Sales and payouts links here.
-                VStack(spacing: 0) {
-                    LinkRow(title: "Appearance") { router.push(.appearance) }
-                    LinkRow(title: "Notifications") { router.push(.notifications) }
-                    LinkRow(title: "Edit setup") {
-                        router.onboardingStartStep = 0
-                        router.flow = .lifter
-                    }
-                    LinkRow(title: "Reset this phone", chevron: false) { confirmReset = true }
-                }
-                .accessibilityIdentifier("profileLinks")
-                Fine("Fictional sample data. Nobody here is a real person, and nothing is charged.")
             }
             .onAppear {
                 if let anchor = router.profileAnchor {
+                    if anchor == "links" { router.push(.settings) }
+                    else { tab = .stats }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { proxy.scrollTo(anchor, anchor: .top) }
                 }
             }
@@ -106,6 +75,188 @@ struct ProfileView: View {
         .toolbar(.hidden, for: .navigationBar)
         .numberPadDone()
         .sheet(isPresented: $editing) { EditNameSheet() }
+        .task {
+            if account.isSignedIn {
+                await account.refreshSocialGraph()
+                await account.refreshOwnFollowCounts()
+            } else {
+                account.ownFollowingCount = store.state.followingIds.count
+            }
+        }
+    }
+}
+
+struct FollowCountsRow: View {
+    @Environment(\.theme) private var theme
+    var followers: Int
+    var following: Int
+
+    var body: some View {
+        HStack(spacing: 0) {
+            countTile(followers, "Followers")
+            Rectangle().fill(theme.line).frame(width: 1, height: 36)
+            countTile(following, "Following")
+        }
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(theme.card))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(theme.line, lineWidth: 1))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(followers) followers, \(following) following")
+        .accessibilityIdentifier("followCounts")
+    }
+
+    private func countTile(_ value: Int, _ label: String) -> some View {
+        VStack(spacing: 2) {
+            Text("\(value)").font(Fonts.display(22)).foregroundStyle(theme.ink)
+            Text(label).font(.system(size: 13, weight: .semibold)).foregroundStyle(theme.muted)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+struct ProfileTabBar: View {
+    @Environment(\.theme) private var theme
+    @Binding var selection: ProfileTab
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(ProfileTab.allCases) { tab in
+                let on = tab == selection
+                Button { selection = tab } label: {
+                    VStack(spacing: 8) {
+                        Text(tab.label)
+                            .font(.system(size: 15, weight: on ? .bold : .medium))
+                            .foregroundStyle(on ? theme.ink : theme.muted)
+                        Rectangle()
+                            .fill(on ? theme.accent : Color.clear)
+                            .frame(height: 2)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(.top, 4)
+        .accessibilityIdentifier("profileTabs")
+    }
+}
+
+struct ProfilePostsTab: View {
+    var posts: [FeedPost]
+    var emptyMessage: String = "Share a session or a photo from Feed to start your post history."
+
+    var body: some View {
+        if posts.isEmpty {
+            EmptyStateView(title: "No posts yet", message: emptyMessage)
+                .card()
+        } else {
+            ForEach(posts) { post in PostCard(post: post) }
+        }
+    }
+}
+
+struct ProfileProgramsTab: View {
+    var programs: [Program]
+    var emptyMessage: String
+
+    var body: some View {
+        if programs.isEmpty {
+            EmptyStateView(title: "No public programs", message: emptyMessage)
+                .card()
+        } else {
+            ForEach(programs) { program in ProgramCard(program: program) }
+        }
+    }
+}
+
+struct ProfileOwnStatsTab: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let state = store.state
+        HStack {
+            StatTile(value: "\(Logic.loggedSessions(state.logs))", label: "Sessions")
+            StatTile(value: "\(state.cardioLogs.count)", label: "Cardio")
+            StatTile(value: "\(state.prs.count)", label: "PRs")
+            StatTile(value: "\(ProfileContent.streakDays(state))", label: "Streak")
+        }
+        .card(padding: 14)
+        SectionHead("Personal records")
+        if state.prs.isEmpty {
+            Fine("Log a heavier set to put a record here.")
+        } else {
+            VStack(spacing: 0) {
+                ForEach(state.prs.prefix(8)) { pr in
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text(pr.exercise).foregroundStyle(theme.ink).font(.system(size: 16, weight: .semibold))
+                            Text(pr.detail).font(.system(size: 13)).foregroundStyle(theme.muted)
+                        }
+                        Spacer()
+                        Text(Logic.loadLine(pr.weight, pr.reps)).font(.system(size: 15, weight: .bold)).foregroundStyle(theme.accent2)
+                    }
+                    .padding(.vertical, 10)
+                    .overlay(alignment: .bottom) { Rectangle().fill(theme.line).frame(height: 1) }
+                }
+            }
+            .card(padding: 14)
+        }
+        SectionHead("Recent activity")
+        let workouts = ProfileContent.recentWorkouts(state)
+        let cardio = ProfileContent.recentCardio(state)
+        if workouts.isEmpty && cardio.isEmpty {
+            Fine("Finish a session or log cardio to fill this list.")
+        }
+        ForEach(workouts, id: \.key) { item in
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Session").font(.system(size: 16, weight: .semibold)).foregroundStyle(theme.ink)
+                    Text(item.key).font(.system(size: 13)).foregroundStyle(theme.muted)
+                }
+                Spacer()
+                Text("Done").font(.system(size: 13, weight: .semibold)).foregroundStyle(theme.accent2)
+            }
+            .card(padding: 12)
+        }
+        CardioHistorySection()
+        StatsSections()
+    }
+}
+
+struct ProfileSettingsView: View {
+    @Environment(AppStore.self) private var store
+    @Environment(Router.self) private var router
+    @Environment(\.theme) private var theme
+    @State private var confirmReset = false
+
+    var body: some View {
+        Screen {
+            Kicker("Settings")
+            Headline("Account")
+            AccountSection()
+            SectionHead("Preferences")
+            BodyStatsCard()
+            ToggleRow(label: "Share PRs and activity on your public profile", on: Binding(
+                get: { store.state.profile.shareStats },
+                set: { value in store.patchProfile { $0.shareStats = value } }
+            ))
+            VStack(spacing: 0) {
+                LinkRow(title: "Appearance") { router.push(.appearance) }
+                LinkRow(title: "Notifications") { router.push(.notifications) }
+                LinkRow(title: "Edit setup") {
+                    router.onboardingStartStep = 0
+                    router.flow = .lifter
+                }
+                LinkRow(title: "Reset this phone", chevron: false) { confirmReset = true }
+            }
+            .accessibilityIdentifier("profileLinks")
+            Fine("Fictional sample data. Nobody here is a real person, and nothing is charged.")
+        }
+        .navigationTitle("Settings")
+        .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog("Reset this phone?", isPresented: $confirmReset, titleVisibility: .visible) {
             Button("Reset everything", role: .destructive) {
                 store.reset()
@@ -116,7 +267,6 @@ struct ProfileView: View {
             Text("This clears your program, logs, stats, and creator studio on this phone.")
         }
     }
-
 }
 
 struct AvatarPhotoButton: View {
@@ -154,7 +304,7 @@ struct AvatarPhotoButton: View {
         .onChange(of: item) { _, picked in
             guard let picked else { return }
             Task {
-                guard let data = try? await picked.loadTransferable(type: Data.self),
+                guard let data = await PhotoImport.data(from: picked),
                       let name = LocalImages.saveJPEG(data, maxPixel: 512) else { return }
                 await MainActor.run { store.setAvatar(name, creator: creator) }
             }

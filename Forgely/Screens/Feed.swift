@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import UniformTypeIdentifiers
 
 struct FeedView: View {
     @Environment(AppStore.self) private var store
@@ -26,6 +27,14 @@ struct FeedView: View {
                     store.addPost(post)
                     store.notify("Posted to the feed.")
                     Task { await account.publishSocialPost(post) }
+                    if account.isSignedIn {
+                        account.socialFeed = PostPhotos.mergedFeed(
+                            social: account.socialFeed,
+                            local: store.state.userPosts,
+                            hidden: store.state.hiddenPostIds,
+                            blocked: store.state.blockedAuthorIds
+                        )
+                    }
                 }
                 composing = false
             }
@@ -65,23 +74,31 @@ struct FeedView: View {
         if let error = account.socialError, account.socialFeed.isEmpty {
             EmptyStateView(title: "Feed is offline", message: error, actionTitle: "Find lifters") { router.push(.findLifters) }
                 .card()
-            let local = state.userPosts.filter { !state.hiddenPostIds.contains($0.id) }
-            ForEach(local) { post in PostCard(post: post) }
-        } else if state.followingIds.isEmpty && account.socialFeed.filter({ $0.authorId != "me" }).isEmpty {
+            ForEach(visibleSocialPosts(state)) { post in PostCard(post: post) }
+        } else if state.followingIds.isEmpty && visibleSocialPosts(state).filter({ $0.authorId != "me" }).isEmpty {
             EmptyStateView(
                 title: "Follow lifters to fill this feed",
                 message: "Search by @username or name, then follow people. Their posts show up here.",
                 actionTitle: "Find lifters"
             ) { router.push(.findLifters) }
             .card()
-            ForEach(account.socialFeed) { post in PostCard(post: post) }
+            ForEach(visibleSocialPosts(state)) { post in PostCard(post: post) }
         } else {
-            ForEach(account.socialFeed) { post in PostCard(post: post) }
-            if account.socialFeed.isEmpty {
+            ForEach(visibleSocialPosts(state)) { post in PostCard(post: post) }
+            if visibleSocialPosts(state).isEmpty {
                 EmptyStateView(title: "Quiet in here", message: "When people you follow post, it shows up here.", actionTitle: "Find lifters") { router.push(.findLifters) }
                     .card()
             }
         }
+    }
+
+    private func visibleSocialPosts(_ state: AppState) -> [FeedPost] {
+        PostPhotos.mergedFeed(
+            social: account.socialFeed,
+            local: state.userPosts,
+            hidden: state.hiddenPostIds,
+            blocked: state.blockedAuthorIds
+        )
     }
 }
 
@@ -216,13 +233,16 @@ struct PostCard: View {
                     } label: { Image(systemName: "ellipsis").foregroundStyle(theme.muted).frame(width: 30, height: 30) }
                 } else if state.userPosts.contains(where: { $0.id == post.id }) {
                     Menu {
-                        Button("Delete post", role: .destructive) { store.deletePost(post.id); store.notify("Post deleted.") }
+                        Button("Delete post", role: .destructive) {
+                            Task { await account.deleteSocialPost(post.id) }
+                            store.notify("Post deleted.")
+                        }
                     } label: { Image(systemName: "ellipsis").foregroundStyle(theme.muted).frame(width: 30, height: 30) }
                 }
             }
             Text(post.text).foregroundStyle(theme.ink).fixedSize(horizontal: false, vertical: true)
             if let name = post.image {
-                PostPhoto(name: name)
+                PostPhoto(name: name, postId: post.id, imagePath: post.imagePath)
             }
             if let stats = post.stats, !stats.isEmpty {
                 HStack(spacing: 0) {
@@ -289,7 +309,7 @@ struct PostDetailView: View {
     var body: some View {
         let state = store.state
         Screen {
-            if let post = account.socialFeed.first(where: { $0.id == postId }) ?? Logic.findPost(state, postId) {
+            if let post = account.socialFeed.first(where: { $0.id == postId }) ?? Logic.findPost(state, postId).map({ PostPhotos.resolved($0, local: $0) }) {
                 PostCard(post: post)
                 SectionHead("Comments")
                 let comments = Logic.allComments(post, state).filter { !state.blockedAuthorIds.contains($0.authorId) }
@@ -355,18 +375,51 @@ struct CommentRow: View {
 }
 
 struct PostPhoto: View {
+    @Environment(AccountSession.self) private var account
     var name: String
+    var postId: String? = nil
+    var imagePath: String? = nil
     var height: CGFloat = 220
+    @State private var remoteName: String?
+
     var body: some View {
-        if let image = LocalImages.uiImage(name) {
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFill()
-                .frame(maxWidth: .infinity)
-                .frame(height: height)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .accessibilityLabel("Photo")
+        let file = resolvedFile
+        Group {
+            if let file, let image = LocalImages.uiImage(file) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(maxWidth: .infinity)
+                    .frame(height: height)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .accessibilityLabel("Photo")
+            } else if imagePath != nil || PostPhotos.isRemotePath(name) {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Color.gray.opacity(0.12))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: height)
+                    .overlay(ProgressView())
+                    .accessibilityLabel("Photo")
+            }
         }
+        .task { await loadRemoteIfNeeded() }
+    }
+
+    private var resolvedFile: String? {
+        if let remoteName { return remoteName }
+        if PostPhotos.isLocalFileName(name), LocalImages.uiImage(name) != nil { return name }
+        if let postId {
+            let cache = PostPhotos.cacheFileName(postId: postId)
+            if LocalImages.uiImage(cache) != nil { return cache }
+        }
+        return nil
+    }
+
+    private func loadRemoteIfNeeded() async {
+        if resolvedFile != nil { return }
+        let path = imagePath ?? (PostPhotos.isRemotePath(name) ? name : nil)
+        guard let path, let postId else { return }
+        remoteName = await account.loadRemotePhoto(postId: postId, path: path)
     }
 }
 
@@ -381,6 +434,7 @@ struct ComposeSheet: View {
     @State private var pinned = true
     @State private var photoItem: PhotosPickerItem?
     @State private var photoName: String?
+    @State private var loadingPhoto = false
     @State private var posted = false
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -407,9 +461,10 @@ struct ComposeSheet: View {
                 .foregroundStyle(theme.muted)
             } else {
                 PhotosPicker(selection: $photoItem, matching: .images) {
-                    Label("Add a photo", systemImage: "photo")
+                    Label(loadingPhoto ? "Loading photo…" : "Add a photo", systemImage: "photo")
                 }
                 .buttonStyle(.ghost)
+                .disabled(loadingPhoto)
             }
             if allowPin { ToggleRow(label: "Pin to the top of the feed", on: $pinned) }
             Button(button) {
@@ -417,7 +472,7 @@ struct ComposeSheet: View {
                 onPost(text.trimmingCharacters(in: .whitespacesAndNewlines), pinned, photoName)
             }
                 .buttonStyle(.primaryFull)
-                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || loadingPhoto)
             Spacer()
         }
         .padding(24)
@@ -425,10 +480,13 @@ struct ComposeSheet: View {
         .presentationDetents([.medium, .large])
         .onChange(of: photoItem) { _, picked in
             guard let picked else { return }
+            loadingPhoto = true
             Task {
-                guard let data = try? await picked.loadTransferable(type: Data.self),
-                      let name = LocalImages.saveJPEG(data, maxPixel: 1600) else { return }
+                let data = await PhotoImport.data(from: picked)
+                let name = data.flatMap { LocalImages.saveJPEG($0, maxPixel: 1600) }
                 await MainActor.run {
+                    loadingPhoto = false
+                    guard let name else { return }
                     if let old = photoName { MediaFiles.delete(old) }
                     photoName = name
                 }
@@ -437,5 +495,28 @@ struct ComposeSheet: View {
         .onDisappear {
             if !posted, let photoName { MediaFiles.delete(photoName) }
         }
+    }
+}
+
+enum PhotoImport {
+    static func data(from item: PhotosPickerItem) async -> Data? {
+        if let picked = try? await item.loadTransferable(type: PickedImageData.self), !picked.data.isEmpty {
+            return picked.data
+        }
+        if let data = try? await item.loadTransferable(type: Data.self), !data.isEmpty {
+            return data
+        }
+        return nil
+    }
+}
+
+struct PickedImageData: Transferable {
+    var data: Data
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(importedContentType: .image) { PickedImageData(data: $0) }
+        DataRepresentation(importedContentType: .jpeg) { PickedImageData(data: $0) }
+        DataRepresentation(importedContentType: .png) { PickedImageData(data: $0) }
+        DataRepresentation(importedContentType: .heic) { PickedImageData(data: $0) }
+        DataRepresentation(importedContentType: .heif) { PickedImageData(data: $0) }
     }
 }

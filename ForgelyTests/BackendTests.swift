@@ -543,7 +543,7 @@ final class CloudSyncTests: XCTestCase {
         let snap = CloudSync.snapshot(from: state, userId: "user-1")
 
         let profile = snap.profile!.json(userId: "user-1")
-        for key in ["id", "handle", "display_name", "bio", "height_cm", "weight_kg", "gender", "experience", "goals", "equipment", "weekly_frequency", "is_creator", "accent", "appearance", "active_program_id", "current_week", "week_schedule", "week_anchor", "diet", "units", "photos_private", "onboarded", "updated_at"] {
+        for key in ["id", "handle", "display_name", "bio", "height_cm", "weight_kg", "gender", "experience", "goals", "equipment", "weekly_frequency", "is_creator", "accent", "appearance", "active_program_id", "current_week", "week_schedule", "week_anchor", "diet", "units", "photos_private", "share_stats", "onboarded", "updated_at"] {
             XCTAssertNotNil(profile[key], "profiles payload missing \(key)")
         }
         XCTAssertTrue(JSONSerialization.isValidJSONObject(profile))

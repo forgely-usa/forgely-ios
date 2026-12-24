@@ -60,6 +60,10 @@ enum MediaFiles {
         directory().appendingPathComponent((name as NSString).lastPathComponent)
     }
 
+    static func read(_ name: String) -> Data? {
+        try? Data(contentsOf: fileURL(name))
+    }
+
     static func write(_ data: Data, name: String) throws -> String {
         let safe = (name as NSString).lastPathComponent
         guard !safe.isEmpty, safe != ".", safe != ".." else { throw CocoaError(.fileWriteInvalidFileName) }

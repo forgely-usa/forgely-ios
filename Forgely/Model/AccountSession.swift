@@ -16,12 +16,17 @@ final class AccountSession {
     var socialAuthors: [String: PublicProfile] = [:]
     var socialReady = false
     var socialError: String?
+    /// Live counts for the signed-in user, refreshed from `public.follows`.
+    var ownFollowerCount = 0
+    var ownFollowingCount = 0
+    var cachedPrograms: [String: Program] = [:]
 
     @ObservationIgnored let store: AppStore
     @ObservationIgnored let config: SupabaseConfig?
     @ObservationIgnored let auth: SupabaseAuthClient?
     @ObservationIgnored let engine: CloudSyncEngine?
     @ObservationIgnored let social: SocialClient?
+    @ObservationIgnored let storage: SupabaseStorageClient?
     @ObservationIgnored private var usernameCheckTask: Task<Void, Never>?
     @ObservationIgnored private var followWrites = 0
     @ObservationIgnored private var debounceTask: Task<Void, Never>?
@@ -44,12 +49,14 @@ final class AccountSession {
             self.auth = auth
             self.engine = CloudSyncEngine(rest: rest, queueURL: queueURL)
             self.social = SocialClient(rest: rest)
+            self.storage = SupabaseStorageClient(config: config, transport: transport, auth: auth)
             self.session = auth.session
             self.status = auth.session == nil ? .signedOut : .idle
         } else {
             self.auth = nil
             self.engine = nil
             self.social = nil
+            self.storage = nil
             self.session = nil
             self.status = .localOnly
         }
@@ -163,6 +170,8 @@ final class AccountSession {
         socialFeed = []
         socialAuthors = [:]
         socialReady = false
+        ownFollowerCount = 0
+        ownFollowingCount = 0
         usernameStatus = .idle
     }
 
@@ -410,10 +419,10 @@ final class AccountSession {
         do {
             guard var profile = try await social.publicProfile(id: id) else { return socialAuthors[id] }
             if isSignedIn {
-                let followers = (try? await social.followerIds(userId: id)) ?? []
-                let following = (try? await social.followingIds(userId: id)) ?? []
-                profile.followerCount = followers.count
-                profile.followingCount = following.count
+                if let counts = try? await social.followCounts(userId: id) {
+                    profile.followerCount = counts.followers
+                    profile.followingCount = counts.following
+                }
                 profile.isFollowing = store.state.followingIds.contains(id)
             }
             socialAuthors[id] = profile
@@ -437,6 +446,7 @@ final class AccountSession {
             next.followingIds.append(userId)
         }
         store.state = next
+        ownFollowingCount = max(0, ownFollowingCount + (wasFollowing ? -1 : 1))
         if var author = socialAuthors[userId] {
             author.isFollowing = !wasFollowing
             author.followerCount = max(0, author.followerCount + (wasFollowing ? -1 : 1))
@@ -459,7 +469,29 @@ final class AccountSession {
                 reverted.followingIds.removeAll { $0 == userId }
             }
             store.state = reverted
+            ownFollowingCount = max(0, ownFollowingCount + (wasFollowing ? 1 : -1))
+            if var author = socialAuthors[userId] {
+                author.isFollowing = wasFollowing
+                author.followerCount = max(0, author.followerCount + (wasFollowing ? 1 : -1))
+                socialAuthors[userId] = author
+            }
             socialError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    /// Pull live follower / following totals for the signed-in account.
+    func refreshOwnFollowCounts() async {
+        guard let social, let userId = session?.userId else {
+            ownFollowerCount = 0
+            ownFollowingCount = store.state.followingIds.count
+            return
+        }
+        do {
+            let counts = try await social.followCounts(userId: userId)
+            ownFollowerCount = counts.followers
+            ownFollowingCount = counts.following
+        } catch {
+            ownFollowingCount = store.state.followingIds.count
         }
     }
 
@@ -477,6 +509,7 @@ final class AccountSession {
                 store.applyRemote(next)
             }
             await refreshSocialFeed()
+            await refreshOwnFollowCounts()
             socialReady = true
             socialError = nil
         } catch {
@@ -528,14 +561,21 @@ final class AccountSession {
             }
             let profiles = (try? await social.publicProfiles(ids: Array(authorIds))) ?? []
             for profile in profiles { socialAuthors[profile.id] = profile }
-            socialFeed = visible.map { row in
+            let mapped = visible.map { row -> FeedPost in
                 var post = row.asFeedPost(liked: liked.contains(row.id), likeCount: likeCount[row.id] ?? 0, comments: commentsByPost[row.id] ?? [])
                 if row.authorId == userId { post.authorId = "me" }
                 return post
             }
+            socialFeed = PostPhotos.mergedFeed(
+                social: mapped,
+                local: store.state.userPosts,
+                hidden: store.state.hiddenPostIds,
+                blocked: store.state.blockedAuthorIds
+            )
             var next = store.state
             for id in liked { next.kudos[id] = true }
             if next.kudos != store.state.kudos { store.applyRemote(next) }
+            await hydratePostPhotos(socialFeed)
         } catch {
             socialError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
@@ -543,12 +583,144 @@ final class AccountSession {
 
     func publishSocialPost(_ post: FeedPost) async {
         guard let social, let userId = session?.userId else { return }
+        var imagePath = post.imagePath
+        if imagePath == nil, let data = PostPhotos.localJPEGData(named: post.image), PostPhotos.looksLikeJPEG(data) {
+            let path = PostPhotos.storagePath(userId: userId, postId: post.id)
+            do {
+                try await storage?.uploadJPEG(path: path, data: data)
+                imagePath = path
+                if let index = store.state.userPosts.firstIndex(where: { $0.id == post.id }) {
+                    var next = store.state
+                    next.userPosts[index].imagePath = path
+                    store.applyRemote(next)
+                }
+            } catch {
+                // Keep the local photo. Followers see it after Storage is available.
+                socialError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            }
+        }
         do {
-            try await social.publishPost(id: post.id, authorId: userId, body: post.text, tag: post.kind, programId: post.programId)
+            try await social.publishPost(
+                id: post.id,
+                authorId: userId,
+                body: post.text,
+                tag: post.kind,
+                programId: post.programId,
+                imagePath: imagePath,
+                stats: post.stats
+            )
             await refreshSocialFeed()
         } catch {
             socialError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
+    }
+
+    func deleteSocialPost(_ postId: String) async {
+        store.deletePost(postId)
+        socialFeed.removeAll { $0.id == postId }
+        guard let social, let userId = session?.userId else { return }
+        do {
+            try await social.deletePost(id: postId, authorId: userId)
+            try? await storage?.delete(path: PostPhotos.storagePath(userId: userId, postId: postId))
+        } catch {
+            socialError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    func hydratePostPhotos(_ posts: [FeedPost]) async {
+        guard let storage else { return }
+        var updated = socialFeed
+        var changed = false
+        for post in posts {
+            guard let path = post.imagePath, !path.isEmpty else { continue }
+            if let image = post.image, PostPhotos.isLocalFileName(image), PostPhotos.fileExists(image) { continue }
+            let cache = PostPhotos.cacheFileName(postId: post.id)
+            if PostPhotos.fileExists(cache) {
+                if let index = updated.firstIndex(where: { $0.id == post.id }), updated[index].image != cache {
+                    updated[index].image = cache
+                    changed = true
+                }
+                continue
+            }
+            guard let data = try? await storage.download(path: path),
+                  let name = PostPhotos.cacheRemoteJPEG(data, postId: post.id) else { continue }
+            if let index = updated.firstIndex(where: { $0.id == post.id }) {
+                updated[index].image = name
+                changed = true
+            }
+        }
+        if changed { socialFeed = updated }
+    }
+
+    func loadRemotePhoto(postId: String, path: String) async -> String? {
+        if PostPhotos.fileExists(PostPhotos.cacheFileName(postId: postId)) {
+            return PostPhotos.cacheFileName(postId: postId)
+        }
+        guard let storage, let data = try? await storage.download(path: path) else { return nil }
+        return PostPhotos.cacheRemoteJPEG(data, postId: postId)
+    }
+
+    func loadPublicPosts(authorId: String) async -> [FeedPost] {
+        guard let social else { return [] }
+        let rows = (try? await social.fetchPosts(authorId: authorId)) ?? []
+        let ids = rows.map(\.id)
+        let likeRows = (try? await social.likes(postIds: ids)) ?? []
+        let commentRows = (try? await social.comments(postIds: ids)) ?? []
+        var likeCount: [String: Int] = [:]
+        var liked: Set<String> = []
+        let me = session?.userId
+        for row in likeRows {
+            guard let postId = JSONValue.string(row["post_id"]) else { continue }
+            likeCount[postId, default: 0] += 1
+            if JSONValue.string(row["user_id"]) == me { liked.insert(postId) }
+        }
+        var commentsByPost: [String: [Comment]] = [:]
+        for row in commentRows {
+            guard let postId = JSONValue.string(row["post_id"]),
+                  let id = JSONValue.string(row["id"]),
+                  let author = JSONValue.string(row["author_id"]) else { continue }
+            commentsByPost[postId, default: []].append(Comment(
+                id: id,
+                authorId: author == me ? "me" : author,
+                text: JSONValue.string(row["body"]) ?? "",
+                time: SocialFeed.relativeTime(ISO8601Stamp.ms(from: row["created_at"])),
+                replyTo: JSONValue.string(row["reply_to"])
+            ))
+        }
+        var posts = rows.map { row -> FeedPost in
+            var post = row.asFeedPost(liked: liked.contains(row.id), likeCount: likeCount[row.id] ?? 0, comments: commentsByPost[row.id] ?? [])
+            if row.authorId == me { post.authorId = "me" }
+            return PostPhotos.resolved(post, local: store.state.userPosts.first { $0.id == post.id })
+        }
+        posts = ProfileContent.publicPosts(
+            social: posts,
+            authorId: authorId == me ? "me" : authorId,
+            hidden: store.state.hiddenPostIds,
+            blocked: store.state.blockedAuthorIds
+        )
+        await hydratePostPhotos(posts)
+        return posts.map { post in
+            socialFeed.first(where: { $0.id == post.id }) ?? post
+        }
+    }
+
+    func loadPublicPrograms(ownerId: String, ownerName: String, isCreator: Bool) async -> [Program] {
+        guard let social else { return Logic.programsForPerson(ownerId, store.state) }
+        let rows = (try? await social.fetchPublicPrograms(ownerId: ownerId)) ?? []
+        let programs = ProfileContent.programs(from: rows, ownerId: ownerId, ownerName: ownerName, priced: isCreator)
+        for program in programs { cachedPrograms[program.id] = program }
+        let sample = Logic.programsForPerson(ownerId, store.state)
+        var seen = Set(programs.map(\.id))
+        return programs + sample.filter { seen.insert($0.id).inserted }
+    }
+
+    func loadPublicStats(userId: String) async -> PublicProfileStats {
+        guard let social else { return .hidden }
+        return (try? await social.fetchPublicStats(userId: userId)) ?? .hidden
+    }
+
+    func program(for id: String) -> Program? {
+        Logic.getProgram(store.state, id) ?? cachedPrograms[id]
     }
 
     func toggleSocialLike(_ postId: String) async {

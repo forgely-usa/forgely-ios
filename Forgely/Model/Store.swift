@@ -80,6 +80,7 @@ final class AppStore {
         next.name = profile.name.trimmingCharacters(in: .whitespaces)
         next.bio = s.profile.bio.trimmingCharacters(in: .whitespaces).isEmpty ? Logic.defaultBio(profile.goal) : s.profile.bio
         next.photosPrivate = s.onboarded ? s.profile.photosPrivate : true
+        next.shareStats = s.onboarded ? s.profile.shareStats : true
         s.prs = s.prs.filter { !$0.id.hasPrefix("seed-") } + Logic.seedPrs(profile.experience)
         if !s.statsSeeded {
             let sample = seed(for: next)

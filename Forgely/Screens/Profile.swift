@@ -53,6 +53,7 @@ struct ProfileView: View {
                     }
                     .buttonStyle(.plain)
                 }
+                AccountSection()
                 StatsSections()
                 CardioHistorySection()
                 SectionHead("Personal records")

@@ -34,6 +34,7 @@ jobs:
         run: |
           brew install xcodegen
           xcodegen generate
+          bash scripts/inject-supabase-config.sh Forgely/Info.plist
 
       - name: Pick an iPhone simulator
         id: sim

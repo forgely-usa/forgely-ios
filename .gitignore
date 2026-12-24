@@ -5,3 +5,6 @@ xcuserdata/
 .DS_Store
 *.ipa
 *.dSYM.zip
+Forgely/Info.plist.local
+.env
+.env.*

@@ -1,0 +1,78 @@
+# Forgely Supabase (Backend Phase 1)
+
+This folder holds the database schema for accounts, private training data, and published programs. The iOS app talks to Supabase with the public client key only. Never put the service-role or secret key in the app, Codemagic logs, or this public repo.
+
+## One-time setup (Matt)
+
+### 1. Create the project
+
+1. Open [https://supabase.com/dashboard](https://supabase.com/dashboard) and create a project (any region close to your testers).
+2. Wait until the project is healthy.
+3. Go to **Project Settings → API**. Copy:
+   - **Project URL** → this is `SUPABASE_URL` (looks like `https://xxxx.supabase.co`)
+   - **Publishable key** (`sb_publishable_...`) **or** the legacy **anon public** key → this is `SUPABASE_ANON_KEY`. Either format works. The newer publishable key is not a JWT, so the app sends it only in the `apikey` header.
+
+Do **not** copy the `service_role` or `sb_secret_...` key into the iOS app or Codemagic environment used by the client build.
+
+### 2. Run the migration
+
+1. In the dashboard, open **SQL Editor → New query**.
+2. Paste the full contents of [`migrations/20261224000000_phase1.sql`](migrations/20261224000000_phase1.sql).
+3. Click **Run**. The script is idempotent, so running it again is safe.
+
+You should see tables: `profiles`, `programs`, `workout_logs`, `cardio_logs`, `exercise_orders`, `body_metrics`, `entitlements`.
+
+### 3. Enable Apple, Google, and Email
+
+**Authentication → Providers**
+
+- **Email**: enable. For TestFlight you can leave “Confirm email” on; the app tells the user to check their inbox when confirmation is required.
+- **Apple**: enable. For native Sign in with Apple, add the iOS bundle id `com.forgely.app` as a Client ID (Services ID is only needed for web). Paste the Apple **secret** only if you also support web OAuth; native ID-token sign-in uses the Apple identity token.
+- **Google**: enable. Create an OAuth client in Google Cloud Console (iOS or Web, depending on the Supabase Google provider form). Paste the Client ID and Client Secret into Supabase.
+
+**Authentication → URL configuration**
+
+- Site URL can stay as the default for now.
+- Add this Redirect URL exactly:
+
+  `forgely://auth-callback`
+
+### 4. Add keys in Codemagic
+
+In the Codemagic app for `forgely-ios`, open **Environment variables** and add:
+
+| Name | Secret? | Value |
+| --- | --- | --- |
+| `SUPABASE_URL` | no | Project URL from step 1 |
+| `SUPABASE_ANON_KEY` | yes | Publishable key (`sb_publishable_...`) or legacy anon public key from step 1 |
+
+The workflow injects these into `Info.plist` at build time when they are present. If they are missing, the app stays in **local-only** mode and does not crash.
+
+### 5. Sign in with Apple (Apple Developer + Codemagic)
+
+1. [developer.apple.com](https://developer.apple.com/account/resources/identifiers/list) → Identifiers → `com.forgely.app` → enable **Sign in with Apple**.
+2. Recreate or refresh the App Store provisioning profile so it includes the Sign in with Apple entitlement. In Codemagic: **Code signing identities → Fetch profiles**, or let CLI automatic signing recreate the profile after the App ID change.
+3. Rebuild. The Xcode target already has the entitlement and the `forgely://` URL scheme.
+
+Until the profile includes Sign in with Apple, a signed device/TestFlight build can fail at install or at the Apple sign-in sheet. Simulator builds with signing disabled still compile.
+
+### 6. Local Xcode (optional)
+
+To hit your project from a Mac build, set the same two values in `Forgely/Info.plist` **or** as Xcode build settings `SUPABASE_URL` and `SUPABASE_ANON_KEY`. Leave them empty to keep local-only mode.
+
+## What Phase 1 stores
+
+| Table | Who can read | Who can write |
+| --- | --- | --- |
+| `profiles` | the signed-in user | the signed-in user |
+| `programs` | owner, or anyone if `is_public` | owner |
+| `workout_logs`, `cardio_logs`, `exercise_orders`, `body_metrics` | owner | owner |
+| `entitlements` | owner (read) | nobody from the app (Phase 2 server writes) |
+
+A trigger on `auth.users` inserts a `profiles` row at sign-up. The app also upserts the profile on first sync.
+
+Account deletion calls `public.delete_own_account()`, which deletes `auth.users` for `auth.uid()` and cascades.
+
+## Phase 2
+
+`entitlements` is the plug-in point for StoreKit 2 and Stripe Connect. Do not grant the iOS anon/authenticated roles insert on that table; verify receipts on a server with the service role.

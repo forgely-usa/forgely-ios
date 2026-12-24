@@ -32,6 +32,21 @@
 		EFAC04516CCA889EF34D65A3 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4BB764949754282636722FE /* Models.swift */; };
 		F2BF55F17E58B331610B3F02 /* DemoScene.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE9A265DBA0C695EE7851954 /* DemoScene.swift */; };
 		FF21FB57E7962378CF494BC1 /* BodyStats.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A9FE79460E6B122AE74FF90 /* BodyStats.swift */; };
+		A1B2C3D4E5F60718293A4B01 /* AccessGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B11 /* AccessGate.swift */; };
+		A1B2C3D4E5F60718293A4B02 /* AccountSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B12 /* AccountSession.swift */; };
+		A1B2C3D4E5F60718293A4B03 /* CloudSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B13 /* CloudSync.swift */; };
+		A1B2C3D4E5F60718293A4B04 /* CloudSyncEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B14 /* CloudSyncEngine.swift */; };
+		A1B2C3D4E5F60718293A4B05 /* HTTPTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B15 /* HTTPTransport.swift */; };
+		A1B2C3D4E5F60718293A4B06 /* SessionStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B16 /* SessionStorage.swift */; };
+		A1B2C3D4E5F60718293A4B07 /* SHA256Portable.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B17 /* SHA256Portable.swift */; };
+		A1B2C3D4E5F60718293A4B08 /* SupabaseAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B18 /* SupabaseAuth.swift */; };
+		A1B2C3D4E5F60718293A4B09 /* SupabaseConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B19 /* SupabaseConfig.swift */; };
+		A1B2C3D4E5F60718293A4B0A /* SupabaseREST.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B1A /* SupabaseREST.swift */; };
+		A1B2C3D4E5F60718293A4B0B /* Account.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B1B /* Account.swift */; };
+		A1B2C3D4E5F60718293A4B0C /* BackendTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B1C /* BackendTests.swift */; };
+		B1C2D3E4F5061728394A5B01 /* Cardio.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C2D3E4F5061728394A5B11 /* Cardio.swift */; };
+		B1C2D3E4F5061728394A5B02 /* ExerciseLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C2D3E4F5061728394A5B12 /* ExerciseLibrary.swift */; };
+		B1C2D3E4F5061728394A5B03 /* DailyReminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C2D3E4F5061728394A5B13 /* DailyReminders.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -73,6 +88,22 @@
 		ED43B00E18F9411744B68BED /* Studio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Studio.swift; sourceTree = "<group>"; };
 		F35F6EF985531964A5944DC0 /* ForgelyApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgelyApp.swift; sourceTree = "<group>"; };
 		FEF3E6B99AC795DB529002E9 /* Meals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Meals.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B11 /* AccessGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessGate.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B12 /* AccountSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountSession.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B13 /* CloudSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudSync.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B14 /* CloudSyncEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudSyncEngine.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B15 /* HTTPTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTTPTransport.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B16 /* SessionStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStorage.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B17 /* SHA256Portable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SHA256Portable.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B18 /* SupabaseAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseAuth.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B19 /* SupabaseConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseConfig.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B1A /* SupabaseREST.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseREST.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B1B /* Account.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Account.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B1C /* BackendTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackendTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B1D /* Forgely.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Forgely.entitlements; sourceTree = "<group>"; };
+		B1C2D3E4F5061728394A5B11 /* Cardio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cardio.swift; sourceTree = "<group>"; };
+		B1C2D3E4F5061728394A5B12 /* ExerciseLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExerciseLibrary.swift; sourceTree = "<group>"; };
+		B1C2D3E4F5061728394A5B13 /* DailyReminders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyReminders.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -97,6 +128,7 @@
 			isa = PBXGroup;
 			children = (
 				5B4EC501CE9BBD1D208C0CF1 /* ForgelyTests.swift */,
+				A1B2C3D4E5F60718293A4B1C /* BackendTests.swift */,
 			);
 			path = ForgelyTests;
 			sourceTree = "<group>";
@@ -106,6 +138,7 @@
 			children = (
 				7585692BF4D29335D3624A2A /* Assets.xcassets */,
 				0C381D13B18D7C84C0AE7A39 /* Info.plist */,
+				A1B2C3D4E5F60718293A4B1D /* Forgely.entitlements */,
 				30779F8EEFB0595019CB34D4 /* App */,
 				BEDBBEF5BCA97B6B3AB8B35F /* Model */,
 				288DC675A66E77B0D9501DB1 /* Resources */,
@@ -137,12 +170,14 @@
 			isa = PBXGroup;
 			children = (
 				D04E6E761A12E1242C8C2C63 /* BodyStatsViews.swift */,
+				B1C2D3E4F5061728394A5B11 /* Cardio.swift */,
 				67DDF0EF9340783343DB1DD6 /* CreatorScreens.swift */,
 				C1684BF9701B515285B9631E /* CreatorSetup.swift */,
 				8A2FE724E8E7AC5E87D7FF58 /* Discover.swift */,
 				4715E251B6EC7321CA6334EC /* Feed.swift */,
 				FEF3E6B99AC795DB529002E9 /* Meals.swift */,
 				C2287550A6F3085917AEE72A /* Onboarding.swift */,
+				A1B2C3D4E5F60718293A4B1B /* Account.swift */,
 				2E0ADBBB4D52D1760B0D7A17 /* Profile.swift */,
 				ED43B00E18F9411744B68BED /* Studio.swift */,
 				C04977C9FB5C1D1CA2E2A234 /* Today.swift */,
@@ -164,12 +199,24 @@
 			isa = PBXGroup;
 			children = (
 				6A9FE79460E6B122AE74FF90 /* BodyStats.swift */,
+				B1C2D3E4F5061728394A5B13 /* DailyReminders.swift */,
+				B1C2D3E4F5061728394A5B12 /* ExerciseLibrary.swift */,
 				B943886DCFF26C7F93ECB616 /* CreatorLogic.swift */,
 				1C4F2AAEE65577793D977422 /* Logic.swift */,
 				B4BB764949754282636722FE /* Models.swift */,
 				B3E7E52FB738B2FE538AB79D /* Persistence.swift */,
 				D37FED4EE4CB4E293F5CB49D /* SampleData.swift */,
 				A17EFCAFA8FCD8C854A68577 /* Store.swift */,
+				A1B2C3D4E5F60718293A4B11 /* AccessGate.swift */,
+				A1B2C3D4E5F60718293A4B12 /* AccountSession.swift */,
+				A1B2C3D4E5F60718293A4B13 /* CloudSync.swift */,
+				A1B2C3D4E5F60718293A4B14 /* CloudSyncEngine.swift */,
+				A1B2C3D4E5F60718293A4B15 /* HTTPTransport.swift */,
+				A1B2C3D4E5F60718293A4B16 /* SessionStorage.swift */,
+				A1B2C3D4E5F60718293A4B17 /* SHA256Portable.swift */,
+				A1B2C3D4E5F60718293A4B18 /* SupabaseAuth.swift */,
+				A1B2C3D4E5F60718293A4B19 /* SupabaseConfig.swift */,
+				A1B2C3D4E5F60718293A4B1A /* SupabaseREST.swift */,
 			);
 			path = Model;
 			sourceTree = "<group>";
@@ -270,6 +317,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B9F1E27689396F7D5E523D5B /* ForgelyTests.swift in Sources */,
+				A1B2C3D4E5F60718293A4B0C /* BackendTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -278,7 +326,10 @@
 			buildActionMask = 2147483647;
 			files = (
 				FF21FB57E7962378CF494BC1 /* BodyStats.swift in Sources */,
+				B1C2D3E4F5061728394A5B03 /* DailyReminders.swift in Sources */,
+				B1C2D3E4F5061728394A5B02 /* ExerciseLibrary.swift in Sources */,
 				C4107991FB7F82DB843AD5F5 /* BodyStatsViews.swift in Sources */,
+				B1C2D3E4F5061728394A5B01 /* Cardio.swift in Sources */,
 				6EE6755475A80B1731C83199 /* Components.swift in Sources */,
 				006FE8B4E8917277DC7964B5 /* CreatorLogic.swift in Sources */,
 				C87913A7AB57A914118F7B07 /* CreatorScreens.swift in Sources */,
@@ -295,6 +346,17 @@
 				A73FBA837D41F6E764077476 /* Profile.swift in Sources */,
 				4B00ADED3069B94C5AE9E7C1 /* SampleData.swift in Sources */,
 				8B1BDC9AFD86068BA3C33ED3 /* Store.swift in Sources */,
+				A1B2C3D4E5F60718293A4B01 /* AccessGate.swift in Sources */,
+				A1B2C3D4E5F60718293A4B02 /* AccountSession.swift in Sources */,
+				A1B2C3D4E5F60718293A4B03 /* CloudSync.swift in Sources */,
+				A1B2C3D4E5F60718293A4B04 /* CloudSyncEngine.swift in Sources */,
+				A1B2C3D4E5F60718293A4B05 /* HTTPTransport.swift in Sources */,
+				A1B2C3D4E5F60718293A4B06 /* SessionStorage.swift in Sources */,
+				A1B2C3D4E5F60718293A4B07 /* SHA256Portable.swift in Sources */,
+				A1B2C3D4E5F60718293A4B08 /* SupabaseAuth.swift in Sources */,
+				A1B2C3D4E5F60718293A4B09 /* SupabaseConfig.swift in Sources */,
+				A1B2C3D4E5F60718293A4B0A /* SupabaseREST.swift in Sources */,
+				A1B2C3D4E5F60718293A4B0B /* Account.swift in Sources */,
 				1C4BFBE25728460E655D90ED /* Studio.swift in Sources */,
 				95AB919888D619F7081D687F /* Theme.swift in Sources */,
 				3286766CF711618F721EEA1C /* Today.swift in Sources */,
@@ -337,6 +399,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Forgely/Forgely.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = "";
@@ -481,6 +544,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Forgely/Forgely.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = "";

@@ -59,6 +59,7 @@ struct ProgramCard: View {
 struct ProgramDetailView: View {
     @Environment(AppStore.self) private var store
     @Environment(Router.self) private var router
+    @Environment(AccountSession.self) private var account
     @Environment(\.theme) private var theme
     var programId: String
 
@@ -93,6 +94,7 @@ struct ProgramDetailView: View {
                     Button("Open today") { router.reset(to: .today) }.buttonStyle(.primaryFull)
                 } else if owned {
                     Button(state.activeProgramId != nil ? "Switch to this program" : "Start program") {
+                        guard account.allow(.startProgram) else { return }
                         store.startProgram(program.id, price: program.price, weeks: program.weeks)
                         store.notify("\(program.title) is on Today.")
                         router.reset(to: .today)
@@ -162,6 +164,7 @@ struct ProgramDetailView: View {
 struct CheckoutView: View {
     @Environment(AppStore.self) private var store
     @Environment(Router.self) private var router
+    @Environment(AccountSession.self) private var account
     @Environment(\.theme) private var theme
     var programId: String
     var body: some View {
@@ -175,6 +178,7 @@ struct CheckoutView: View {
                 }
                 .card()
                 Button("Confirm · \(Logic.usd(program.price))") {
+                    guard account.allow(.startProgram) else { return }
                     store.startProgram(program.id, price: program.price, weeks: program.weeks, purchase: true)
                     store.notify("Unlocked. \(program.title) is on Today.")
                     router.reset(to: .today)

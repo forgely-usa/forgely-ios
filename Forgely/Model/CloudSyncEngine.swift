@@ -1,0 +1,167 @@
+import Foundation
+
+/// Pulls and pushes AppState through PostgREST. Failures stay in a durable queue.
+final class CloudSyncEngine: @unchecked Sendable {
+    let rest: SupabaseRESTClient
+    var queueURL: URL
+    private(set) var queue: [SyncOp] = []
+
+    init(rest: SupabaseRESTClient, queueURL: URL) {
+        self.rest = rest
+        self.queueURL = queueURL
+        self.queue = Self.loadQueue(queueURL)
+    }
+
+    func pull(userId: String) async throws -> CloudSnapshot {
+        async let profiles = rest.select(table: "profiles", query: ["id": "eq.\(userId)"])
+        async let programs = rest.select(table: "programs", query: ["owner_id": "eq.\(userId)"])
+        async let logs = rest.select(table: "workout_logs", query: ["user_id": "eq.\(userId)"])
+        async let cardio = rest.select(table: "cardio_logs", query: ["user_id": "eq.\(userId)"])
+        async let orders = rest.select(table: "exercise_orders", query: ["user_id": "eq.\(userId)"])
+        async let metrics = rest.select(table: "body_metrics", query: ["user_id": "eq.\(userId)"])
+        let profileRows = try await profiles
+        var extraJSON: Data?
+        if let extra = profileRows.first?["extra"], JSONSerialization.isValidJSONObject(extra) {
+            extraJSON = try? JSONSerialization.data(withJSONObject: extra)
+        }
+        return CloudSnapshot(
+            profile: profileRows.first.map(ProfileRow.parse),
+            programs: try await programs.compactMap(ProgramRow.parse),
+            workoutLogs: try await logs.compactMap(WorkoutLogRow.parse),
+            cardioLogs: try await cardio.compactMap(CardioLogRow.parse),
+            exerciseOrders: try await orders.compactMap(ExerciseOrderRow.parse),
+            bodyMetrics: try await metrics.compactMap(BodyMetricRow.parse),
+            profileExtraJSON: extraJSON
+        )
+    }
+
+    func push(state: AppState, userId: String) async throws {
+        let snap = CloudSync.snapshot(from: state, userId: userId)
+        var profileJSON = snap.profile?.json(userId: userId) ?? ["id": userId]
+        profileJSON["extra"] = ProfileRow.extraObject(from: state)
+        try await rest.upsert(table: "profiles", rows: [profileJSON], onConflict: "id")
+        try await rest.upsert(table: "programs", rows: snap.programs.map { $0.json() }, onConflict: "id")
+        try await rest.upsert(table: "workout_logs", rows: snap.workoutLogs.map { $0.json() }, onConflict: "user_id,session_key")
+        try await rest.upsert(table: "cardio_logs", rows: snap.cardioLogs.map { $0.json() }, onConflict: "id")
+        try await rest.upsert(table: "exercise_orders", rows: snap.exerciseOrders.map { $0.json() }, onConflict: "user_id,program_id,slot")
+        try await rest.upsert(table: "body_metrics", rows: snap.bodyMetrics.map { $0.json() }, onConflict: "id")
+        for tomb in state.syncTombstones {
+            try await apply(tomb: tomb, userId: userId)
+        }
+    }
+
+    func enqueueFailure(state: AppState, userId: String) {
+        let snap = CloudSync.snapshot(from: state, userId: userId)
+        if let profile = snap.profile, let data = try? JSONSerialization.data(withJSONObject: profile.json(userId: userId)) {
+            queue.removeAll { $0.table == "profiles" && $0.recordId == userId }
+            queue.append(SyncOp(kind: .upsert, table: "profiles", recordId: userId, payload: data, updatedAt: profile.updatedAt))
+        }
+        persistQueue()
+    }
+
+    func flushQueue() async throws {
+        guard !queue.isEmpty else { return }
+        var remaining: [SyncOp] = []
+        for op in queue {
+            do {
+                if op.kind == .upsert, let object = try JSONSerialization.jsonObject(with: op.payload) as? [String: Any] {
+                    try await rest.upsert(table: op.table, rows: [object], onConflict: conflictKey(op.table))
+                }
+            } catch {
+                remaining.append(op)
+            }
+        }
+        queue = remaining
+        persistQueue()
+        if !remaining.isEmpty { throw RESTError.network }
+    }
+
+    static func applyExtra(_ extra: [String: Any]?, to state: inout AppState) {
+        guard let extra else { return }
+        let decoder = JSONDecoder()
+        func decode<T: Decodable>(_ key: String, as type: T.Type) -> T? {
+            guard let object = extra[key] else { return nil }
+            guard JSONSerialization.isValidJSONObject(object),
+                  let data = try? JSONSerialization.data(withJSONObject: object) else { return nil }
+            return try? decoder.decode(T.self, from: data)
+        }
+        if let owned = extra["ownedIds"] as? [String] { state.ownedIds = mergeIds(state.ownedIds, owned) }
+        if let joined = extra["joinedProgramIds"] as? [String] { state.joinedProgramIds = mergeIds(state.joinedProgramIds, joined) }
+        if let meals: [String: MealMark] = decode("meals", as: [String: MealMark].self) {
+            state.meals.merge(meals) { local, _ in local }
+        }
+        if let servings = extra["servings"] as? [String: Int] { state.servings.merge(servings) { local, _ in local } }
+        if let checked = extra["groceryChecked"] as? [String: Bool] { state.groceryChecked.merge(checked) { local, _ in local } }
+        if let removed = extra["groceryRemoved"] as? [String] { state.groceryRemoved = mergeIds(state.groceryRemoved, removed) }
+        if let added: [AddedGrocery] = decode("groceryAdded", as: [AddedGrocery].self) {
+            let ids = Set(state.groceryAdded.map(\.id))
+            state.groceryAdded.append(contentsOf: added.filter { !ids.contains($0.id) })
+        }
+        if let kudos = extra["kudos"] as? [String: Bool] { state.kudos.merge(kudos) { _, cloud in cloud } }
+        if let comments: [String: [Comment]] = decode("extraComments", as: [String: [Comment]].self) {
+            state.extraComments.merge(comments) { local, _ in local }
+        }
+        if let hidden = extra["hiddenPostIds"] as? [String] { state.hiddenPostIds = mergeIds(state.hiddenPostIds, hidden) }
+        if let hiddenPrograms = extra["hiddenProgramIds"] as? [String] { state.hiddenProgramIds = mergeIds(state.hiddenProgramIds, hiddenPrograms) }
+        if let reported = extra["reportedProgramIds"] as? [String] { state.reportedProgramIds = mergeIds(state.reportedProgramIds, reported) }
+        if let blocked = extra["blockedAuthorIds"] as? [String] { state.blockedAuthorIds = mergeIds(state.blockedAuthorIds, blocked) }
+        if let posts: [FeedPost] = decode("userPosts", as: [FeedPost].self) {
+            let ids = Set(state.userPosts.map(\.id))
+            state.userPosts.append(contentsOf: posts.filter { !ids.contains($0.id) })
+        }
+        if let notifs: Notifs = decode("notifs", as: Notifs.self) { state.notifs = notifs }
+        if let payout = extra["payoutConnected"] as? Bool { state.payoutConnected = payout }
+        if let creator: CreatorProfile = decode("creator", as: CreatorProfile.self) { state.creator = creator }
+        if let seeded = extra["creatorSeeded"] as? Bool { state.creatorSeeded = seeded || state.creatorSeeded }
+        if let stats = extra["statsSeeded"] as? Bool { state.statsSeeded = stats || state.statsSeeded }
+        if let allergies = extra["allergies"] as? [String] { state.profile.allergies = allergies }
+        if let role = (extra["role"] as? String).flatMap(Role.init(rawValue:)) { state.profile.role = role }
+        if let body = extra["bodyStatsSet"] as? Bool { state.profile.bodyStatsSet = body || state.profile.bodyStatsSet }
+        AppState.reconcileIdentity(&state.profile, &state.creator)
+    }
+
+    private func apply(tomb: SyncTombstone, userId: String) async throws {
+        switch tomb.table {
+        case "cardio_logs":
+            try await rest.delete(table: "cardio_logs", query: ["id": "eq.\(tomb.recordId)", "user_id": "eq.\(userId)"])
+        case "workout_logs":
+            try await rest.delete(table: "workout_logs", query: ["session_key": "eq.\(tomb.recordId)", "user_id": "eq.\(userId)"])
+        case "body_metrics":
+            try await rest.delete(table: "body_metrics", query: ["id": "eq.\(tomb.recordId)", "user_id": "eq.\(userId)"])
+        case "programs":
+            try await rest.delete(table: "programs", query: ["id": "eq.\(tomb.recordId)", "owner_id": "eq.\(userId)"])
+        default:
+            break
+        }
+    }
+
+    private func conflictKey(_ table: String) -> String {
+        switch table {
+        case "workout_logs": return "user_id,session_key"
+        case "exercise_orders": return "user_id,program_id,slot"
+        default: return "id"
+        }
+    }
+
+    private func persistQueue() {
+        try? FileManager.default.createDirectory(at: queueURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let data = try? JSONEncoder().encode(queue) {
+            try? data.write(to: queueURL, options: .atomic)
+        }
+    }
+
+    private static func loadQueue(_ url: URL) -> [SyncOp] {
+        guard let data = try? Data(contentsOf: url) else { return [] }
+        return (try? JSONDecoder().decode([SyncOp].self, from: data)) ?? []
+    }
+
+    private static func mergeIds(_ local: [String], _ cloud: [String]) -> [String] {
+        var seen = Set(local)
+        var next = local
+        for id in cloud where !seen.contains(id) {
+            next.append(id)
+            seen.insert(id)
+        }
+        return next
+    }
+}

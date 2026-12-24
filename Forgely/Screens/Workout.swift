@@ -95,7 +95,7 @@ struct WorkoutView: View {
         return "Finish the earlier session first. This one stays a preview until then."
     }
 
-    private func lockedPreview(_ day: TrainingDay, note: String) -> some View {
+    @ViewBuilder private func lockedPreview(_ day: TrainingDay, note: String) -> some View {
         let rest = note == Logic.restDayTrainingNote
         Screen {
             Kicker("Preview")

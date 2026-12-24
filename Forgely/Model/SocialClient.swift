@@ -197,7 +197,22 @@ final class SocialClient: @unchecked Sendable {
     }
 
     func follow(followerId: String, followingId: String) async throws {
-        try await rest.insert(table: "follows", rows: [["follower_id": SocialID.normalize(followerId), "following_id": SocialID.normalize(followingId)]])
+        let follower = SocialID.normalize(followerId)
+        let following = SocialID.normalize(followingId)
+        try await ensureOwnProfile(userId: follower)
+        do {
+            try await insertFollow(followerId: follower, followingId: following)
+        } catch {
+            if Self.isDuplicateFollow(error) { return }
+            guard Self.isMissingProfileFK(error) else { throw error }
+            try await ensureOwnProfile(userId: follower)
+            do {
+                try await insertFollow(followerId: follower, followingId: following)
+            } catch {
+                if Self.isDuplicateFollow(error) { return }
+                throw error
+            }
+        }
     }
 
     func unfollow(followerId: String, followingId: String) async throws {
@@ -207,8 +222,40 @@ final class SocialClient: @unchecked Sendable {
         ])
     }
 
+    /// Creates `public.profiles` for the signed-in user when the sign-up trigger
+    /// or the first cloud sync has not landed yet. Follows, likes, and comments
+    /// all foreign-key to that row.
+    func ensureOwnProfile(userId: String) async throws {
+        do {
+            _ = try await rest.rpc("ensure_own_profile", args: [:])
+            return
+        } catch {
+            // Older projects may not have the RPC yet. Fall through to upsert.
+        }
+        try await ensureProfile(userId: userId)
+    }
+
     func ensureProfile(userId: String) async throws {
         try await rest.upsert(table: "profiles", rows: [["id": SocialID.normalize(userId)]], onConflict: "id")
+    }
+
+    static func isDuplicateFollow(_ error: Error) -> Bool {
+        let text = ((error as? LocalizedError)?.errorDescription ?? error.localizedDescription).lowercased()
+        return text.contains("duplicate") || text.contains("23505") || text.contains("already exists")
+    }
+
+    static func isMissingProfileFK(_ error: Error) -> Bool {
+        let text = ((error as? LocalizedError)?.errorDescription ?? error.localizedDescription).lowercased()
+        return text.contains("foreign key") || text.contains("23503") || text.contains("follows_follower_id_fkey") || text.contains("is not present in table")
+    }
+
+    private func insertFollow(followerId: String, followingId: String) async throws {
+        do {
+            _ = try await rest.rpc("follow_user", args: ["target": followingId])
+        } catch {
+            if Self.isDuplicateFollow(error) { return }
+            try await rest.insert(table: "follows", rows: [["follower_id": followerId, "following_id": followingId]])
+        }
     }
 
     func publishPost(id: String, authorId: String, body: String, tag: String?, programId: String?, imagePath: String? = nil, stats: [StatPair]? = nil) async throws {
@@ -328,7 +375,8 @@ final class SocialClient: @unchecked Sendable {
     }
 
     func like(postId: String, userId: String) async throws {
-        try await rest.insert(table: "post_likes", rows: [["post_id": postId, "user_id": userId]])
+        try await ensureOwnProfile(userId: userId)
+        try await rest.insert(table: "post_likes", rows: [["post_id": postId, "user_id": SocialID.normalize(userId)]])
     }
 
     func unlike(postId: String, userId: String) async throws {
@@ -342,10 +390,11 @@ final class SocialClient: @unchecked Sendable {
     }
 
     func addComment(id: String, postId: String, authorId: String, body: String, replyTo: String?) async throws {
+        try await ensureOwnProfile(userId: authorId)
         var row: [String: Any] = [
             "id": id,
             "post_id": postId,
-            "author_id": authorId,
+            "author_id": SocialID.normalize(authorId),
             "body": body
         ]
         if let replyTo { row["reply_to"] = replyTo }

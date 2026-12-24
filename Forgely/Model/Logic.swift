@@ -786,7 +786,37 @@ enum Logic {
 
     // MARK: Feed
 
-    static func allComments(_ post: FeedPost, _ state: AppState) -> [Comment] { post.comments + (state.extraComments[post.id] ?? []) }
+    /// Comments shown on a post: the copy stored on the post, plus local extras
+    /// that have not landed on that copy yet. Optimistic social comments used to
+    /// keep a different id than the Supabase row, so a naive concatenate doubled
+    /// every submitted comment after refresh.
+    static func allComments(_ post: FeedPost, _ state: AppState) -> [Comment] {
+        post.comments + leftoverExtraComments(posted: post.comments, extras: state.extraComments[post.id] ?? [])
+    }
+
+    /// Local extras that are not already represented on the post. Matching is
+    /// by id first, then 1:1 by author/text/reply for older optimistic copies
+    /// whose ids never matched the server row.
+    static func leftoverExtraComments(posted: [Comment], extras: [Comment]) -> [Comment] {
+        var unmatched = posted
+        var leftover: [Comment] = []
+        for extra in extras {
+            if let index = unmatched.firstIndex(where: { commentsRepresentSame($0, extra) }) {
+                unmatched.remove(at: index)
+            } else {
+                leftover.append(extra)
+            }
+        }
+        return leftover
+    }
+
+    static func commentsRepresentSame(_ posted: Comment, _ extra: Comment) -> Bool {
+        if posted.id == extra.id { return true }
+        return extra.authorId == "me"
+            && posted.authorId == "me"
+            && posted.text == extra.text
+            && posted.replyTo == extra.replyTo
+    }
 
     static func feedFor(_ state: AppState, _ programId: String) -> [FeedPost] {
         let draft = draftById(state, programId)

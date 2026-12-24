@@ -21,6 +21,8 @@ final class AccountSession {
     var ownFollowingCount = 0
     var cachedPrograms: [String: Program] = [:]
     @ObservationIgnored private var publishedPostIds: Set<String> = []
+    @ObservationIgnored private var commentSubmitInFlight = false
+    @ObservationIgnored private let commentSubmitLock = NSLock()
 
     @ObservationIgnored let store: AppStore
     @ObservationIgnored let config: SupabaseConfig?
@@ -33,6 +35,8 @@ final class AccountSession {
     @ObservationIgnored private var debounceTask: Task<Void, Never>?
     @ObservationIgnored private var syncInFlight = false
     @ObservationIgnored private var syncQueued = false
+    @ObservationIgnored private var foregroundSyncInFlight = false
+    @ObservationIgnored private var lastForegroundKickoff: Date?
     @ObservationIgnored private let lastUserURL: URL
     @ObservationIgnored var demoMode = false
 
@@ -202,7 +206,23 @@ final class AccountSession {
     }
 
     func onForeground() {
-        Task { await runSync(pushFirst: true) }
+        Task { await syncOnForeground() }
+    }
+
+    /// Non-blocking open/foreground sync. Rapid `scenePhase` toggles share one
+    /// in-flight run so we do not stampede or cancel the request already going.
+    func syncOnForeground() async {
+        guard backendConfigured, session != nil else { return }
+        if foregroundSyncInFlight { return }
+        if let last = lastForegroundKickoff, Date().timeIntervalSince(last) < 1.5 { return }
+        foregroundSyncInFlight = true
+        lastForegroundKickoff = Date()
+        defer { foregroundSyncInFlight = false }
+        if let userId = session?.userId {
+            try? await social?.ensureOwnProfile(userId: userId)
+        }
+        await runSync(pushFirst: true)
+        await refreshSocialGraph()
     }
 
     func finishSignIn(_ session: AuthSession) async {
@@ -440,6 +460,7 @@ final class AccountSession {
             showAuthSheet = backendConfigured
             return
         }
+        socialError = nil
         let wasFollowing = store.state.followingIds.contains(where: { SocialID.matches($0, target) })
         var next = store.state
         if wasFollowing {
@@ -449,14 +470,11 @@ final class AccountSession {
         }
         store.state = next
         ownFollowingCount = max(0, ownFollowingCount + (wasFollowing ? -1 : 1))
-        if var author = socialAuthors[userId] {
-            author.isFollowing = !wasFollowing
-            author.followerCount = max(0, author.followerCount + (wasFollowing ? -1 : 1))
-            socialAuthors[userId] = author
-        }
+        updateAuthorFollowState(userId: userId, target: target, following: !wasFollowing, followerDelta: wasFollowing ? -1 : 1)
         followWrites += 1
         defer { followWrites = max(0, followWrites - 1) }
         do {
+            try? await social.ensureOwnProfile(userId: me)
             if wasFollowing {
                 try await social.unfollow(followerId: me, followingId: target)
             } else {
@@ -472,13 +490,41 @@ final class AccountSession {
             }
             store.state = reverted
             ownFollowingCount = max(0, ownFollowingCount + (wasFollowing ? 1 : -1))
-            if var author = socialAuthors[userId] {
-                author.isFollowing = wasFollowing
-                author.followerCount = max(0, author.followerCount + (wasFollowing ? 1 : -1))
-                socialAuthors[userId] = author
-            }
-            socialError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            updateAuthorFollowState(userId: userId, target: target, following: wasFollowing, followerDelta: wasFollowing ? 1 : -1)
+            socialError = Self.followFailureMessage(error, unfollowing: wasFollowing)
         }
+    }
+
+    private func updateAuthorFollowState(userId: String, target: String, following: Bool, followerDelta: Int) {
+        let keys = Set([userId, target, SocialID.normalize(userId)])
+        for key in keys {
+            guard var author = socialAuthors[key] else { continue }
+            author.isFollowing = following
+            author.followerCount = max(0, author.followerCount + followerDelta)
+            socialAuthors[key] = author
+        }
+    }
+
+    private func beginCommentSubmit() -> Bool {
+        commentSubmitLock.lock()
+        defer { commentSubmitLock.unlock() }
+        if commentSubmitInFlight { return false }
+        commentSubmitInFlight = true
+        return true
+    }
+
+    private func endCommentSubmit() {
+        commentSubmitLock.lock()
+        commentSubmitInFlight = false
+        commentSubmitLock.unlock()
+    }
+
+    static func followFailureMessage(_ error: Error, unfollowing: Bool) -> String {
+        let detail = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        if detail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return "Could not \(unfollowing ? "unfollow" : "follow") this lifter."
+        }
+        return "Could not \(unfollowing ? "unfollow" : "follow") this lifter. \(detail)"
     }
 
     /// Pull live follower / following totals for the signed-in account.
@@ -577,7 +623,8 @@ final class AccountSession {
             )
             var next = store.state
             for id in liked { next.kudos[id] = true }
-            if next.kudos != store.state.kudos { store.applyRemote(next) }
+            pruneUploadedExtraComments(from: &next)
+            if next != store.state { store.applyRemote(next) }
             await hydratePostPhotos(socialFeed)
             socialError = nil
         } catch {
@@ -763,14 +810,31 @@ final class AccountSession {
     }
 
     func addSocialComment(postId: String, text: String, replyTo: String?) async {
-        store.addComment(postId, text, replyTo: replyTo)
+        let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !body.isEmpty else { return }
+        guard beginCommentSubmit() else { return }
+        defer { endCommentSubmit() }
+        guard let comment = store.addComment(postId, body, replyTo: replyTo) else { return }
         guard let social, let userId = session?.userId else { return }
-        let id = Logic.uid("c")
         do {
-            try await social.addComment(id: id, postId: postId, authorId: userId, body: text, replyTo: replyTo)
+            try await social.addComment(id: comment.id, postId: postId, authorId: userId, body: comment.text, replyTo: replyTo)
             await refreshSocialFeed()
         } catch {
             socialError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    /// Drop optimistic extras that the social feed now holds, including older
+    /// copies whose local id never matched the inserted row.
+    private func pruneUploadedExtraComments(from state: inout AppState) {
+        for post in socialFeed {
+            guard let extras = state.extraComments[post.id], !extras.isEmpty else { continue }
+            let leftover = Logic.leftoverExtraComments(posted: post.comments, extras: extras)
+            if leftover.isEmpty {
+                state.extraComments[post.id] = nil
+            } else if leftover.count != extras.count {
+                state.extraComments[post.id] = leftover
+            }
         }
     }
 

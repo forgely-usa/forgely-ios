@@ -158,8 +158,14 @@ struct PublicLifterView: View {
     @State private var tab: ProfileTab = .posts
 
     var body: some View {
-        let live = account.socialAuthors[userId] ?? profile
+        let live = account.socialAuthors[userId] ?? account.socialAuthors[SocialID.normalize(userId)] ?? profile
         Screen {
+            if let error = account.socialError {
+                Text(error)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(Color(hex: 0xff8a7a))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             if let live {
                 VStack(spacing: 8) {
                     AvatarView(name: live.shownName, hue: 28, size: 80)

@@ -9,6 +9,7 @@ import UserNotifications
 struct TodayView: View {
     @Environment(AppStore.self) private var store
     @Environment(Router.self) private var router
+    @Environment(AccountSession.self) private var account
     @Environment(\.theme) private var theme
 
     private func greeting() -> String {
@@ -22,17 +23,7 @@ struct TodayView: View {
             HStack {
                 Wordmark()
                 Spacer()
-                Button { router.push(.notifications) } label: {
-                    Image(systemName: "bell").font(.system(size: 18, weight: .semibold)).foregroundStyle(theme.ink)
-                        .frame(width: 42, height: 42).background(Circle().fill(theme.card))
-                        .overlay(alignment: .topTrailing) {
-                            if state.notifs.plan || state.notifs.social || state.notifs.updates || state.notifs.grocery {
-                                Circle().fill(theme.accent).frame(width: 9, height: 9).offset(x: -6, y: 6)
-                            }
-                        }
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Notifications")
+                NotificationBellButton()
             }
             if let program = Logic.getProgram(state, state.activeProgramId) {
                 content(program, state)
@@ -44,6 +35,9 @@ struct TodayView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .onAppear { store.reconcileProgress() }
+        .task {
+            if account.isSignedIn { await account.refreshNotifications() }
+        }
     }
 
     @ViewBuilder private func content(_ program: Program, _ state: AppState) -> some View {

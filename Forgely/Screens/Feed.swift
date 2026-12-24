@@ -40,18 +40,22 @@ struct FeedView: View {
             }
         }
         .task {
-            if account.isSignedIn { await account.refreshSocialGraph() }
+            if account.isSignedIn {
+                await account.refreshSocialGraph()
+                await account.refreshNotifications()
+            }
         }
     }
 
     @ViewBuilder private func feedContent(_ state: AppState) -> some View {
         Group {
-            HStack {
+            HStack(alignment: .center, spacing: 10) {
                 VStack(alignment: .leading, spacing: 6) {
                     Kicker(account.isSignedIn && account.backendConfigured ? "Following" : "Program feed")
                     Headline("Feed")
                 }
                 Spacer()
+                NotificationBellButton()
                 if account.isSignedIn || state.activeProgramId != nil { Button("Post") { composing = true }.buttonStyle(.primarySmall) }
             }
             FindLiftersButton()
@@ -305,12 +309,13 @@ struct PostDetailView: View {
     var postId: String
     @State private var text = ""
     @State private var replyTo: Comment?
+    @State private var loadingRemote = false
     @State private var sending = false
 
     var body: some View {
         let state = store.state
         Screen {
-            if let post = account.socialFeed.first(where: { $0.id == postId }) ?? Logic.findPost(state, postId).map({ PostPhotos.resolved($0, local: $0) }) {
+            if let post = resolvedPost(state) {
                 PostCard(post: post)
                 SectionHead("Comments")
                 let comments = Logic.allComments(post, state).filter { !state.blockedAuthorIds.contains($0.authorId) }
@@ -348,12 +353,25 @@ struct PostDetailView: View {
                     .buttonStyle(.primarySmall)
                     .disabled(sending || text.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
+            } else if loadingRemote {
+                Fine("Loading post…")
             } else {
                 EmptyStateView(title: "Post not found", message: "It may have been hidden.")
             }
         }
         .navigationTitle("Post")
         .navigationBarTitleDisplayMode(.inline)
+        .task {
+            if resolvedPost(store.state) == nil {
+                loadingRemote = true
+                await account.ensurePostLoaded(postId)
+                loadingRemote = false
+            }
+        }
+    }
+
+    private func resolvedPost(_ state: AppState) -> FeedPost? {
+        account.socialFeed.first(where: { $0.id == postId }) ?? Logic.findPost(state, postId).map({ PostPhotos.resolved($0, local: $0) })
     }
 }
 

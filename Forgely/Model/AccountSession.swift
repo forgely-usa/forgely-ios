@@ -19,6 +19,9 @@ final class AccountSession {
     /// Live counts for the signed-in user, refreshed from `public.follows`.
     var ownFollowerCount = 0
     var ownFollowingCount = 0
+    var notifications: [AppNotification] = []
+    var notificationsReady = false
+    var unreadNotificationCount: Int { NotificationInbox.unreadCount(notifications) }
     var cachedPrograms: [String: Program] = [:]
     @ObservationIgnored private var publishedPostIds: Set<String> = []
     @ObservationIgnored private var commentSubmitInFlight = false
@@ -177,6 +180,8 @@ final class AccountSession {
         socialReady = false
         ownFollowerCount = 0
         ownFollowingCount = 0
+        notifications = []
+        notificationsReady = false
         usernameStatus = .idle
     }
 
@@ -186,6 +191,8 @@ final class AccountSession {
             try await auth.deleteAccount()
             session = nil
             status = backendConfigured ? .signedOut : .localOnly
+            notifications = []
+            notificationsReady = false
             store.notify("Account deleted.")
         } catch {
             lastError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
@@ -223,6 +230,7 @@ final class AccountSession {
         }
         await runSync(pushFirst: true)
         await refreshSocialGraph()
+        await refreshNotifications()
     }
 
     func finishSignIn(_ session: AuthSession) async {
@@ -546,6 +554,8 @@ final class AccountSession {
     func refreshSocialGraph() async {
         guard let social, let userId = session?.userId else {
             socialReady = false
+            notifications = []
+            notificationsReady = false
             return
         }
         do {
@@ -558,10 +568,95 @@ final class AccountSession {
             }
             await refreshSocialFeed()
             await refreshOwnFollowCounts()
+            await refreshNotifications()
             socialReady = true
         } catch {
             socialError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             socialReady = true
+            await refreshNotifications()
+        }
+    }
+
+    /// Load the signed-in user's inbox. Missing schema or offline stays quiet.
+    func refreshNotifications() async {
+        guard let social, let userId = session?.userId else {
+            notifications = []
+            notificationsReady = backendConfigured ? false : true
+            return
+        }
+        do {
+            let rows = try await social.fetchNotifications(recipientId: userId)
+            notifications = rows
+            for item in rows where socialAuthors[item.actorId] == nil && !item.actorHandle.isEmpty {
+                socialAuthors[item.actorId] = PublicProfile(
+                    id: item.actorId,
+                    handle: item.actorHandle,
+                    displayName: item.actorDisplayName,
+                    bio: "",
+                    isCreator: false
+                )
+            }
+            notificationsReady = true
+        } catch {
+            // Keep the last inbox. Empty + ready still shows the empty state.
+            notificationsReady = true
+        }
+    }
+
+    func markNotificationRead(_ id: String) async {
+        notifications = NotificationInbox.markingRead(notifications, id: id)
+        guard let social, let userId = session?.userId else { return }
+        try? await social.markNotificationRead(id: id, recipientId: userId)
+    }
+
+    func markAllNotificationsRead() async {
+        notifications = NotificationInbox.markingAllRead(notifications)
+        guard let social, let userId = session?.userId else { return }
+        try? await social.markAllNotificationsRead(recipientId: userId)
+    }
+
+    /// Fetch a post that is not already on Feed so a notification tap can open it.
+    func ensurePostLoaded(_ postId: String) async {
+        if socialFeed.contains(where: { $0.id == postId }) { return }
+        if store.state.userPosts.contains(where: { $0.id == postId }) { return }
+        guard let social else { return }
+        do {
+            guard let row = try await social.fetchPost(id: postId) else { return }
+            let likeRows = (try? await social.likes(postIds: [postId])) ?? []
+            let commentRows = (try? await social.comments(postIds: [postId])) ?? []
+            var likeCount = 0
+            var liked = false
+            let me = session?.userId
+            for like in likeRows {
+                guard JSONValue.string(like["post_id"]) == postId else { continue }
+                likeCount += 1
+                if let me, SocialID.matches(JSONValue.string(like["user_id"]) ?? "", me) { liked = true }
+            }
+            var comments: [Comment] = []
+            var authorIds: Set<String> = [row.authorId]
+            for commentRow in commentRows {
+                guard let id = JSONValue.string(commentRow["id"]),
+                      let author = JSONValue.string(commentRow["author_id"]) else { continue }
+                authorIds.insert(author)
+                comments.append(Comment(
+                    id: id,
+                    authorId: (me.map { SocialID.matches(author, $0) } ?? false) ? "me" : SocialID.normalize(author),
+                    text: JSONValue.string(commentRow["body"]) ?? "",
+                    time: SocialFeed.relativeTime(ISO8601Stamp.ms(from: commentRow["created_at"])),
+                    replyTo: JSONValue.string(commentRow["reply_to"])
+                ))
+            }
+            let profiles = (try? await social.publicProfiles(ids: Array(authorIds))) ?? []
+            for profile in profiles { socialAuthors[profile.id] = profile }
+            var post = row.asFeedPost(liked: liked, likeCount: likeCount, comments: comments)
+            if let me, SocialID.matches(row.authorId, me) { post.authorId = "me" }
+            post = PostPhotos.resolved(post, local: store.state.userPosts.first { $0.id == post.id })
+            if !socialFeed.contains(where: { $0.id == post.id }) {
+                socialFeed.insert(post, at: 0)
+            }
+            await hydratePostPhotos([post])
+        } catch {
+            // Post detail shows its empty state if the row cannot be loaded.
         }
     }
 

@@ -93,9 +93,12 @@ struct WorkoutView: View {
     }
 
     private func previewNote(_ program: Program, _ state: AppState) -> String {
-        if !Logic.canLogSession(program, today: Logic.weekdayIndex(), state.profile) { return Logic.restDayTrainingNote }
-        if Logic.nextSession(program, week: week, logs: state.logs, state.profile)?.slot == dayIndex { return Logic.laterSessionNote }
-        return "Finish the earlier session first. This one stays a preview until then."
+        let today = Logic.weekdayIndex()
+        let sessionWeekday = state.profile.weekSchedule.normalized().weekday(forProgramDay: dayIndex)
+        if sessionWeekday == today && !Logic.canLogSession(program, today: today, state.profile) {
+            return Logic.restDayTrainingNote
+        }
+        return Logic.laterSessionNote
     }
 
     @ViewBuilder private func lockedPreview(_ day: TrainingDay, note: String) -> some View {

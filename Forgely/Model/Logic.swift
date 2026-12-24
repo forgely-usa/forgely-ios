@@ -632,13 +632,26 @@ enum Logic {
         return nil
     }
 
-    /// Week that still has an unfinished session, or the last week when the program is done.
+    /// Clamp the stored program week. Calendar rollover advances it on Monday.
     static func currentWeek(_ program: Program, from week: Int, logs: [String: SessionLog], _ profile: Profile) -> Int {
-        var cursor = min(max(1, week), max(1, program.weeks))
-        while cursor < program.weeks && weekIsComplete(program, logs, cursor) {
-            cursor += 1
-        }
-        return cursor
+        _ = (logs, profile)
+        return min(max(1, week), max(1, program.weeks))
+    }
+
+    /// Whole Monday–Sunday weeks from `anchor` to `today`. Negative spans count as zero.
+    static func calendarWeeksElapsed(anchor: String, today: String) -> Int {
+        let start = BodyStats.date(mondayString(containing: BodyStats.date(resolvedAnchor(anchor, today: BodyStats.date(today)))))
+        let end = BodyStats.date(mondayString(containing: BodyStats.date(today)))
+        let days = Calendar(identifier: .gregorian).dateComponents([.day], from: start, to: end).day ?? 0
+        return max(0, days / 7)
+    }
+
+    /// Advance the program week when the real calendar week rolls over on Monday.
+    static func rolledWeek(from week: Int, anchor: String, today: String, maxWeeks: Int) -> (week: Int, anchor: String) {
+        let monday = mondayString(containing: BodyStats.date(today))
+        let elapsed = calendarWeeksElapsed(anchor: anchor, today: today)
+        let nextWeek = min(max(1, maxWeeks), max(1, week) + elapsed)
+        return (nextWeek, monday)
     }
 
     static func orderKey(_ programId: String, _ slot: Int) -> String { "\(programId):\(slot)" }
@@ -716,15 +729,54 @@ enum Logic {
         trainingDay(program, weekday: today, profile)?.exercises.isEmpty == false
     }
 
-    /// A session can be logged when today is a training day, it is the next unfinished session,
-    /// and its scheduled day has arrived. A missed earlier session stays loggable.
-    /// A finished session can be reopened to review it. A later session stays read-only.
-    static func canLog(_ program: Program, today: Int, week: Int, slot: Int, logs: [String: SessionLog], _ profile: Profile, anchor: String = "", on day: String = "") -> Bool {
-        guard canLogSession(program, today: today, profile) else { return false }
-        if logs[sessionKey(program.id, week, slot)]?.completed == true { return true }
-        guard let next = nextSession(program, week: week, logs: logs, profile), next.slot == slot else { return false }
+    /// Today's calendar session, or a later preview / rest-day card. Missed earlier
+    /// weekdays stay on This week and never replace today's slot.
+    enum TodayFocus: Equatable {
+        case rest(preview: UpcomingSession?)
+        case session(UpcomingSession, loggable: Bool)
+        case preview(UpcomingSession)
+        case complete
+    }
+
+    static func calendarSession(_ program: Program, weekday: Int, week: Int, _ profile: Profile) -> UpcomingSession? {
+        guard let slot = trainingSlot(program, weekday: weekday, profile), program.days.indices.contains(slot) else { return nil }
+        return UpcomingSession(weekday: weekday, slot: slot, name: program.days[slot].name, week: week)
+    }
+
+    static func todayFocus(_ program: Program, weekday: Int, week: Int, logs: [String: SessionLog], _ profile: Profile, anchor: String = "", on day: String = "") -> TodayFocus {
         let todayString = day.isEmpty ? BodyStats.todayStr() : day
-        return sessionIsOpen(weekday: next.weekday, anchor: resolvedAnchor(anchor), today: todayString)
+        guard let current = calendarSession(program, weekday: weekday, week: week, profile) else { return .complete }
+        let training = program.days.indices.contains(current.slot) && !program.days[current.slot].exercises.isEmpty
+        if !training {
+            return .rest(preview: nextSession(program, week: week, logs: logs, profile))
+        }
+        if logs[sessionKey(program.id, week, current.slot)]?.completed != true {
+            let loggable = canLog(program, today: weekday, week: week, slot: current.slot, logs: logs, profile, anchor: anchor, on: todayString)
+            return .session(current, loggable: loggable)
+        }
+        if weekday < 6 {
+            for later in (weekday + 1)...6 {
+                guard let upcoming = calendarSession(program, weekday: later, week: week, profile),
+                      program.days.indices.contains(upcoming.slot),
+                      !program.days[upcoming.slot].exercises.isEmpty else { continue }
+                return .preview(upcoming)
+            }
+        }
+        return .complete
+    }
+
+    /// Today's mapped workout is loggable on its calendar day. Earlier weekdays stay
+    /// loggable for catch-up. Future weekdays stay closed. A finished session can be reopened.
+    static func canLog(_ program: Program, today: Int, week: Int, slot: Int, logs: [String: SessionLog], _ profile: Profile, anchor: String = "", on day: String = "") -> Bool {
+        guard program.days.indices.contains(slot), !program.days[slot].exercises.isEmpty else { return false }
+        if logs[sessionKey(program.id, week, slot)]?.completed == true { return true }
+        let sessionWeekday = profile.weekSchedule.normalized().weekday(forProgramDay: slot)
+        let todayString = day.isEmpty ? BodyStats.todayStr() : day
+        guard sessionIsOpen(weekday: sessionWeekday, anchor: resolvedAnchor(anchor, today: BodyStats.date(todayString)), today: todayString) else { return false }
+        if sessionWeekday == today {
+            return canLogSession(program, today: today, profile)
+        }
+        return sessionWeekday < today
     }
 
     static func plannedProtein(_ program: Program, _ profile: Profile, _ dayIndex: Int) -> Int {

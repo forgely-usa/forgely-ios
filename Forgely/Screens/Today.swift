@@ -50,7 +50,7 @@ struct TodayView: View {
         let today = Logic.weekdayIndex()
         let slot = Logic.trainingSlot(program, weekday: today, state.profile) ?? today
         let day = program.days[slot]
-        let next = Logic.nextSession(program, week: state.week, logs: state.logs, state.profile)
+        let focus = Logic.todayFocus(program, weekday: today, week: state.week, logs: state.logs, state.profile, anchor: state.weekAnchor, on: BodyStats.todayStr())
         let progress = Logic.weekProgress(program, state.logs, state.week)
         Text(Logic.formatToday()).font(.system(size: 15)).foregroundStyle(theme.muted)
         Headline("\(greeting()), \(state.profile.name.split(separator: " ").first.map(String.init) ?? "lifter").", size: 30)
@@ -92,7 +92,19 @@ struct TodayView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Program progress, Week \(state.week) of \(program.weeks). Double-tap to edit training week.")
         .accessibilityAddTraits(.isButton)
-        if day.exercises.isEmpty {
+        todayCard(program, state, day: day, focus: focus)
+        if !day.meals.isEmpty {
+            SectionHead("Today’s meals", trailing: "\(Logic.plannedProtein(program, state.profile, slot))g protein planned")
+            MealList(program: program, dayIndex: slot)
+        }
+        if Logic.hasMeals(program) { ShoppingListLink() }
+        CardioTodaySection()
+        dayBurn(program, state)
+    }
+
+    @ViewBuilder private func todayCard(_ program: Program, _ state: AppState, day: TrainingDay, focus: Logic.TodayFocus) -> some View {
+        switch focus {
+        case .rest(let preview):
             VStack(alignment: .leading, spacing: 8) {
                 Kicker("Today")
                 Text("Rest").font(Fonts.display(24)).foregroundStyle(theme.ink)
@@ -104,11 +116,11 @@ struct TodayView: View {
                 }
                 .buttonStyle(.primaryFull)
                 .accessibilityIdentifier("editTrainingWeek")
-                if let next, program.days.indices.contains(next.slot) {
-                    let preview = program.days[next.slot]
-                    let lifts = Logic.orderedExercises(preview, state.exerciseOrder[Logic.orderKey(program.id, next.slot)])
+                if let preview, program.days.indices.contains(preview.slot) {
+                    let nextDay = program.days[preview.slot]
+                    let lifts = Logic.orderedExercises(nextDay, state.exerciseOrder[Logic.orderKey(program.id, preview.slot)])
                     Kicker("Next session")
-                    Text(preview.name).font(.system(size: 20, weight: .semibold)).foregroundStyle(theme.ink)
+                    Text(nextDay.name).font(.system(size: 20, weight: .semibold)).foregroundStyle(theme.ink)
                     Text("Preview only. Sets stay locked until today is a training day.").font(.system(size: 14)).foregroundStyle(theme.muted)
                     ForEach(lifts) { exercise in
                         VStack(alignment: .leading, spacing: 3) {
@@ -121,34 +133,11 @@ struct TodayView: View {
                 }
             }
             .card()
-        } else if let next, program.days.indices.contains(next.slot) {
-            let session = program.days[next.slot]
-            let lifts = Logic.orderedExercises(session, state.exerciseOrder[Logic.orderKey(program.id, next.slot)])
-            let canStart = Logic.canLog(program, today: today, week: state.week, slot: next.slot, logs: state.logs, state.profile, anchor: state.weekAnchor, on: BodyStats.todayStr())
-            VStack(alignment: .leading, spacing: 8) {
-                Kicker(canStart ? "Next session" : "Preview")
-                Text(session.name).font(Fonts.display(24)).foregroundStyle(theme.ink)
-                Text(session.focus).foregroundStyle(theme.muted)
-                Text("\(lifts.count) lifts · about \(session.minutes) min").font(.system(size: 14)).foregroundStyle(theme.faint)
-                ForEach(lifts.prefix(canStart ? 4 : lifts.count)) { exercise in
-                    Text("• \(exercise.name)").font(.system(size: 15)).foregroundStyle(theme.ink)
-                }
-                if canStart {
-                    Button("Start session") {
-                        router.push(.workout(programId: program.id, week: state.week, day: next.slot))
-                    }
-                    .buttonStyle(.primaryFull)
-                    .padding(.top, 6)
-                } else {
-                    Text(Logic.laterSessionNote).font(.system(size: 15)).foregroundStyle(theme.ink)
-                    Button("Preview session") {
-                        router.push(.workout(programId: program.id, week: state.week, day: next.slot))
-                    }
-                    .buttonStyle(.ghostFull)
-                }
-            }
-            .card()
-        } else {
+        case .session(let current, let loggable):
+            sessionCard(program, state, session: current, loggable: loggable, preview: false)
+        case .preview(let upcoming):
+            sessionCard(program, state, session: upcoming, loggable: false, preview: true)
+        case .complete:
             VStack(alignment: .leading, spacing: 8) {
                 Kicker("Program")
                 Text("Every session is logged.").font(Fonts.display(24)).foregroundStyle(theme.ink)
@@ -156,13 +145,34 @@ struct TodayView: View {
             }
             .card()
         }
-        if !day.meals.isEmpty {
-            SectionHead("Today’s meals", trailing: "\(Logic.plannedProtein(program, state.profile, slot))g protein planned")
-            MealList(program: program, dayIndex: slot)
+    }
+
+    @ViewBuilder private func sessionCard(_ program: Program, _ state: AppState, session: Logic.UpcomingSession, loggable: Bool, preview: Bool) -> some View {
+        let lifts = Logic.orderedExercises(program.days[session.slot], state.exerciseOrder[Logic.orderKey(program.id, session.slot)])
+        let trainingDay = program.days[session.slot]
+        VStack(alignment: .leading, spacing: 8) {
+            Kicker(preview ? "Preview" : "Today")
+            Text(trainingDay.name).font(Fonts.display(24)).foregroundStyle(theme.ink)
+            Text(trainingDay.focus).foregroundStyle(theme.muted)
+            Text("\(lifts.count) lifts · about \(trainingDay.minutes) min").font(.system(size: 14)).foregroundStyle(theme.faint)
+            ForEach(lifts.prefix(loggable ? 4 : lifts.count)) { exercise in
+                Text("• \(exercise.name)").font(.system(size: 15)).foregroundStyle(theme.ink)
+            }
+            if loggable {
+                Button("Start session") {
+                    router.push(.workout(programId: program.id, week: state.week, day: session.slot))
+                }
+                .buttonStyle(.primaryFull)
+                .padding(.top, 6)
+            } else {
+                Text(Logic.laterSessionNote).font(.system(size: 15)).foregroundStyle(theme.ink)
+                Button("Preview session") {
+                    router.push(.workout(programId: program.id, week: state.week, day: session.slot))
+                }
+                .buttonStyle(.ghostFull)
+            }
         }
-        if Logic.hasMeals(program) { ShoppingListLink() }
-        CardioTodaySection()
-        dayBurn(program, state)
+        .card()
     }
 
     @ViewBuilder private func dayBurn(_ program: Program, _ state: AppState) -> some View {
@@ -353,7 +363,6 @@ struct DayView: View {
                 let lifts = Logic.orderedExercises(day, state.exerciseOrder[Logic.orderKey(program.id, slot)])
                 let canLog = Logic.canLog(program, today: Logic.weekdayIndex(), week: state.week, slot: slot, logs: state.logs, state.profile, anchor: state.weekAnchor, on: BodyStats.todayStr())
                 let todayIsTraining = Logic.canLogSession(program, today: Logic.weekdayIndex(), state.profile)
-                let nextSlot = Logic.nextSession(program, week: state.week, logs: state.logs, state.profile)?.slot
                 Kicker(WEEKDAYS[weekday])
                 Headline(day.name)
                 Lede(day.focus)
@@ -366,7 +375,7 @@ struct DayView: View {
                         }
                         .card(padding: 14)
                     }
-                    if !todayIsTraining {
+                    if !todayIsTraining && weekday == Logic.weekdayIndex() {
                         Text(Logic.restDayTrainingNote).font(.system(size: 15)).foregroundStyle(theme.ink)
                         Button("Edit training week") {
                             router.weekStartsEditing = true
@@ -374,7 +383,7 @@ struct DayView: View {
                         }
                         .buttonStyle(.ghostFull)
                     } else if !canLog {
-                        Text(nextSlot == slot ? Logic.laterSessionNote : "Finish the earlier session first. This one stays a preview until then.").font(.system(size: 15)).foregroundStyle(theme.ink)
+                        Text(Logic.laterSessionNote).font(.system(size: 15)).foregroundStyle(theme.ink)
                     }
                     Button(canLog ? "Open session" : "Preview session") {
                         router.push(.workout(programId: program.id, week: state.week, day: slot))

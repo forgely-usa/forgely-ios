@@ -53,6 +53,8 @@ enum Route: Hashable {
     case dashboard
     case community(String)
     case findCommunities
+    case findLifters
+    case lifter(String)
 }
 
 enum FlowStage: Hashable { case splash, lifter, creatorSetup }
@@ -171,6 +173,8 @@ struct RouteView: View {
         case .dashboard: DashboardView()
         case let .community(id): CommunityView(focusId: id)
         case .findCommunities: FindCommunitiesView()
+        case .findLifters: FindLiftersView()
+        case let .lifter(id): PublicLifterView(userId: id)
         }
     }
 }

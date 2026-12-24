@@ -21,6 +21,13 @@ struct ProfileView: View {
                         Text(p.name.isEmpty ? "Your name" : p.name).font(Fonts.display(24)).foregroundStyle(theme.ink)
                         if p.isCreator { CreatorBadge(small: true) }
                     }
+                    Text({
+                        let shown = Username.display(p.handle.isEmpty ? state.creator.handle : p.handle)
+                        return shown.isEmpty ? "Add a username" : shown
+                    }())
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(theme.accent2)
+                        .accessibilityIdentifier("profileHandle")
                     Text(p.bio).foregroundStyle(theme.muted).multilineTextAlignment(.center)
                     TextLink("Edit name and bio") { editing = true }
                 }
@@ -205,31 +212,40 @@ struct AppearanceSettingsView: View {
 
 struct EditNameSheet: View {
     @Environment(AppStore.self) private var store
+    @Environment(AccountSession.self) private var account
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
+    @State private var handle = ""
     @State private var bio = ""
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Edit name and bio").font(Fonts.display(22)).foregroundStyle(theme.ink)
             LabeledField(label: "Name", placeholder: "Your name", text: $name)
+            UsernameField(handle: $handle)
             LabeledField(label: "Bio", placeholder: "A line about your training", text: $bio, axis: .vertical)
             Button("Save") {
                 store.patchProfile {
                     $0.name = name.trimmingCharacters(in: .whitespaces)
+                    $0.handle = Username.normalize(handle)
                     $0.bio = bio.trimmingCharacters(in: .whitespacesAndNewlines)
                 }
+                store.state.creator.handle = Username.display(handle)
                 store.notify("Profile saved.")
                 dismiss()
             }
             .buttonStyle(.primaryFull)
-            .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+            .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || !account.usernameCanSave(handle))
             Spacer()
         }
         .padding(24)
         .background(theme.bg.ignoresSafeArea())
-        .onAppear { name = store.state.profile.name; bio = store.state.profile.bio }
-        .presentationDetents([.medium])
+        .onAppear {
+            name = store.state.profile.name
+            handle = Username.normalize(store.state.profile.handle.isEmpty ? store.state.creator.handle : store.state.profile.handle)
+            bio = store.state.profile.bio
+        }
+        .presentationDetents([.medium, .large])
     }
 }
 

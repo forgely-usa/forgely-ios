@@ -92,6 +92,7 @@ struct LifterOnboardingView: View {
 
     @State private var step: Int
     @State private var name = ""
+    @State private var handle = ""
     @State private var goal: Goal?
     @State private var experience: Experience?
     @State private var days = 4
@@ -122,7 +123,7 @@ struct LifterOnboardingView: View {
 
     private var ready: Bool {
         switch step {
-        case 0: return !name.trimmingCharacters(in: .whitespaces).isEmpty
+        case 0: return !name.trimmingCharacters(in: .whitespaces).isEmpty && account.usernameCanSave(handle)
         case 1: return goal != nil
         case 2: return experience != nil
         case 3:
@@ -136,6 +137,7 @@ struct LifterOnboardingView: View {
         guard let goal, let experience else { return nil }
         var p = store.state.profile
         p.name = name.trimmingCharacters(in: .whitespaces)
+        p.handle = Username.normalize(handle)
         p.role = .lifter
         p.goal = goal
         p.experience = experience
@@ -190,6 +192,7 @@ struct LifterOnboardingView: View {
         loaded = true
         let s = store.state
         name = OnboardingGate.preferredName(profileName: s.profile.name, providerName: account.session?.displayName)
+        handle = Username.normalize(s.profile.handle.isEmpty ? s.creator.handle : s.profile.handle)
         goal = s.onboarded ? s.profile.goal : nil
         experience = s.onboarded ? s.profile.experience : nil
         days = s.profile.daysPerWeek
@@ -254,7 +257,9 @@ struct LifterOnboardingView: View {
         case 0:
             Kicker("Welcome")
             Headline("What should we call you?")
+            Lede("Pick a name and a unique username. Lifters will find you by @username.")
             LabeledField(label: "Name", placeholder: "Your name", text: $name).accessibilityIdentifier("nameField")
+            UsernameField(handle: $handle)
         case 1:
             Kicker("Goal")
             Headline("What are you here to forge?")

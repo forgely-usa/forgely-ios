@@ -344,7 +344,7 @@ enum Logic {
 
     static func getPerson(_ profile: Profile, _ id: String) -> Person {
         if id == "me" {
-            return Person(id: "me", name: profile.name.isEmpty ? "You" : profile.name, handle: "@you", hue: 22,
+            return Person(id: "me", name: profile.name.isEmpty ? "You" : profile.name, handle: Username.display(profile.handle).isEmpty ? "@you" : Username.display(profile.handle), hue: 22,
                           kind: profile.isCreator ? "creator" : "lifter",
                           focus: profile.isCreator ? "Your studio" : "Lifter", bio: profile.bio)
         }

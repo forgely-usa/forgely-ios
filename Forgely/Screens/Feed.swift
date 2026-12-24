@@ -20,12 +20,18 @@ struct FeedView: View {
         .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $composing) {
             ComposeSheet(title: "Post to the feed", button: "Post", allowPin: false) { text, _, image in
-                if let id = store.state.activeProgramId {
-                    store.addPost(FeedPost(id: Logic.uid("post"), programId: id, authorId: "me", kind: "note", pinned: nil, time: "Just now", text: text, kudos: 0, stats: nil, image: image, comments: []))
+                let programId = store.state.activeProgramId ?? ""
+                if account.isSignedIn || !programId.isEmpty {
+                    let post = FeedPost(id: Logic.uid("post"), programId: programId, authorId: "me", kind: "note", pinned: nil, time: "Just now", text: text, kudos: 0, stats: nil, image: image, comments: [])
+                    store.addPost(post)
                     store.notify("Posted to the feed.")
+                    Task { await account.publishSocialPost(post) }
                 }
                 composing = false
             }
+        }
+        .task {
+            if account.isSignedIn { await account.refreshSocialGraph() }
         }
     }
 
@@ -33,20 +39,46 @@ struct FeedView: View {
         Group {
             HStack {
                 VStack(alignment: .leading, spacing: 6) {
-                    Kicker("Program feed")
+                    Kicker(account.isSignedIn && account.backendConfigured ? "Following" : "Program feed")
                     Headline("Feed")
                 }
                 Spacer()
-                if state.activeProgramId != nil { Button("Post") { composing = true }.buttonStyle(.primarySmall) }
+                if account.isSignedIn || state.activeProgramId != nil { Button("Post") { composing = true }.buttonStyle(.primarySmall) }
             }
+            FindLiftersButton()
             CommunityStrip(communities: Logic.myCommunities(state))
-            if let program = Logic.getProgram(state, state.activeProgramId) {
+            if account.backendConfigured && account.isSignedIn {
+                socialFeed(state)
+            } else if let program = Logic.getProgram(state, state.activeProgramId) {
                 Text("Everyone on \(program.title), week by week.").foregroundStyle(theme.muted)
                 let posts = Logic.feedFor(state, program.id)
                 ForEach(posts) { post in PostCard(post: post) }
                 if posts.isEmpty { EmptyStateView(title: "Quiet in here", message: "Finish a session and share it to start the feed.") }
             } else {
                 EmptyStateView(title: "No feed yet", message: "Each program has its own feed. Start one to join it.", actionTitle: "Browse programs") { router.go(.discover) }
+                    .card()
+            }
+        }
+    }
+
+    @ViewBuilder private func socialFeed(_ state: AppState) -> some View {
+        if let error = account.socialError, account.socialFeed.isEmpty {
+            EmptyStateView(title: "Feed is offline", message: error, actionTitle: "Find lifters") { router.push(.findLifters) }
+                .card()
+            let local = state.userPosts.filter { !state.hiddenPostIds.contains($0.id) }
+            ForEach(local) { post in PostCard(post: post) }
+        } else if state.followingIds.isEmpty && account.socialFeed.filter({ $0.authorId != "me" }).isEmpty {
+            EmptyStateView(
+                title: "Follow lifters to fill this feed",
+                message: "Search by @username or name, then follow people. Their posts show up here.",
+                actionTitle: "Find lifters"
+            ) { router.push(.findLifters) }
+            .card()
+            ForEach(account.socialFeed) { post in PostCard(post: post) }
+        } else {
+            ForEach(account.socialFeed) { post in PostCard(post: post) }
+            if account.socialFeed.isEmpty {
+                EmptyStateView(title: "Quiet in here", message: "When people you follow post, it shows up here.", actionTitle: "Find lifters") { router.push(.findLifters) }
                     .card()
             }
         }
@@ -145,20 +177,27 @@ struct FindCommunitiesView: View {
 struct PostCard: View {
     @Environment(AppStore.self) private var store
     @Environment(Router.self) private var router
+    @Environment(AccountSession.self) private var account
     @Environment(\.theme) private var theme
     var post: FeedPost
     var compact = false
 
     var body: some View {
         let state = store.state
-        let author = Logic.getPerson(state.profile, post.authorId)
+        let author = account.person(for: post.authorId)
         let liked = state.kudos[post.id] == true
         let comments = Logic.allComments(post, state)
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 AvatarView(name: author.name, hue: author.hue, size: 38, photoFile: Logic.avatarFile(for: post.authorId, state))
                 VStack(alignment: .leading, spacing: 1) {
-                    Button { router.push(.creator(author.id)) } label: {
+                    Button {
+                        if author.id == "me" || Catalog.people.contains(where: { $0.id == author.id }) {
+                            router.push(.creator(author.id))
+                        } else {
+                            router.push(.lifter(author.id))
+                        }
+                    } label: {
                         HStack(spacing: 6) {
                             Text(author.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(theme.ink)
                             if author.kind == "creator" { CreatorBadge(small: true) }
@@ -166,7 +205,7 @@ struct PostCard: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("View \(author.name)’s profile")
-                    Text("\(post.time) · \(kindLabel(post.kind))").font(.system(size: 12)).foregroundStyle(theme.muted)
+                    Text("\(author.handle) · \(post.time) · \(kindLabel(post.kind))").font(.system(size: 12)).foregroundStyle(theme.muted)
                 }
                 Spacer()
                 if post.pinned == true { RowTag(text: "Pinned") }
@@ -204,7 +243,13 @@ struct PostCard: View {
                     .overlay(Label("Form check", systemImage: "play.circle").foregroundStyle(theme.muted))
             }
             HStack(spacing: 18) {
-                Button { store.toggleKudos(post.id) } label: {
+                Button {
+                    if account.isSignedIn && account.backendConfigured {
+                        Task { await account.toggleSocialLike(post.id) }
+                    } else {
+                        store.toggleKudos(post.id)
+                    }
+                } label: {
                     Label("\(post.kudos + (liked ? 1 : 0))", systemImage: liked ? "flame.fill" : "flame")
                         .foregroundStyle(liked ? theme.accent : theme.muted)
                 }
@@ -235,6 +280,7 @@ func kindLabel(_ kind: String) -> String {
 
 struct PostDetailView: View {
     @Environment(AppStore.self) private var store
+    @Environment(AccountSession.self) private var account
     @Environment(\.theme) private var theme
     var postId: String
     @State private var text = ""
@@ -243,7 +289,7 @@ struct PostDetailView: View {
     var body: some View {
         let state = store.state
         Screen {
-            if let post = Logic.findPost(state, postId) {
+            if let post = account.socialFeed.first(where: { $0.id == postId }) ?? Logic.findPost(state, postId) {
                 PostCard(post: post)
                 SectionHead("Comments")
                 let comments = Logic.allComments(post, state).filter { !state.blockedAuthorIds.contains($0.authorId) }
@@ -253,7 +299,7 @@ struct PostDetailView: View {
                 if comments.isEmpty { Fine("No comments yet.") }
                 if let replyTo {
                     HStack {
-                        Text("Replying to \(Logic.getPerson(state.profile, replyTo.authorId).name)").font(.system(size: 13)).foregroundStyle(theme.muted)
+                        Text("Replying to \(account.person(for: replyTo.authorId).name)").font(.system(size: 13)).foregroundStyle(theme.muted)
                         Spacer()
                         Button("Cancel") { self.replyTo = nil }.font(.system(size: 13))
                     }
@@ -261,9 +307,15 @@ struct PostDetailView: View {
                 HStack(spacing: 10) {
                     LabeledField(label: "", placeholder: "Add a comment", text: $text)
                     Button("Send") {
-                        store.addComment(post.id, text, replyTo: replyTo?.id)
+                        let body = text
+                        let reply = replyTo?.id
                         text = ""
                         replyTo = nil
+                        if account.isSignedIn && account.backendConfigured {
+                            Task { await account.addSocialComment(postId: post.id, text: body, replyTo: reply) }
+                        } else {
+                            store.addComment(post.id, body, replyTo: reply)
+                        }
                     }
                     .buttonStyle(.primarySmall)
                     .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -279,11 +331,12 @@ struct PostDetailView: View {
 
 struct CommentRow: View {
     @Environment(AppStore.self) private var store
+    @Environment(AccountSession.self) private var account
     @Environment(\.theme) private var theme
     var comment: Comment
     var onReply: (() -> Void)?
     var body: some View {
-        let author = Logic.getPerson(store.state.profile, comment.authorId)
+        let author = account.person(for: comment.authorId)
         HStack(alignment: .top, spacing: 10) {
             AvatarView(name: author.name, hue: author.hue, size: 30, photoFile: Logic.avatarFile(for: comment.authorId, store.state))
             VStack(alignment: .leading, spacing: 3) {

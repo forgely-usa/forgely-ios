@@ -12,6 +12,7 @@ struct DiscoverView: View {
         Screen {
             Kicker("Discover")
             Headline("Programs")
+            FindLiftersButton()
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     Chip(label: "All", on: goal == nil) { goal = nil }
@@ -216,7 +217,7 @@ struct CreatorPageView: View {
             VStack(spacing: 8) {
                 AvatarView(name: person.name, hue: person.hue, size: 80, photoFile: isMe ? (state.creator.avatarFile ?? state.profile.avatarFile) : nil)
                 HStack { Text(person.name).font(Fonts.display(26)).foregroundStyle(theme.ink); if person.kind == "creator" { CreatorBadge(small: true) } }
-                Text(person.handle).foregroundStyle(theme.muted)
+                Text(person.handle).font(.system(size: 16, weight: .semibold)).foregroundStyle(theme.accent2)
                 Text(person.bio).foregroundStyle(theme.ink).multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity)

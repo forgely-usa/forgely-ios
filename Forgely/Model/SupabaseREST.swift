@@ -79,16 +79,15 @@ final class SupabaseRESTClient: @unchecked Sendable {
         self.auth = auth
     }
 
-    func select(table: String, query: [String: String] = [:]) async throws -> [[String: Any]] {
-        let session = try await auth.validSession()
+    func select(table: String, query: [String: String] = [:], allowAnonymous: Bool = false) async throws -> [[String: Any]] {
         var components = URLComponents(url: config.restBase.appendingPathComponent(table), resolvingAgainstBaseURL: false)!
         var items = [URLQueryItem(name: "select", value: query["select"] ?? "*")]
         for (key, value) in query where key != "select" {
             items.append(URLQueryItem(name: key, value: value))
         }
         components.queryItems = items
-        let request = HTTPRequest(method: "GET", url: components.url!, headers: auth.restHeaders(accessToken: session.accessToken))
-        let response = try await send(request)
+        let request = HTTPRequest(method: "GET", url: components.url!, headers: try await headers(allowAnonymous: allowAnonymous))
+        let response = try await send(request, allowAnonymous: allowAnonymous)
         if response.status == 401 { throw RESTError.unauthorized }
         guard response.isSuccess else { throw RESTError.server(text(response.body) ?? "Could not load \(table).") }
         return (try? JSONSerialization.jsonObject(with: response.body)) as? [[String: Any]] ?? []
@@ -108,6 +107,36 @@ final class SupabaseRESTClient: @unchecked Sendable {
         guard response.isSuccess else { throw RESTError.server(text(response.body) ?? "Could not save \(table).") }
     }
 
+    func insert(table: String, rows: [[String: Any]]) async throws {
+        guard !rows.isEmpty else { return }
+        let session = try await auth.validSession()
+        var headers = auth.restHeaders(accessToken: session.accessToken)
+        headers["Prefer"] = "return=minimal"
+        let body = try JSONSerialization.data(withJSONObject: rows)
+        let request = HTTPRequest(method: "POST", url: config.restBase.appendingPathComponent(table), headers: headers, body: body)
+        let response = try await send(request)
+        if response.status == 401 { throw RESTError.unauthorized }
+        guard response.isSuccess else { throw RESTError.server(text(response.body) ?? "Could not save \(table).") }
+    }
+
+    /// PostgREST RPC. Username checks and people search can run signed-out with the anon key.
+    func rpc(_ name: String, args: [String: Any], allowAnonymous: Bool = false) async throws -> Any {
+        let body = try JSONSerialization.data(withJSONObject: args)
+        let url = config.restBase.appendingPathComponent("rpc").appendingPathComponent(name)
+        let request = HTTPRequest(method: "POST", url: url, headers: try await headers(allowAnonymous: allowAnonymous), body: body)
+        let response = try await send(request, allowAnonymous: allowAnonymous)
+        if response.status == 401 { throw RESTError.unauthorized }
+        guard response.isSuccess else { throw RESTError.server(text(response.body) ?? "Could not run \(name).") }
+        if response.body.isEmpty { return NSNull() }
+        if let object = try? JSONSerialization.jsonObject(with: response.body, options: [.fragmentsAllowed]) {
+            return object
+        }
+        let raw = String(data: response.body, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if raw == "true" { return true }
+        if raw == "false" { return false }
+        return NSNull()
+    }
+
     func delete(table: String, query: [String: String]) async throws {
         let session = try await auth.validSession()
         var components = URLComponents(url: config.restBase.appendingPathComponent(table), resolvingAgainstBaseURL: false)!
@@ -120,7 +149,21 @@ final class SupabaseRESTClient: @unchecked Sendable {
         guard response.isSuccess else { throw RESTError.server(text(response.body) ?? "Could not delete from \(table).") }
     }
 
-    private func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+    private func headers(allowAnonymous: Bool) async throws -> [String: String] {
+        if let session = try? await auth.validSession() {
+            return auth.restHeaders(accessToken: session.accessToken)
+        }
+        if allowAnonymous {
+            return [
+                "apikey": config.anonKey,
+                "Authorization": "Bearer \(config.anonKey)",
+                "Content-Type": "application/json"
+            ]
+        }
+        throw RESTError.unauthorized
+    }
+
+    private func send(_ request: HTTPRequest, allowAnonymous: Bool = false) async throws -> HTTPResponse {
         let first: HTTPResponse
         do {
             first = try await transport.send(request)
@@ -128,6 +171,7 @@ final class SupabaseRESTClient: @unchecked Sendable {
             throw RESTError.network
         }
         if first.status != 401 { return first }
+        if allowAnonymous, auth.session == nil { return first }
         let session = try await auth.refreshIfNeeded(force: true)
         var retry = request
         retry.headers["Authorization"] = "Bearer \(session.accessToken)"

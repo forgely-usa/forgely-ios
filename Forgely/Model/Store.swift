@@ -97,6 +97,9 @@ final class AppStore {
         }
         s.onboarded = true
         s.profile = next
+        if !next.handle.isEmpty {
+            s.creator.handle = Username.display(next.handle)
+        }
         state = s
     }
 
@@ -166,7 +169,12 @@ final class AppStore {
 
     func setUnits(_ units: Units) { state.profile.units = units }
 
-    func patchProfile(_ update: (inout Profile) -> Void) { update(&state.profile) }
+    func patchProfile(_ update: (inout Profile) -> Void) {
+        update(&state.profile)
+        if !state.profile.handle.isEmpty {
+            state.creator.handle = Username.display(state.profile.handle)
+        }
+    }
 
     // MARK: Programs and training
 

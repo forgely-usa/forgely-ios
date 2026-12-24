@@ -322,7 +322,11 @@ enum CloudSync {
         state.profile.photosPrivate = row.photosPrivate
         state.onboarded = row.onboarded || state.onboarded
         row.applyExtra(to: &state)
-        if !row.handle.isEmpty { state.creator.handle = row.handle.hasPrefix("@") ? row.handle : "@\(row.handle)" }
+        if !row.handle.isEmpty {
+            let normalized = Username.normalize(row.handle)
+            state.profile.handle = normalized
+            state.creator.handle = Username.display(normalized)
+        }
         AppState.reconcileIdentity(&state.profile, &state.creator)
     }
 
@@ -462,7 +466,7 @@ struct ProfileRow: Equatable {
     static func from(state: AppState, userId: String, updatedAt: Double) -> ProfileRow {
         ProfileRow(
             id: userId,
-            handle: state.creator.handle.replacingOccurrences(of: "@", with: ""),
+            handle: Username.normalize(state.profile.handle.isEmpty ? state.creator.handle : state.profile.handle),
             displayName: state.profile.name,
             bio: state.profile.bio,
             heightCm: state.profile.heightCm,

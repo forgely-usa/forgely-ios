@@ -129,10 +129,17 @@ struct LifterResultRow: View {
                 }
             }
             .buttonStyle(.plain)
-            Button(live.isFollowing ? "Following" : "Follow") {
-                Task { await account.toggleFollow(person.id) }
+            if live.isFollowing {
+                Button("Following") {
+                    Task { await account.toggleFollow(person.id) }
+                }
+                .buttonStyle(.ghostSmall)
+            } else {
+                Button("Follow") {
+                    Task { await account.toggleFollow(person.id) }
+                }
+                .buttonStyle(.primarySmall)
             }
-            .buttonStyle(live.isFollowing ? .ghostSmall : .primarySmall)
         }
         .card(padding: 12)
     }
@@ -166,10 +173,17 @@ struct PublicLifterView: View {
                         StatTile(value: "\(live.followingCount)", label: "Following")
                     }
                     .card(padding: 14)
-                    Button(live.isFollowing ? "Following" : "Follow") {
-                        Task { await account.toggleFollow(userId) }
+                    if live.isFollowing {
+                        Button("Following") {
+                            Task { await account.toggleFollow(userId) }
+                        }
+                        .buttonStyle(.ghostFull)
+                    } else {
+                        Button("Follow") {
+                            Task { await account.toggleFollow(userId) }
+                        }
+                        .buttonStyle(.primaryFull)
                     }
-                    .buttonStyle(live.isFollowing ? .ghostFull : .primaryFull)
                 }
                 .frame(maxWidth: .infinity)
                 SectionHead("Posts")

@@ -310,6 +310,7 @@ struct PostDetailView: View {
     @State private var text = ""
     @State private var replyTo: Comment?
     @State private var loadingRemote = false
+    @State private var sending = false
 
     var body: some View {
         let state = store.state
@@ -331,19 +332,26 @@ struct PostDetailView: View {
                 }
                 HStack(spacing: 10) {
                     LabeledField(label: "", placeholder: "Add a comment", text: $text)
-                    Button("Send") {
-                        let body = text
+                    Button(sending ? "Sending" : "Send") {
+                        guard !sending else { return }
+                        let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !body.isEmpty else { return }
                         let reply = replyTo?.id
                         text = ""
                         replyTo = nil
+                        sending = true
                         if account.isSignedIn && account.backendConfigured {
-                            Task { await account.addSocialComment(postId: post.id, text: body, replyTo: reply) }
+                            Task {
+                                await account.addSocialComment(postId: post.id, text: body, replyTo: reply)
+                                sending = false
+                            }
                         } else {
                             store.addComment(post.id, body, replyTo: reply)
+                            sending = false
                         }
                     }
                     .buttonStyle(.primarySmall)
-                    .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(sending || text.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             } else if loadingRemote {
                 Fine("Loading post…")

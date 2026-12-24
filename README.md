@@ -12,7 +12,8 @@ This is a native SwiftUI rebuild of the Forgely clickable prototype ([web versio
 The public repo never stores project URLs or keys. Setup steps for a new Supabase project are in [`supabase/README.md`](supabase/README.md).
 
 - Schema and Row-Level Security: [`supabase/migrations/20261224000000_phase1.sql`](supabase/migrations/20261224000000_phase1.sql)
-- In-app notifications (likes, comments, follows, new posts): [`supabase/migrations/20261224000003_notifications.sql`](supabase/migrations/20261224000003_notifications.sql). Run it in the Supabase SQL Editor after the earlier migrations.
+- Follow profile ensure: [`supabase/migrations/20261224000003_follow_profile.sql`](supabase/migrations/20261224000003_follow_profile.sql). Run it in the Supabase SQL Editor after the earlier migrations.
+- In-app notifications (likes, comments, follows, new posts): [`supabase/migrations/20261224000003_notifications.sql`](supabase/migrations/20261224000003_notifications.sql). Run it after the follow-profile migration.
 - The app reads `SUPABASE_URL` and `SUPABASE_ANON_KEY` from `Info.plist` (Codemagic injects them from environment variables when present)
 - Redirect URL: `forgely://auth-callback`
 - Sign in with Apple needs the capability on the App ID and a refreshed provisioning profile before TestFlight

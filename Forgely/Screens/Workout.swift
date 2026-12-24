@@ -61,10 +61,11 @@ struct WorkoutView: View {
                 } else if Logic.canLog(program, today: Logic.weekdayIndex(), week: week, slot: dayIndex, logs: state.logs, state.profile, anchor: state.weekAnchor, on: BodyStats.todayStr()) {
                     let log = state.logs[key] ?? seed ?? makeSeed(program, day, state)
                     let stats = Logic.sessionStats(log)
+                    let slots = Logic.sessionSlots(day.exercises)
                     let done = day.exercises.map { exercise in (log.sets[exercise.id] ?? []).map(\.done) }
                     let anchor = activeRest.flatMap { Logic.restAnchor(done: done, completedExercise: $0.exerciseIndex, completedSet: $0.setIndex) }
                     let timerRow = anchor.map(Logic.restTimerRow(for:))
-                    session(program, day, log, stats, timerRow)
+                    session(program, day, log, stats, timerRow, slots)
                 } else {
                     lockedPreview(day, note: previewNote(program, state))
                 }
@@ -116,18 +117,14 @@ struct WorkoutView: View {
                 .buttonStyle(.primaryFull)
                 .accessibilityIdentifier("editTrainingWeek")
             }
-            ForEach(day.exercises) { exercise in
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(exercise.name).font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.ink)
-                    Text("\(exercise.sets) × \(exercise.reps) · rest \(Logic.formatRest(exercise.restSec))").font(.system(size: 14)).foregroundStyle(theme.muted)
-                    Text(exercise.cue).font(.system(size: 14)).foregroundStyle(theme.faint)
-                }
-                .card(padding: 14)
+            ForEach(Logic.sessionSlots(day.exercises)) { slot in
+                SessionSlotPreview(slot: slot, showCue: true)
+                    .card(padding: 14)
             }
         }
     }
 
-    @ViewBuilder private func session(_ program: Program, _ day: TrainingDay, _ log: SessionLog, _ stats: (done: Int, total: Int, volume: Double), _ timerRow: Logic.RestTimerRow?) -> some View {
+    @ViewBuilder private func session(_ program: Program, _ day: TrainingDay, _ log: SessionLog, _ stats: (done: Int, total: Int, volume: Double), _ timerRow: Logic.RestTimerRow?, _ slots: [Logic.SessionSlot]) -> some View {
         let state = store.state
         ScrollViewReader { proxy in
             ScrollView {
@@ -145,31 +142,32 @@ struct WorkoutView: View {
                     }
                     Button(reordering ? "Done reordering" : "Reorder lifts") { reordering.toggle() }.buttonStyle(.ghostSmall)
                     if reordering {
-                        ForEach(Array(day.exercises.enumerated()), id: \.element.id) { index, exercise in
+                        ForEach(Array(slots.enumerated()), id: \.element.id) { index, slot in
                             HStack {
-                                Text(exercise.name).font(.system(size: 16, weight: .semibold)).foregroundStyle(theme.ink)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    ForEach(slot.lifts) { lift in
+                                        Text("\(lift.label)  \(lift.exercise.name)").font(.system(size: 16, weight: .semibold)).foregroundStyle(theme.ink)
+                                    }
+                                }
                                 Spacer()
-                                Button { moveLift(index, -1, day.exercises) } label: { Image(systemName: "chevron.up").frame(width: 32, height: 28) }
+                                Button { moveSlot(index, -1, day.exercises) } label: { Image(systemName: "chevron.up").frame(width: 32, height: 28) }
                                     .disabled(index == 0)
-                                    .accessibilityLabel("Move \(exercise.name) earlier")
-                                Button { moveLift(index, 1, day.exercises) } label: { Image(systemName: "chevron.down").frame(width: 32, height: 28) }
-                                    .disabled(index == day.exercises.count - 1)
-                                    .accessibilityLabel("Move \(exercise.name) later")
+                                    .accessibilityLabel("Move slot \(slot.number) earlier")
+                                Button { moveSlot(index, 1, day.exercises) } label: { Image(systemName: "chevron.down").frame(width: 32, height: 28) }
+                                    .disabled(index == slots.count - 1)
+                                    .accessibilityLabel("Move slot \(slot.number) later")
                             }
                             .buttonStyle(.plain)
                             .foregroundStyle(theme.ink)
                             .card(padding: 12)
                         }
                     } else {
-                    ForEach(Array(day.exercises.enumerated()), id: \.element.id) { exerciseIndex, exercise in
-                        ExerciseCard(exercise: exercise, sets: log.sets[exercise.id] ?? [], last: Logic.previousBest(state.logs, programId, week, dayIndex, exercise, state.profile.experience),
-                                     timerBeforeSet: beforeSet(timerRow, exerciseIndex),
-                                     timerAfterSet: afterSet(timerRow, exerciseIndex),
-                                     restEnds: activeRest?.ends,
-                                     onChange: { index, update in store.patchSet(key: key, exerciseId: exercise.id, index: index, seed: log, update: update) },
-                                     onDone: { index, done in markSet(exerciseIndex, index, done, restSec: exercise.restSec) },
-                                     onSkipRest: { activeRest = nil },
-                                     onAddSet: { store.addSet(key: key, exerciseId: exercise.id, seed: log) })
+                    ForEach(slots) { slot in
+                        if slot.isSuperset {
+                            supersetCard(slot, log: log, state: state, timerRow: timerRow)
+                        } else if let lift = slot.lifts.first {
+                            exerciseCard(lift, log: log, state: state, timerRow: timerRow, embedded: false)
+                        }
                     }
                     }
                     if askFinish && stats.done < stats.total {
@@ -229,13 +227,36 @@ struct WorkoutView: View {
         }
     }
 
-    private func moveLift(_ index: Int, _ delta: Int, _ exercises: [Exercise]) {
-        let other = index + delta
-        guard exercises.indices.contains(other) else { return }
-        var ids = exercises.map(\.id)
-        ids.swapAt(index, other)
-        store.setExerciseOrder(programId: programId, slot: dayIndex, ids: ids)
+    private func moveSlot(_ index: Int, _ delta: Int, _ exercises: [Exercise]) {
+        let moved = Logic.moveSessionSlot(exercises, slotIndex: index, delta: delta)
+        store.setExerciseOrder(programId: programId, slot: dayIndex, ids: moved.map(\.id))
         activeRest = nil
+    }
+
+    @ViewBuilder private func supersetCard(_ slot: Logic.SessionSlot, log: SessionLog, state: AppState, timerRow: Logic.RestTimerRow?) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Kicker("Superset \(slot.number)")
+            if let lead = slot.lifts.first {
+                Text("\(lead.exercise.sets) × \(lead.exercise.reps)").font(.system(size: 14, weight: .semibold)).foregroundStyle(theme.muted)
+            }
+            ForEach(slot.lifts) { lift in
+                exerciseCard(lift, log: log, state: state, timerRow: timerRow, embedded: true)
+            }
+        }
+        .card()
+    }
+
+    private func exerciseCard(_ lift: Logic.SessionLift, log: SessionLog, state: AppState, timerRow: Logic.RestTimerRow?, embedded: Bool) -> some View {
+        let startsRest = (lift.exercise.supersetRole ?? "").uppercased() != "A"
+        return ExerciseCard(exercise: lift.exercise, label: lift.label, sets: log.sets[lift.exercise.id] ?? [], last: Logic.previousBest(state.logs, programId, week, dayIndex, lift.exercise, state.profile.experience),
+                     timerBeforeSet: beforeSet(timerRow, lift.exerciseIndex),
+                     timerAfterSet: afterSet(timerRow, lift.exerciseIndex),
+                     restEnds: activeRest?.ends,
+                     embedded: embedded,
+                     onChange: { index, update in store.patchSet(key: key, exerciseId: lift.exercise.id, index: index, seed: log, update: update) },
+                     onDone: { index, done in markSet(lift.exerciseIndex, index, done, restSec: startsRest ? lift.exercise.restSec : 0) },
+                     onSkipRest: { activeRest = nil },
+                     onAddSet: { store.addSet(key: key, exerciseId: lift.exercise.id, seed: log) })
     }
 
     private func beforeSet(_ row: Logic.RestTimerRow?, _ exerciseIndex: Int) -> Int? {
@@ -312,11 +333,13 @@ struct WorkoutView: View {
 private struct ExerciseCard: View {
     @Environment(\.theme) private var theme
     var exercise: Exercise
+    var label: String
     var sets: [SetEntry]
     var last: (weight: Double, reps: Int, fromHistory: Bool)?
     var timerBeforeSet: Int?
     var timerAfterSet: Int?
     var restEnds: Date?
+    var embedded = false
     var onChange: (Int, (inout SetEntry) -> Void) -> Void
     var onDone: (Int, Bool) -> Void
     var onSkipRest: () -> Void
@@ -324,7 +347,7 @@ private struct ExerciseCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(exercise.name).font(Fonts.display(20)).foregroundStyle(theme.ink)
+            Text("\(label)  \(exercise.name)").font(Fonts.display(20)).foregroundStyle(theme.ink)
             Text("\(exercise.sets) × \(exercise.reps) · rest \(Logic.formatRest(exercise.restSec))").font(.system(size: 14)).foregroundStyle(theme.muted)
             Text(exercise.cue).font(.system(size: 14)).foregroundStyle(theme.faint)
             if let last { Text("\(last.fromHistory ? "Last time" : "Suggested start"): \(Logic.loadLine(last.weight, last.reps))").font(.system(size: 13, weight: .medium)).foregroundStyle(theme.gold) }
@@ -357,7 +380,18 @@ private struct ExerciseCard: View {
             }
             Button("Add set", action: onAddSet).buttonStyle(.ghostSmall)
         }
-        .card()
+        .modifier(ExerciseCardChrome(embedded: embedded))
+    }
+}
+
+private struct ExerciseCardChrome: ViewModifier {
+    var embedded: Bool
+    @ViewBuilder func body(content: Content) -> some View {
+        if embedded {
+            content
+        } else {
+            content.card()
+        }
     }
 }
 

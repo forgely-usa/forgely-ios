@@ -130,10 +130,28 @@ func draftToProgram(_ id: String, _ draft: CreatorDraft, _ authorName: String, p
         let order = trainDays.firstIndex(of: index)
         if let order, !sessions.isEmpty {
             let session = sessions[order % sessions.count]
-            let built = session.exercises.map { exercise -> Exercise in
+            let built = session.exercises.flatMap { exercise -> [Exercise] in
                 let note = exercise.note?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 let cue = note.isEmpty ? exercise.cue : "\(exercise.cue) \(note)".trimmingCharacters(in: .whitespaces)
-                return Exercise(id: exercise.id, name: exercise.name, cue: cue, sets: max(1, exercise.sets), reps: exercise.reps, restSec: exercise.restSec, last: nil)
+                let primary = Exercise(id: exercise.id, name: exercise.name, cue: cue, sets: max(1, exercise.sets), reps: exercise.reps, restSec: exercise.restSec, last: nil)
+                guard exercise.hasPartner else { return [primary] }
+                let groupId = "\(exercise.id):ss"
+                var lead = primary
+                lead.supersetId = groupId
+                lead.supersetRole = "A"
+                let partnerCue = (exercise.partnerCue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let partner = Exercise(
+                    id: exercise.resolvedPartnerId,
+                    name: (exercise.partnerName ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+                    cue: partnerCue,
+                    sets: max(1, exercise.sets),
+                    reps: exercise.resolvedPartnerReps,
+                    restSec: exercise.restSec,
+                    last: nil,
+                    supersetId: groupId,
+                    supersetRole: "B"
+                )
+                return [lead, partner]
             }
             return TrainingDay(name: session.name.isEmpty ? "Day \(order + 1)" : session.name, focus: session.focus.isEmpty ? "Today’s session." : session.focus, minutes: max(30, built.count * 12), rest: nil, exercises: built, meals: meals)
         }

@@ -116,13 +116,9 @@ struct TodayView: View {
                     Kicker("Next session")
                     Text(nextDay.name).font(.system(size: 20, weight: .semibold)).foregroundStyle(theme.ink)
                     Text("Preview only. Sets stay locked until today is a training day.").font(.system(size: 14)).foregroundStyle(theme.muted)
-                    ForEach(lifts) { exercise in
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(exercise.name).font(.system(size: 16, weight: .semibold)).foregroundStyle(theme.ink)
-                            Text("\(exercise.sets) × \(exercise.reps) · rest \(Logic.formatRest(exercise.restSec))").font(.system(size: 14)).foregroundStyle(theme.muted)
-                            Text(exercise.cue).font(.system(size: 14)).foregroundStyle(theme.faint)
-                        }
-                        .padding(.top, 4)
+                    ForEach(Logic.sessionSlots(lifts)) { slot in
+                        SessionSlotPreview(slot: slot, showCue: true, compact: true)
+                            .padding(.top, 4)
                     }
                 }
             }
@@ -143,14 +139,15 @@ struct TodayView: View {
 
     @ViewBuilder private func sessionCard(_ program: Program, _ state: AppState, session: Logic.UpcomingSession, loggable: Bool, preview: Bool) -> some View {
         let lifts = Logic.orderedExercises(program.days[session.slot], state.exerciseOrder[Logic.orderKey(program.id, session.slot)])
+        let slots = Logic.sessionSlots(lifts)
         let trainingDay = program.days[session.slot]
         VStack(alignment: .leading, spacing: 8) {
             Kicker(preview ? "Preview" : "Today")
             Text(trainingDay.name).font(Fonts.display(24)).foregroundStyle(theme.ink)
             Text(trainingDay.focus).foregroundStyle(theme.muted)
-            Text("\(lifts.count) lifts · about \(trainingDay.minutes) min").font(.system(size: 14)).foregroundStyle(theme.faint)
-            ForEach(lifts.prefix(loggable ? 4 : lifts.count)) { exercise in
-                Text("• \(exercise.name)").font(.system(size: 15)).foregroundStyle(theme.ink)
+            Text("\(slots.count) lifts · about \(trainingDay.minutes) min").font(.system(size: 14)).foregroundStyle(theme.faint)
+            ForEach(Array(slots.prefix(loggable ? 4 : slots.count))) { slot in
+                SessionSlotPreview(slot: slot, compact: true)
             }
             if loggable {
                 Button("Start session") {
@@ -315,7 +312,7 @@ struct WeekView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(WEEKDAYS[index]).font(.system(size: 13, weight: .semibold)).foregroundStyle(theme.gold)
                 Text(day.name).font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.ink)
-                Text(day.exercises.isEmpty ? day.focus : "\(day.exercises.count) lifts · \(day.minutes) min").font(.system(size: 14)).foregroundStyle(theme.muted).lineLimit(2)
+                Text(day.exercises.isEmpty ? day.focus : "\(Logic.sessionSlots(day.exercises).count) lifts · \(day.minutes) min").font(.system(size: 14)).foregroundStyle(theme.muted).lineLimit(2)
             }
             Spacer()
             if done { Image(systemName: "checkmark.circle.fill").foregroundStyle(theme.accent) }
@@ -361,13 +358,9 @@ struct DayView: View {
                 Headline(day.name)
                 Lede(day.focus)
                 if !day.exercises.isEmpty {
-                    ForEach(lifts) { exercise in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(exercise.name).font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.ink)
-                            Text("\(exercise.sets) × \(exercise.reps) · rest \(Logic.formatRest(exercise.restSec))").font(.system(size: 14)).foregroundStyle(theme.muted)
-                            Text(exercise.cue).font(.system(size: 14)).foregroundStyle(theme.faint)
-                        }
-                        .card(padding: 14)
+                    ForEach(Logic.sessionSlots(lifts)) { slot in
+                        SessionSlotPreview(slot: slot, showCue: true)
+                            .card(padding: 14)
                     }
                     if !todayIsTraining && weekday == Logic.weekdayIndex() {
                         Text(Logic.restDayTrainingNote).font(.system(size: 15)).foregroundStyle(theme.ink)

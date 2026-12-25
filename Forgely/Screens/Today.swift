@@ -11,6 +11,7 @@ struct TodayView: View {
     @Environment(Router.self) private var router
     @Environment(AccountSession.self) private var account
     @Environment(\.theme) private var theme
+    @State private var shareLaunch: ShareCardLaunch?
 
     private func greeting() -> String {
         let hour = Calendar.current.component(.hour, from: Date())
@@ -34,6 +35,7 @@ struct TodayView: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
+        .shareCardSheet($shareLaunch)
         .onAppear { store.reconcileProgress() }
         .task {
             if account.isSignedIn { await account.refreshNotifications() }
@@ -90,6 +92,9 @@ struct TodayView: View {
         if !day.meals.isEmpty {
             SectionHead("Today’s meals", trailing: "\(Logic.plannedProtein(program, state.profile, slot))g protein planned")
             MealList(program: program, dayIndex: slot)
+            Button("Share Meal Prep") { shareLaunch = ShareCardLaunch(kind: .mealPrep) }
+                .buttonStyle(.ghostFull)
+                .accessibilityIdentifier("shareMealPrep")
         }
         if Logic.hasMeals(program) { ShoppingListLink() }
         CardioTodaySection()
@@ -344,6 +349,7 @@ struct DayView: View {
     @Environment(Router.self) private var router
     @Environment(\.theme) private var theme
     var dayIndex: Int
+    @State private var shareLaunch: ShareCardLaunch?
     var body: some View {
         let state = store.state
         Screen {
@@ -380,11 +386,15 @@ struct DayView: View {
                 if !day.meals.isEmpty {
                     SectionHead("Meals", trailing: "\(Logic.plannedProtein(program, state.profile, slot))g protein")
                     MealList(program: program, dayIndex: slot)
+                    Button("Share Meal Prep") { shareLaunch = ShareCardLaunch(kind: .mealPrep) }
+                        .buttonStyle(.ghostFull)
+                        .accessibilityIdentifier("shareMealPrepDay")
                 }
             }
         }
         .navigationTitle(WEEKDAY_SHORT[min(max(dayIndex, 0), WEEKDAY_SHORT.count - 1)])
         .navigationBarTitleDisplayMode(.inline)
+        .shareCardSheet($shareLaunch)
     }
 }
 

@@ -308,7 +308,8 @@ struct WorkoutView: View {
                                 text: "\(day.name) is in. \(stats.done) sets logged.", kudos: 0,
                                 stats: [StatPair(label: "Session", value: day.name), StatPair(label: "Sets", value: "\(stats.done)"), StatPair(label: "Volume", value: volume)], image: nil, comments: [])
             return Celebration(tone: .done, kicker: "Session forged", title: day.name, exercise: "Logged on this phone", big: "\(stats.done) sets",
-                               sub: celebrationSub(day, log, volumeLine: stats.volume > 0 ? "\(Logic.number(stats.volume.rounded())) lb moved" : "Bodyweight work counts."), post: post)
+                               sub: celebrationSub(day, log, volumeLine: stats.volume > 0 ? "\(Logic.number(stats.volume.rounded())) lb moved" : "Bodyweight work counts."), post: post,
+                               sessionKey: key)
         }
         let top = prs.sorted { a, b in
             let da = a.pr.weight - a.previousWeight, db = b.pr.weight - b.previousWeight
@@ -320,7 +321,8 @@ struct WorkoutView: View {
                             stats: [StatPair(label: "Lift", value: top.pr.exercise), StatPair(label: "Load", value: Logic.loadLine(top.pr.weight, top.pr.reps)), StatPair(label: "Session", value: day.name)], image: nil, comments: [])
         let delta = top.pr.weight - top.previousWeight
         let sub = delta > 0 ? "\(Logic.trimNumber(delta)) lb over last time" : "\(top.pr.reps - top.previousReps) more rep\(top.pr.reps - top.previousReps == 1 ? "" : "s") than last time"
-        return Celebration(tone: .pr, kicker: "New personal record", title: top.pr.exercise, exercise: day.name, big: Logic.loadLine(top.pr.weight, top.pr.reps), sub: celebrationSub(day, log, volumeLine: sub), post: post)
+        return Celebration(tone: .pr, kicker: "New personal record", title: top.pr.exercise, exercise: day.name, big: Logic.loadLine(top.pr.weight, top.pr.reps), sub: celebrationSub(day, log, volumeLine: sub), post: post,
+                           sessionKey: key, prId: top.pr.id, prDeltaLb: max(0, delta))
     }
 
     private func celebrationSub(_ day: TrainingDay, _ log: SessionLog, volumeLine: String) -> String {
@@ -501,6 +503,7 @@ struct CelebrationView: View {
     @State private var photoItem: PhotosPickerItem?
     @State private var photoName: String?
     @State private var shared = false
+    @State private var shareLaunch: ShareCardLaunch?
     var body: some View {
         VStack(spacing: 16) {
             Spacer()
@@ -529,12 +532,25 @@ struct CelebrationView: View {
                 router.go(.feed)
             }
             .buttonStyle(.primaryFull)
+            Button("Share Workout") {
+                shareLaunch = ShareCardLaunch(kind: .workout, sessionKey: celebration.sessionKey.isEmpty ? nil : celebration.sessionKey)
+            }
+            .buttonStyle(.ghostFull)
+            .accessibilityIdentifier("shareWorkout")
+            if celebration.tone == .pr {
+                Button("Share PR") {
+                    shareLaunch = ShareCardLaunch(kind: .pr, prId: celebration.prId, sessionKey: celebration.sessionKey.isEmpty ? nil : celebration.sessionKey, prDeltaLb: celebration.prDeltaLb)
+                }
+                .buttonStyle(.ghostFull)
+                .accessibilityIdentifier("sharePR")
+            }
             Button("Done") { store.celebration = nil }.buttonStyle(.ghostFull)
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.bg.ignoresSafeArea())
         .presentationDetents([.large])
+        .shareCardSheet($shareLaunch)
         .onChange(of: photoItem) { _, picked in
             guard let picked else { return }
             Task {

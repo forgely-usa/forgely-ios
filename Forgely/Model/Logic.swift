@@ -227,6 +227,73 @@ enum Logic {
         return (value * 10).rounded() / 10
     }
 
+    /// Typed workout reps. Empty, non-numeric, and values over 999 are rejected.
+    static func parseReps(_ text: String) -> Int? {
+        let trimmed = sanitizeRepsDraft(text)
+        guard !trimmed.isEmpty, let value = Int(trimmed), value >= 0, value <= 999 else { return nil }
+        return value
+    }
+
+    /// `0`, `0.0`, `0.`, and blank drafts are placeholders the logger should clear on focus.
+    static func isZeroPlaceholder(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
+        if trimmed.isEmpty { return true }
+        if trimmed == "." { return false }
+        guard let value = Double(trimmed), value.isFinite else { return false }
+        return value == 0
+    }
+
+    /// Draft shown when a weight or reps field gains focus. Zero placeholders become empty so the next digit replaces them.
+    static func draftOnFocus(_ text: String) -> String {
+        isZeroPlaceholder(text) ? "" : text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Live weight typing. Keeps one decimal point, allows `0.5`, and strips a leading `0` before a non-zero digit (`0135` → `135`).
+    static func sanitizeWeightDraft(_ raw: String) -> String {
+        let normalized = raw.replacingOccurrences(of: ",", with: ".")
+        var filtered = ""
+        var sawDot = false
+        for character in normalized {
+            if character.isNumber {
+                filtered.append(character)
+            } else if character == ".", !sawDot {
+                filtered.append(character)
+                sawDot = true
+            }
+        }
+        if filtered.hasPrefix(".") { filtered = "0" + filtered }
+        guard !filtered.isEmpty else { return "" }
+
+        let parts = filtered.split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false)
+        var whole = String(parts[0])
+        while whole.count > 1, whole.hasPrefix("0") {
+            whole.removeFirst()
+        }
+        if parts.count == 2 {
+            return whole + "." + String(parts[1])
+        }
+        return whole
+    }
+
+    /// Live reps typing. Digits only, and a leading `0` is stripped once a non-zero digit is entered (`08` → `8`).
+    static func sanitizeRepsDraft(_ raw: String) -> String {
+        var digits = String(raw.filter(\.isNumber))
+        while digits.count > 1, digits.hasPrefix("0") {
+            digits.removeFirst()
+        }
+        return digits
+    }
+
+    /// Empty or invalid weight drafts restore the previous value so blur/Done never writes a blank load.
+    static func committedWeight(draft: String, fallback: Double) -> Double {
+        parseWeight(sanitizeWeightDraft(draft)) ?? fallback
+    }
+
+    /// Empty or invalid reps drafts restore the previous count so blur/Done never writes a blank rep field.
+    static func committedReps(draft: String, fallback: Int) -> Int {
+        parseReps(draft) ?? fallback
+    }
+
     static func loadLine(_ weight: Double, _ reps: Int) -> String {
         weight <= 0 ? "\(reps) reps" : "\(trimNumber(weight)) lb × \(reps)"
     }

@@ -326,9 +326,10 @@ enum Logic {
         return Catalog.people.first { $0.id == creatorId }?.kind == "creator"
     }
 
-    /// Discover: the user’s own programs only when they are a creator, plus sample programs by creators.
+    /// Discover local slice: every published program the user owns, plus sample programs by creators.
+    /// Live community programs from other people are merged in `DiscoverCatalog`.
     static func catalog(_ state: AppState) -> [Program] {
-        let mine = isCreator(state) ? publishedMine(state) : []
+        let mine = publishedMine(state)
         let sample = Catalog.programs.filter { authorIsCreator($0.creatorId) }
         return (mine + sample).filter { !state.hiddenProgramIds.contains($0.id) }
     }
@@ -402,6 +403,7 @@ enum Logic {
     static func getProgram(_ state: AppState, _ id: String?) -> Program? {
         guard let id else { return nil }
         if let draft = draftById(state, id) { return draftToProgram(id, draft, state.profile.name, priced: isCreator(state)) }
+        if let imported = state.importedPrograms[id] { return imported }
         return Catalog.programs.first { $0.id == id }
     }
 

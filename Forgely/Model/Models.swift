@@ -558,6 +558,8 @@ struct AppState: Codable, Hashable {
     var payoutConnected = false
     var draft: CreatorDraft = SampleData.shared.defaultDraft
     var extraDrafts: [String: CreatorDraft] = [:]
+    /// Local copies of other people’s public programs, kept so Today still works offline.
+    var importedPrograms: [String: Program] = [:]
     var creator = CreatorProfile()
     var creatorSeeded = false
     var weightLog: [WeightEntry] = []
@@ -606,6 +608,7 @@ struct AppState: Codable, Hashable {
         payoutConnected = c.value(.payoutConnected, d.payoutConnected)
         draft = AppState.normalize(c.value(.draft, d.draft))
         extraDrafts = c.value(.extraDrafts, d.extraDrafts).mapValues(AppState.normalize)
+        importedPrograms = c.value(.importedPrograms, d.importedPrograms)
         creator = c.value(.creator, d.creator)
         creatorSeeded = c.value(.creatorSeeded, d.creatorSeeded)
         weightLog = c.value(.weightLog, d.weightLog)

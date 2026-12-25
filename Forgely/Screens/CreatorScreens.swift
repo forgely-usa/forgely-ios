@@ -125,10 +125,12 @@ struct ProgramsView: View {
                     HStack {
                         Toggle(isOn: Binding(get: { item.draft.published }, set: { on in
                             if on && !account.allow(.publishProgram) { return }
-                            store.setPublished(on, id: item.id)
-                            store.notify(on ? "\(program.title) is live in Discover." : "\(program.title) is unpublished.")
+                            Task {
+                                await account.setProgramPublished(on, id: item.id)
+                                store.notify(on ? "\(program.title) is live in Discover." : "\(program.title) is unpublished.")
+                            }
                         })) {
-                            Text(item.draft.published ? "Published" : "Draft").font(.system(size: 15, weight: .semibold)).foregroundStyle(item.draft.published ? theme.accent2 : theme.muted)
+                            Text(item.draft.published ? "Public" : "Private").font(.system(size: 15, weight: .semibold)).foregroundStyle(item.draft.published ? theme.accent2 : theme.muted)
                         }
                         .tint(theme.accent)
                         .accessibilityLabel("Publish \(program.title)")

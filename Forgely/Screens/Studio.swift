@@ -38,14 +38,15 @@ struct StudioView: View {
         Screen {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(draft.published ? "Published" : "Draft").font(.system(size: 15, weight: .bold)).foregroundStyle(draft.published ? theme.accent2 : theme.muted)
-                    Text(draft.published ? "Live in Discover on this phone." : "Only you can see it.").font(.system(size: 13)).foregroundStyle(theme.faint)
+                    Text(draft.published ? "Public" : "Private").font(.system(size: 15, weight: .bold)).foregroundStyle(draft.published ? theme.accent2 : theme.muted)
+                    Text(draft.published ? "Live on your profile and in Discover." : "Only you can see it.").font(.system(size: 13)).foregroundStyle(theme.faint)
                 }
                 Spacer()
-                Toggle("Published", isOn: Binding(get: { draft.published }, set: { on in
+                Toggle("Public", isOn: Binding(get: { draft.published }, set: { on in
                     if on && !account.allow(.publishProgram) { return }
-                    patch { $0.published = on }
+                    Task { await account.setProgramPublished(on, id: programId) }
                 })).labelsHidden().tint(theme.accent)
+                .accessibilityLabel(draft.published ? "Unpublish program" : "Publish program")
             }
             .card(padding: 14)
 
@@ -106,21 +107,30 @@ struct StudioView: View {
                 }
             } else {
                 Chip(label: "Free", on: true) {}
-                Fine("Become a creator to sell programs and be featured in Discover.")
+                Fine("Anyone can publish a free program to Discover. Become a creator to sell it.")
             }
 
             Button(publishTitle(draft)) {
                 guard account.allow(.publishProgram) else { return }
-                let creator = Logic.isCreator(store.state)
-                patch {
-                    $0.published = true
-                    if !creator { $0.price = 0 }
-                }
                 let name = draft.title.isEmpty ? "Untitled program" : draft.title
-                store.notify(creator ? "\(name) is live in Discover." : "\(name) is on your profile.")
+                Task {
+                    await account.setProgramPublished(true, id: programId)
+                    store.notify("\(name) is live in Discover.")
+                }
             }
             .buttonStyle(.primaryFull)
             .accessibilityIdentifier("publish")
+            if draft.published {
+                Button("Unpublish") {
+                    let name = draft.title.isEmpty ? "Untitled program" : draft.title
+                    Task {
+                        await account.setProgramPublished(false, id: programId)
+                        store.notify("\(name) is private again.")
+                    }
+                }
+                .buttonStyle(.ghostFull)
+                .accessibilityIdentifier("unpublish")
+            }
             Button("Preview as a lifter") { router.push(.program(programId)) }.buttonStyle(.ghostFull)
             if programId != DRAFT_ID {
                 Button("Delete program") { confirmDelete = true }.buttonStyle(.dangerFull)
@@ -153,12 +163,12 @@ struct StudioView: View {
                 store.notify("Program deleted.")
                 router.pop()
             }
-        } message: { Text("It disappears from Discover and your studio on this phone.") }
+        } message: { Text("It disappears from Discover, your profile, and your studio.") }
     }
 
     private func publishTitle(_ draft: CreatorDraft) -> String {
         if draft.published { return "Save and keep live" }
-        return Logic.isCreator(store.state) ? "Publish to Discover" : "Publish to my profile"
+        return "Publish to Discover"
     }
 
     private func editorMeals(_ draft: CreatorDraft) -> [DraftMeal] {

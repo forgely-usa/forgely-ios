@@ -65,6 +65,8 @@
 		C8D1E2F30415263748596A01 /* ShareCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8D1E2F30415263748596A11 /* ShareCards.swift */; };
 		C8D1E2F30415263748596A02 /* ShareCardsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8D1E2F30415263748596A12 /* ShareCardsScreen.swift */; };
 		C8D1E2F30415263748596A03 /* ShareCardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8D1E2F30415263748596A13 /* ShareCardTests.swift */; };
+		D4E5F60718293A4B5C6D7E01 /* DiscoverCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4E5F60718293A4B5C6D7E11 /* DiscoverCatalog.swift */; };
+		D4E5F60718293A4B5C6D7E02 /* PublicProgramTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4E5F60718293A4B5C6D7E12 /* PublicProgramTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -140,6 +142,8 @@
 		C8D1E2F30415263748596A11 /* ShareCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareCards.swift; sourceTree = "<group>"; };
 		C8D1E2F30415263748596A12 /* ShareCardsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareCardsScreen.swift; sourceTree = "<group>"; };
 		C8D1E2F30415263748596A13 /* ShareCardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareCardTests.swift; sourceTree = "<group>"; };
+		D4E5F60718293A4B5C6D7E11 /* DiscoverCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverCatalog.swift; sourceTree = "<group>"; };
+		D4E5F60718293A4B5C6D7E12 /* PublicProgramTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PublicProgramTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -172,6 +176,7 @@
 				A7B8C9D0E1F2031425364713 /* SupersetTests.swift */,
 				B7C8D9E0F1A2031425364711 /* WorkoutInputTests.swift */,
 				C8D1E2F30415263748596A13 /* ShareCardTests.swift */,
+				D4E5F60718293A4B5C6D7E12 /* PublicProgramTests.swift */,
 			);
 			path = ForgelyTests;
 			sourceTree = "<group>";
@@ -271,6 +276,7 @@
 				E1F2A3B4C5D60718293A4B13 /* SupabaseStorage.swift */,
 				F3A1B2C3D4E5F60718293A11 /* Notifications.swift */,
 				C8D1E2F30415263748596A11 /* ShareCards.swift */,
+				D4E5F60718293A4B5C6D7E11 /* DiscoverCatalog.swift */,
 			);
 			path = Model;
 			sourceTree = "<group>";
@@ -379,6 +385,7 @@
 				A7B8C9D0E1F2031425364703 /* SupersetTests.swift in Sources */,
 				B7C8D9E0F1A2031425364701 /* WorkoutInputTests.swift in Sources */,
 				C8D1E2F30415263748596A03 /* ShareCardTests.swift in Sources */,
+				D4E5F60718293A4B5C6D7E02 /* PublicProgramTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -433,6 +440,7 @@
 				A51B598FAD92B7DE930EDBC7 /* Workout.swift in Sources */,
 				C8D1E2F30415263748596A01 /* ShareCards.swift in Sources */,
 				C8D1E2F30415263748596A02 /* ShareCardsScreen.swift in Sources */,
+				D4E5F60718293A4B5C6D7E01 /* DiscoverCatalog.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

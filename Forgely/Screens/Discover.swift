@@ -3,29 +3,73 @@ import SwiftUI
 struct DiscoverView: View {
     @Environment(AppStore.self) private var store
     @Environment(Router.self) private var router
+    @Environment(AccountSession.self) private var account
     @Environment(\.theme) private var theme
     @State private var goal: Goal?
+    @State private var query = ""
+    @State private var section: DiscoverSection = .all
 
     var body: some View {
-        let state = store.state
-        let list = Logic.catalog(state).filter { goal == nil || $0.goal == goal }
-        Screen {
+        let feed = DiscoverCatalog.feed(
+            state: store.state,
+            community: account.communityPrograms,
+            updatedAt: account.communityUpdatedAt,
+            goal: goal,
+            query: query,
+            authors: account.socialAuthors
+        )
+        let showCommunity = section != .catalog
+        let showCatalog = section != .community
+        Screen(onRefresh: { await account.refreshDiscoverPrograms() }) {
             Kicker("Discover")
             Headline("Programs")
             FindLiftersButton()
+            LabeledField(label: "Search", placeholder: "Program, goal, or creator", text: $query)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .accessibilityIdentifier("discoverSearch")
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    Chip(label: "All", on: goal == nil) { goal = nil }
+                    Chip(label: "All", on: section == .all) { section = .all }
+                    Chip(label: "Community", on: section == .community) { section = .community }
+                    Chip(label: "Catalog", on: section == .catalog) { section = .catalog }
+                }
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    Chip(label: "All goals", on: goal == nil) { goal = nil }
                     ForEach(Goal.allCases) { item in Chip(label: item.label, on: goal == item) { goal = item } }
                 }
             }
-            ForEach(list) { program in
-                ProgramCard(program: program)
+            if showCommunity {
+                SectionHead("From the community")
+                if feed.community.isEmpty {
+                    Fine(account.backendConfigured
+                         ? "No public programs match yet. Publish one in The Forge to list it here."
+                         : "Community programs appear here when cloud accounts are configured.")
+                }
+                ForEach(feed.community) { program in
+                    ProgramCard(program: program)
+                }
             }
-            if list.isEmpty { EmptyStateView(title: "Nothing here", message: "Try another goal.") }
+            if showCatalog {
+                SectionHead("Catalog")
+                ForEach(feed.catalog) { program in
+                    ProgramCard(program: program)
+                }
+                if feed.catalog.isEmpty { EmptyStateView(title: "Nothing here", message: "Try another goal or search.") }
+            }
+            if showCommunity && !showCatalog && feed.community.isEmpty {
+                EmptyStateView(title: "Nothing here", message: "Try another goal or search.")
+            }
         }
         .toolbar(.hidden, for: .navigationBar)
+        .task { await account.refreshDiscoverPrograms() }
     }
+}
+
+private enum DiscoverSection: String {
+    case all, community, catalog
 }
 
 struct ProgramCard: View {
@@ -37,24 +81,49 @@ struct ProgramCard: View {
     var body: some View {
         let state = store.state
         let creator = account.person(for: program.creatorId)
+        let attribution = DiscoverCatalog.attribution(for: program, authors: account.socialAuthors, fallback: creator)
         let active = state.activeProgramId == program.id
-        Button { router.push(.program(program.id)) } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                CoverView(program: program, height: 120)
-                HStack(spacing: 8) {
-                    AvatarView(name: creator.name, hue: creator.hue, size: 24, photoFile: Logic.avatarFile(for: program.creatorId, state))
-                    Text(creator.name).font(.system(size: 14, weight: .medium)).foregroundStyle(theme.muted)
-                    if program.creatorId == "me" { CreatorBadge(small: true) }
-                    Spacer()
-                    if active { RowTag(text: "Active") }
+        VStack(alignment: .leading, spacing: 8) {
+            Button { router.push(.program(program.id)) } label: {
+                VStack(alignment: .leading, spacing: 8) {
+                    CoverView(program: program, height: 120)
+                    Text(program.title).font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.ink).multilineTextAlignment(.leading)
+                    Text(program.tagline).font(.system(size: 15)).foregroundStyle(theme.ink).multilineTextAlignment(.leading)
+                    Text("\(program.goal.label) · \(program.level.label) · \(program.weeks) wk · \(program.daysPerWeek) days · \(program.price == 0 ? "Free" : Logic.usd(program.price))")
+                        .font(.system(size: 13)).foregroundStyle(theme.faint)
                 }
-                Text(program.tagline).font(.system(size: 15)).foregroundStyle(theme.ink).multilineTextAlignment(.leading)
-                Text("\(program.goal.label) · \(program.level.label) · \(program.weeks) wk · \(program.daysPerWeek) days · \(program.price == 0 ? "Free" : Logic.usd(program.price))")
-                    .font(.system(size: 13)).foregroundStyle(theme.faint)
             }
-            .card(padding: 12)
+            .buttonStyle(.plain)
+            HStack(spacing: 8) {
+                Button {
+                    openCreator(program.creatorId)
+                } label: {
+                    HStack(spacing: 8) {
+                        AvatarView(name: attribution.name, hue: creator.hue, size: 24, photoFile: Logic.avatarFile(for: program.creatorId, state))
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(attribution.name).font(.system(size: 14, weight: .medium)).foregroundStyle(theme.muted)
+                            if program.creatorId != "me" {
+                                Text(attribution.handle).font(.system(size: 12)).foregroundStyle(theme.faint)
+                            }
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Open \(attribution.name)")
+                if program.creatorId == "me" { CreatorBadge(small: true) }
+                Spacer()
+                if active { RowTag(text: "Active") }
+            }
         }
-        .buttonStyle(.plain)
+        .card(padding: 12)
+    }
+
+    private func openCreator(_ creatorId: String) {
+        if creatorId == "me" || Catalog.people.contains(where: { $0.id == creatorId }) {
+            router.push(.creator(creatorId))
+        } else {
+            router.push(.lifter(creatorId))
+        }
     }
 }
 
@@ -71,6 +140,7 @@ struct ProgramDetailView: View {
         Screen {
             if let program = account.program(for: programId) {
                 let creator = account.person(for: program.creatorId)
+                let attribution = DiscoverCatalog.attribution(for: program, authors: account.socialAuthors, fallback: creator)
                 let owned = state.ownedIds.contains(program.id) || Logic.isMine(state, program.id) || program.price == 0
                 let active = state.activeProgramId == program.id
                 let loggedHere = Logic.loggedSessions(state.logs, programId: program.id) > 0
@@ -84,10 +154,10 @@ struct ProgramDetailView: View {
                     }
                 } label: {
                     HStack(spacing: 10) {
-                        AvatarView(name: creator.name, hue: creator.hue, size: 36, photoFile: Logic.avatarFile(for: program.creatorId, state))
+                        AvatarView(name: attribution.name, hue: creator.hue, size: 36, photoFile: Logic.avatarFile(for: program.creatorId, state))
                         VStack(alignment: .leading) {
-                            Text(creator.name).font(.system(size: 16, weight: .semibold)).foregroundStyle(theme.ink)
-                            Text(creator.handle).font(.system(size: 13)).foregroundStyle(theme.muted)
+                            Text(attribution.name).font(.system(size: 16, weight: .semibold)).foregroundStyle(theme.ink)
+                            Text(attribution.handle).font(.system(size: 13)).foregroundStyle(theme.muted)
                         }
                         Spacer()
                         Image(systemName: "chevron.right").foregroundStyle(theme.faint)
@@ -108,6 +178,7 @@ struct ProgramDetailView: View {
                 } else if owned {
                     Button(state.activeProgramId != nil ? "Switch to this program" : "Start program") {
                         guard account.allow(.startProgram) else { return }
+                        account.keepLocalCopy(program)
                         store.startProgram(program.id, price: program.price, weeks: program.weeks)
                         store.notify("\(program.title) is on Today.")
                         router.reset(to: .today)
@@ -164,8 +235,13 @@ struct ProgramDetailView: View {
         .navigationTitle("Program")
         .navigationBarTitleDisplayMode(.inline)
         .shareCardSheet($shareLaunch)
+        .task {
+            if account.program(for: programId) == nil {
+                await account.refreshDiscoverPrograms()
+            }
+        }
         .toolbar {
-            if let program = Logic.getProgram(store.state, programId), !Logic.isMine(store.state, program.id) {
+            if let program = account.program(for: programId), !Logic.isMine(store.state, program.id) {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button("Hide this program") {
@@ -195,7 +271,7 @@ struct CheckoutView: View {
     var programId: String
     var body: some View {
         Screen {
-            if let program = Logic.getProgram(store.state, programId) {
+            if let program = account.program(for: programId) {
                 Kicker("Checkout")
                 Headline(program.title, size: 28)
                 VStack(spacing: 10) {
@@ -205,6 +281,7 @@ struct CheckoutView: View {
                 .card()
                 Button("Confirm · \(Logic.usd(program.price))") {
                     guard account.allow(.startProgram) else { return }
+                    account.keepLocalCopy(program)
                     store.startProgram(program.id, price: program.price, weeks: program.weeks, purchase: true)
                     store.notify("Unlocked. \(program.title) is on Today.")
                     router.reset(to: .today)
@@ -249,7 +326,7 @@ struct CreatorPageView: View {
             if isMe && state.profile.isCreator {
                 Fine("Storefront preview: this is what lifters see. Only published programs are listed for them.")
             } else if isMe {
-                Fine("Programs you publish show here. They are not listed in Discover.")
+                Fine("Programs you publish show here and in Discover.")
             }
             let programs = Logic.programsForPerson(creatorId, state)
             SectionHead("Programs")

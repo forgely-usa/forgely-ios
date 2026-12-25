@@ -23,6 +23,10 @@ final class AccountSession {
     var notificationsReady = false
     var unreadNotificationCount: Int { NotificationInbox.unreadCount(notifications) }
     var cachedPrograms: [String: Program] = [:]
+    /// Live published public programs from other people, newest first.
+    var communityPrograms: [Program] = []
+    var communityUpdatedAt: [String: Double] = [:]
+    var discoverReady = false
     @ObservationIgnored private var publishedPostIds: Set<String> = []
     @ObservationIgnored private var commentSubmitInFlight = false
     @ObservationIgnored private let commentSubmitLock = NSLock()
@@ -213,7 +217,10 @@ final class AccountSession {
     }
 
     func onForeground() {
-        Task { await syncOnForeground() }
+        Task {
+            await refreshDiscoverPrograms()
+            await syncOnForeground()
+        }
     }
 
     /// Non-blocking open/foreground sync. Rapid `scenePhase` toggles share one
@@ -231,6 +238,7 @@ final class AccountSession {
         await runSync(pushFirst: true)
         await refreshSocialGraph()
         await refreshNotifications()
+        await refreshDiscoverPrograms()
     }
 
     func finishSignIn(_ session: AuthSession) async {
@@ -376,6 +384,7 @@ final class AccountSession {
             store.applyRemote(merged.state)
         }
         await refreshSocialGraph()
+        await refreshDiscoverPrograms()
     }
 
     func scheduleUsernameCheck(_ raw: String) {
@@ -871,13 +880,86 @@ final class AccountSession {
     }
 
     func loadPublicPrograms(ownerId: String, ownerName: String, isCreator: Bool) async -> [Program] {
+        let normalized = SocialID.normalize(ownerId)
         guard let social else { return Logic.programsForPerson(ownerId, store.state) }
-        let rows = (try? await social.fetchPublicPrograms(ownerId: ownerId)) ?? []
-        let programs = ProfileContent.programs(from: rows, ownerId: ownerId, ownerName: ownerName, priced: isCreator)
+        let rows = (try? await social.fetchPublicPrograms(ownerId: normalized)) ?? []
+        let programs = ProfileContent.programs(
+            from: rows,
+            ownerId: normalized,
+            ownerName: ownerName,
+            priced: isCreator,
+            viewerId: session?.userId
+        )
         for program in programs { cachedPrograms[program.id] = program }
         let sample = Logic.programsForPerson(ownerId, store.state)
         var seen = Set(programs.map(\.id))
         return programs + sample.filter { seen.insert($0.id).inserted }
+    }
+
+    /// Pull published public programs for Discover. Works signed-in and signed-out.
+    func refreshDiscoverPrograms() async {
+        guard let social else {
+            communityPrograms = []
+            communityUpdatedAt = [:]
+            discoverReady = true
+            return
+        }
+        do {
+            let rows = try await social.fetchDiscoverPrograms()
+            let ownerIds = rows.map { SocialID.normalize($0.ownerId) }
+            if let profiles = try? await social.publicProfiles(ids: ownerIds) {
+                for profile in profiles { socialAuthors[profile.id] = profile }
+            }
+            let viewer = session?.userId
+            var stamps: [String: Double] = [:]
+            var programs: [Program] = []
+            for row in rows {
+                let owner = SocialID.normalize(row.ownerId)
+                if let viewer, SocialID.matches(owner, viewer) { continue }
+                let profile = socialAuthors[owner]
+                let mapped = DiscoverCatalog.program(
+                    from: row,
+                    viewerId: viewer,
+                    ownerName: profile?.shownName ?? "Lifter",
+                    priced: profile?.isCreator ?? (row.priceCents > 0)
+                )
+                programs.append(mapped)
+                stamps[mapped.id] = row.updatedAt
+                cachedPrograms[mapped.id] = mapped
+            }
+            store.refreshImportedPrograms(programs)
+            communityPrograms = DiscoverCatalog.rank(programs, updatedAt: stamps)
+            communityUpdatedAt = stamps
+            discoverReady = true
+        } catch {
+            discoverReady = true
+        }
+    }
+
+    func setProgramPublished(_ published: Bool, id: String) async {
+        store.setPublished(published, id: id)
+        await syncPublishedProgram(id: id)
+        await refreshDiscoverPrograms()
+    }
+
+    /// Immediate publish / unpublish write. Offline failures stay queued for the next sync.
+    func syncPublishedProgram(id: String) async {
+        guard let social, let engine, let userId = session?.userId else { return }
+        guard let draft = Logic.draftById(store.state, id) else { return }
+        let stamp = store.state.syncStamps["program:\(id)"] ?? Logic.nowMs()
+        let row = ProgramRow.from(id: id, draft: draft, ownerId: userId, updatedAt: stamp)
+        do {
+            try await social.publishProgram(row, userId: userId)
+        } catch {
+            engine.enqueueProgram(row)
+            engine.enqueueFailure(state: store.state, userId: userId)
+        }
+    }
+
+    /// Copy a community program locally before starting so Today can resolve it.
+    func keepLocalCopy(_ program: Program) {
+        cachedPrograms[program.id] = program
+        store.importProgram(program)
     }
 
     func loadPublicStats(userId: String) async -> PublicProfileStats {
@@ -886,7 +968,7 @@ final class AccountSession {
     }
 
     func program(for id: String) -> Program? {
-        Logic.getProgram(store.state, id) ?? cachedPrograms[id]
+        Logic.getProgram(store.state, id) ?? cachedPrograms[id] ?? communityPrograms.first { $0.id == id }
     }
 
     func toggleSocialLike(_ postId: String) async {
@@ -935,7 +1017,7 @@ final class AccountSession {
 
     func person(for authorId: String) -> Person {
         if authorId == "me" { return Logic.getPerson(store.state.profile, "me") }
-        if let profile = socialAuthors[authorId] {
+        if let profile = socialAuthors[authorId] ?? socialAuthors[SocialID.normalize(authorId)] {
             return Person(
                 id: profile.id,
                 name: profile.shownName,

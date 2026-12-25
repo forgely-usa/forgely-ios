@@ -348,7 +348,29 @@ final class AppStore {
         }
     }
 
-    func setPublished(_ published: Bool, id: String) { updateDraft(id) { $0.published = published } }
+    func setPublished(_ published: Bool, id: String) {
+        updateDraft(id) { ProgramPublish.apply(published, to: &$0, isCreator: Logic.isCreator(state)) }
+    }
+
+    /// Keep a started community program on this phone. Day-order edits stay in `exerciseOrder`.
+    func importProgram(_ program: Program) {
+        guard !Logic.isMine(state, program.id) else { return }
+        if Catalog.programs.contains(where: { $0.id == program.id }) { return }
+        state.importedPrograms[program.id] = program
+    }
+
+    /// Refresh cached copies of already-started community programs without kicking a cloud upload.
+    func refreshImportedPrograms(_ programs: [Program]) {
+        var next = state
+        var changed = false
+        for program in programs where next.importedPrograms[program.id] != nil {
+            if next.importedPrograms[program.id] != program {
+                next.importedPrograms[program.id] = program
+                changed = true
+            }
+        }
+        if changed { applyRemote(next) }
+    }
 
     func addProgram(_ id: String, _ draft: CreatorDraft) { state.extraDrafts[id] = draft }
 

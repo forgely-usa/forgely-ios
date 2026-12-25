@@ -394,7 +394,7 @@ final class StoreTests: XCTestCase {
         draft.published = true
         draft.price = 29
         store.addProgram("garage", draft)
-        XCTAssertFalse(Logic.catalog(store.state).contains { $0.id == "garage" })
+        XCTAssertTrue(Logic.catalog(store.state).contains { $0.id == "garage" }, "any published program is listed in Discover")
         XCTAssertEqual(Logic.getProgram(store.state, "garage")?.price, 0)
 
         var c = CreatorProfile()
@@ -485,7 +485,7 @@ final class LogicTests: XCTestCase {
         XCTAssertTrue(Logic.hasMeals(program))
     }
 
-    func testNonCreatorProgramsStayOffDiscover() {
+    func testPublishedProgramsAppearInDiscoverForAnyLifter() {
         var state = AppState()
         state.profile.role = .lifter
         state.creator.setup = false
@@ -495,7 +495,8 @@ final class LogicTests: XCTestCase {
         draft.price = 49
         state.extraDrafts["garage"] = draft
         let discover = Logic.catalog(state)
-        XCTAssertFalse(discover.contains { $0.id == "garage" })
+        XCTAssertTrue(discover.contains { $0.id == "garage" })
+        XCTAssertEqual(discover.first { $0.id == "garage" }?.price, 0)
         XCTAssertFalse(discover.contains { $0.id == "nina-home" || $0.id == "omar-return" })
         let mine = Logic.programsForPerson("me", state)
         XCTAssertEqual(mine.map(\.id), ["garage"])
@@ -537,7 +538,7 @@ final class LogicTests: XCTestCase {
         let mine = Logic.myCommunities(state)
         XCTAssertEqual(mine.map(\.id), ["garage", "ember"])
         XCTAssertEqual(mine.map(\.owned), [true, false])
-        XCTAssertFalse(Logic.catalog(state).contains { $0.id == "garage" })
+        XCTAssertTrue(Logic.catalog(state).contains { $0.id == "garage" })
         let browse = Logic.communitiesToJoin(state)
         XCTAssertFalse(browse.contains { $0.id == "ember" || $0.id == "garage" })
         XCTAssertTrue(browse.contains { $0.id == "nina-home" })

@@ -65,6 +65,17 @@ final class CloudSyncEngine: @unchecked Sendable {
         persistQueue()
     }
 
+    func enqueueProgram(_ row: ProgramRow) {
+        guard let data = try? JSONSerialization.data(withJSONObject: row.json()) else { return }
+        queue.removeAll { $0.table == "programs" && $0.recordId == row.cloudId }
+        queue.append(SyncOp(kind: .upsert, table: "programs", recordId: row.cloudId.isEmpty ? row.id : row.cloudId, payload: data, updatedAt: row.updatedAt))
+        persistQueue()
+    }
+
+    func upsertProgram(_ row: ProgramRow) async throws {
+        try await rest.upsert(table: "programs", rows: [row.json()], onConflict: "id")
+    }
+
     /// Replay queued writes for `userId`. Stale rows from a previous account on
     /// this phone are dropped so they cannot fail RLS and abort the new sync.
     /// Failures stay queued; the caller still pushes the current local state.

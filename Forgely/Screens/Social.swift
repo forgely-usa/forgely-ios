@@ -216,7 +216,7 @@ struct PublicLifterView: View {
         profile = await account.loadPublicProfile(userId)
         posts = await account.loadPublicPosts(authorId: userId)
         let live = account.socialAuthors[userId] ?? profile
-        programs = await account.loadPublicPrograms(ownerId: userId, ownerName: live?.shownName ?? "Lifter", isCreator: live?.isCreator ?? false)
+        programs = await account.loadPublicPrograms(ownerId: SocialID.normalize(userId), ownerName: live?.shownName ?? "Lifter", isCreator: live?.isCreator ?? false)
         stats = await account.loadPublicStats(userId: userId)
     }
 }

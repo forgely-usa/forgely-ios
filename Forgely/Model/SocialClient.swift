@@ -355,14 +355,42 @@ final class SocialClient: @unchecked Sendable {
         let rows = try await rest.select(
             table: "programs",
             query: [
-                "owner_id": "eq.\(ownerId)",
+                "owner_id": "eq.\(SocialID.normalize(ownerId))",
                 "is_public": "eq.true",
-                "select": "id,owner_id,title,tagline,description,is_public,published,price_cents,draft,days,meals",
+                "published": "eq.true",
+                "select": "id,owner_id,title,tagline,description,is_public,published,price_cents,draft,days,meals,updated_at",
                 "order": "updated_at.desc"
             ],
             allowAnonymous: true
         )
-        return rows.compactMap(ProgramRow.parse)
+        return rows.compactMap(ProgramRow.parse).filter(DiscoverCatalog.isLivePublic)
+    }
+
+    /// Live community catalog. Anon and signed-in clients can read published public rows.
+    func fetchDiscoverPrograms() async throws -> [ProgramRow] {
+        let rows = try await rest.select(
+            table: "programs",
+            query: [
+                "is_public": "eq.true",
+                "published": "eq.true",
+                "select": "id,owner_id,title,tagline,description,is_public,published,price_cents,draft,days,meals,updated_at",
+                "order": "updated_at.desc"
+            ],
+            allowAnonymous: true
+        )
+        return rows.compactMap(ProgramRow.parse).filter(DiscoverCatalog.isLivePublic)
+    }
+
+    /// Upsert one owned program after ensuring `public.profiles` exists.
+    func publishProgram(_ row: ProgramRow, userId: String) async throws {
+        try await ensureOwnProfile(userId: userId)
+        do {
+            try await rest.upsert(table: "programs", rows: [row.json()], onConflict: "id")
+        } catch {
+            guard SocialClient.isMissingProfileFK(error) else { throw error }
+            try await ensureOwnProfile(userId: userId)
+            try await rest.upsert(table: "programs", rows: [row.json()], onConflict: "id")
+        }
     }
 
     func fetchPublicStats(userId: String) async throws -> PublicProfileStats {

@@ -218,6 +218,7 @@ struct ScreenBackground: ViewModifier {
 /// A scrolling screen with the standard padding and spacing.
 struct Screen<Content: View>: View {
     var spacing: CGFloat = 16
+    var onRefresh: (() async -> Void)? = nil
     @ViewBuilder var content: Content
     var body: some View {
         ScrollView {
@@ -228,6 +229,19 @@ struct Screen<Content: View>: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .screenBackground()
+        .modifier(OptionalRefresh(onRefresh: onRefresh))
+    }
+}
+
+private struct OptionalRefresh: ViewModifier {
+    var onRefresh: (() async -> Void)?
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let onRefresh {
+            content.refreshable { await onRefresh() }
+        } else {
+            content
+        }
     }
 }
 

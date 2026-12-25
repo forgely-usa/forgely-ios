@@ -60,7 +60,7 @@ struct ProfileView: View {
                 case .stats:
                     ProfileOwnStatsTab()
                 case .programs:
-                    ProfileProgramsTab(programs: ProfileContent.ownPrograms(state), emptyMessage: "Publish a program in The Forge to show it here.")
+                    OwnProfileProgramsTab()
                 }
                 EmptyView().id("links")
             }
@@ -166,7 +166,67 @@ struct ProfileProgramsTab: View {
             EmptyStateView(title: "No public programs", message: emptyMessage)
                 .card()
         } else {
+            Fine("\(programs.count) public program\(programs.count == 1 ? "" : "s")")
             ForEach(programs) { program in ProgramCard(program: program) }
+        }
+    }
+}
+
+struct OwnProfileProgramsTab: View {
+    @Environment(AppStore.self) private var store
+    @Environment(Router.self) private var router
+    @Environment(AccountSession.self) private var account
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let published = ProfileContent.ownPrograms(store.state)
+        let drafts = ProfileContent.ownProgramRows(store.state).filter { !$0.draft.published }
+        if published.isEmpty && drafts.isEmpty {
+            EmptyStateView(title: "No public programs", message: "Publish a program in The Forge to show it here.")
+                .card()
+        }
+        if !published.isEmpty {
+            Fine("\(published.count) published")
+            ForEach(published) { program in
+                VStack(alignment: .leading, spacing: 8) {
+                    ProgramCard(program: program)
+                    HStack {
+                        RowTag(text: "Published")
+                        Spacer()
+                        Button("Edit") { router.push(.studio(program.id)) }.buttonStyle(.ghostSmall)
+                        Button("Unpublish") {
+                            Task {
+                                await account.setProgramPublished(false, id: program.id)
+                                store.notify("\(program.title) is private again.")
+                            }
+                        }
+                        .buttonStyle(.ghostSmall)
+                    }
+                }
+            }
+        }
+        if !drafts.isEmpty {
+            SectionHead("Private drafts")
+            ForEach(drafts, id: \.id) { item in
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.draft.title.isEmpty ? "Untitled program" : item.draft.title)
+                            .font(.system(size: 16, weight: .semibold)).foregroundStyle(theme.ink)
+                        Text("Private").font(.system(size: 13)).foregroundStyle(theme.muted)
+                    }
+                    Spacer()
+                    Button("Edit") { router.push(.studio(item.id)) }.buttonStyle(.ghostSmall)
+                    Button("Publish") {
+                        guard account.allow(.publishProgram) else { return }
+                        Task {
+                            await account.setProgramPublished(true, id: item.id)
+                            store.notify("\((item.draft.title.isEmpty ? "Untitled program" : item.draft.title)) is live in Discover.")
+                        }
+                    }
+                    .buttonStyle(.ghostSmall)
+                }
+                .card(padding: 12)
+            }
         }
     }
 }
@@ -456,7 +516,7 @@ struct ForgeView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.draft.title.isEmpty ? "Untitled program" : item.draft.title).font(.system(size: 16, weight: .semibold)).foregroundStyle(theme.ink)
-                        Text(item.draft.published ? (state.profile.isCreator ? "In Discover" : "On your profile") : "Draft").font(.system(size: 13)).foregroundStyle(theme.muted)
+                        Text(item.draft.published ? "Public · In Discover" : "Private").font(.system(size: 13)).foregroundStyle(theme.muted)
                     }
                     Spacer()
                     if item.draft.published {
@@ -468,7 +528,7 @@ struct ForgeView: View {
             }
             Fine(state.profile.isCreator
                  ? "A published program is in Discover and can have a price. Open its community from the row, or from Feed."
-                 : "A program you publish is free and shows on your profile. It is not listed in Discover.")
+                 : "A program you publish is free and shows on your profile and in Discover.")
             if sections.contains(.dashboard) {
                 SectionHead("Creator")
                 VStack(spacing: 0) {

@@ -43,7 +43,10 @@ enum CloudSync {
 
     static func localRecordId(userId: String, cloudId: String) -> String {
         let prefix = "\(userId):"
-        return cloudId.hasPrefix(prefix) ? String(cloudId.dropFirst(prefix.count)) : cloudId
+        if cloudId.lowercased().hasPrefix(prefix.lowercased()) {
+            return String(cloudId.dropFirst(prefix.count))
+        }
+        return cloudId
     }
 
     static func stampChanges(from old: AppState, to new: inout AppState, now: Double = Logic.nowMs()) {
@@ -601,6 +604,7 @@ struct ProfileRow: Equatable {
 
 struct ProgramRow: Equatable {
     var id: String
+    var cloudId: String = ""
     var ownerId: String
     var draft: CreatorDraft
     var isPublic: Bool
@@ -608,7 +612,16 @@ struct ProgramRow: Equatable {
     var updatedAt: Double
 
     static func from(id: String, draft: CreatorDraft, ownerId: String, updatedAt: Double) -> ProgramRow {
-        ProgramRow(id: id, ownerId: ownerId, draft: draft, isPublic: draft.published, priceCents: Int((draft.price * 100).rounded()), updatedAt: updatedAt)
+        let owner = SocialID.normalize(ownerId)
+        return ProgramRow(
+            id: id,
+            cloudId: CloudSync.cloudRecordId(userId: owner, localId: id),
+            ownerId: owner,
+            draft: draft,
+            isPublic: draft.published,
+            priceCents: Int((draft.price * 100).rounded()),
+            updatedAt: updatedAt
+        )
     }
 
     func json() -> [String: Any] {
@@ -617,9 +630,10 @@ struct ProgramRow: Equatable {
             guard let data = try? encoder.encode(draft), let object = try? JSONSerialization.jsonObject(with: data) else { return [:] }
             return object
         }()
+        let owner = SocialID.normalize(ownerId)
         return [
-            "id": CloudSync.cloudRecordId(userId: ownerId, localId: id),
-            "owner_id": ownerId,
+            "id": cloudId.isEmpty ? CloudSync.cloudRecordId(userId: owner, localId: id) : cloudId,
+            "owner_id": owner,
             "title": draft.title,
             "tagline": draft.tagline,
             "description": draft.description,
@@ -644,7 +658,7 @@ struct ProgramRow: Equatable {
 
     static func parse(_ row: [String: Any]) -> ProgramRow? {
         guard let rawId = JSONValue.string(row["id"]) else { return nil }
-        let ownerId = JSONValue.string(row["owner_id"]) ?? ""
+        let ownerId = SocialID.normalize(JSONValue.string(row["owner_id"]) ?? "")
         let id = CloudSync.localRecordId(userId: ownerId, cloudId: rawId)
         let decoder = JSONDecoder()
         var draft = CreatorDraft()
@@ -659,8 +673,10 @@ struct ProgramRow: Equatable {
             draft.published = JSONValue.bool(row["published"]) ?? false
             if let cents = JSONValue.int(row["price_cents"]) { draft.price = Double(cents) / 100 }
         }
+        if JSONValue.bool(row["published"]) == true { draft.published = true }
         return ProgramRow(
             id: id,
+            cloudId: rawId,
             ownerId: ownerId,
             draft: draft,
             isPublic: JSONValue.bool(row["is_public"]) ?? false,

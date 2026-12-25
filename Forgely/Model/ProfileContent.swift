@@ -139,11 +139,18 @@ enum ProfileContent {
         return streak
     }
 
-    static func programs(from rows: [ProgramRow], ownerId: String, ownerName: String, priced: Bool) -> [Program] {
-        rows.filter { $0.isPublic && $0.draft.published }.map { row in
-            var program = draftToProgram(row.id, row.draft, ownerName, priced: priced)
-            program.creatorId = ownerId
-            return program
+    static func programs(from rows: [ProgramRow], ownerId: String, ownerName: String, priced: Bool, viewerId: String? = nil) -> [Program] {
+        rows.filter(DiscoverCatalog.isLivePublic).map { row in
+            DiscoverCatalog.program(from: row, viewerId: viewerId, ownerName: ownerName, priced: priced)
+        }
+    }
+
+    static func ownProgramRows(_ state: AppState) -> [(id: String, draft: CreatorDraft)] {
+        Logic.draftList(state).filter { item in
+            if item.id == DRAFT_ID && item.draft.title.trimmingCharacters(in: .whitespaces).isEmpty && !item.draft.published {
+                return false
+            }
+            return true
         }
     }
 }

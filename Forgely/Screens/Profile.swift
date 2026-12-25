@@ -174,6 +174,7 @@ struct ProfileProgramsTab: View {
 struct ProfileOwnStatsTab: View {
     @Environment(AppStore.self) private var store
     @Environment(\.theme) private var theme
+    @State private var shareLaunch: ShareCardLaunch?
 
     var body: some View {
         let state = store.state
@@ -184,6 +185,11 @@ struct ProfileOwnStatsTab: View {
             StatTile(value: "\(ProfileContent.streakDays(state))", label: "Streak")
         }
         .card(padding: 14)
+        Button("Share Program Recap") {
+            shareLaunch = ShareCardLaunch(kind: .recap)
+        }
+        .buttonStyle(.primaryFull)
+        .accessibilityIdentifier("shareProgramRecap")
         SectionHead("Personal records")
         if state.prs.isEmpty {
             Fine("Log a heavier set to put a record here.")
@@ -197,6 +203,16 @@ struct ProfileOwnStatsTab: View {
                         }
                         Spacer()
                         Text(Logic.loadLine(pr.weight, pr.reps)).font(.system(size: 15, weight: .bold)).foregroundStyle(theme.accent2)
+                        Button {
+                            shareLaunch = ShareCardLaunch(kind: .pr, prId: pr.id)
+                        } label: {
+                            Image(systemName: "square.and.arrow.up")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(theme.accent2)
+                                .frame(width: 32, height: 32)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Share \(pr.exercise) PR")
                     }
                     .padding(.vertical, 10)
                     .overlay(alignment: .bottom) { Rectangle().fill(theme.line).frame(height: 1) }
@@ -223,6 +239,8 @@ struct ProfileOwnStatsTab: View {
         }
         CardioHistorySection()
         StatsSections()
+        EmptyView()
+            .shareCardSheet($shareLaunch)
     }
 }
 

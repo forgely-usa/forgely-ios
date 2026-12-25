@@ -10,6 +10,9 @@ struct Celebration: Identifiable, Hashable {
     var big: String
     var sub: String
     var post: FeedPost
+    var sessionKey: String = ""
+    var prId: String? = nil
+    var prDeltaLb: Double? = nil
 }
 
 /// Reads and writes AppState as JSON in Application Support. No backend.

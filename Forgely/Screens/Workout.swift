@@ -359,10 +359,10 @@ private struct ExerciseCard: View {
                         .id("rest-timer")
                         .transition(.opacity.combined(with: .move(edge: .top)))
                 }
-                HStack(spacing: 10) {
-                    Text("\(index + 1)").font(.system(size: 14, weight: .bold)).foregroundStyle(theme.muted).frame(width: 18)
-                    Stepperish(value: set.weight, step: 5, unit: "lb", typed: true) { value in onChange(index) { $0.weight = value } }
-                    Stepperish(value: Double(set.reps), step: 1, unit: "reps") { value in onChange(index) { $0.reps = Int(value) } }
+                HStack(spacing: 4) {
+                    Text("\(index + 1)").font(.system(size: 14, weight: .bold)).foregroundStyle(theme.muted).frame(width: 16)
+                    Stepperish(value: set.weight, step: 5, unit: "lb", kind: .weight) { value in onChange(index) { $0.weight = value } }
+                    Stepperish(value: Double(set.reps), step: 1, unit: "reps", kind: .reps) { value in onChange(index) { $0.reps = Int(value) } }
                     Spacer(minLength: 0)
                     Button {
                         let next = !set.done
@@ -397,57 +397,125 @@ private struct ExerciseCardChrome: ViewModifier {
     }
 }
 
+private enum StepperKind {
+    case weight
+    case reps
+
+    var allowsDecimal: Bool {
+        switch self {
+        case .weight: return true
+        case .reps: return false
+        }
+    }
+
+    var fieldLabel: String {
+        switch self {
+        case .weight: return "Weight in pounds"
+        case .reps: return "Rep count"
+        }
+    }
+}
+
 private struct Stepperish: View {
     @Environment(\.theme) private var theme
     var value: Double
     var step: Double
     var unit: String
-    var typed = false
+    var kind: StepperKind
     var onChange: (Double) -> Void
     @State private var draft = ""
     @FocusState private var focused: Bool
 
     var body: some View {
-        HStack(spacing: 4) {
-            Button { onChange(max(0, value - step)) } label: { Image(systemName: "minus").frame(width: 26, height: 30) }.buttonStyle(.plain)
+        HStack(spacing: 0) {
+            stepperButton(systemName: "minus", label: "Decrease \(unit)") { nudge(-step) }
             VStack(spacing: 0) {
-                if typed {
-                    TextField(Logic.trimNumber(value), text: $draft)
-                        .keyboardType(.decimalPad)
-                        .multilineTextAlignment(.center)
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(theme.ink)
-                        .focused($focused)
-                        .frame(minWidth: 44)
-                        .accessibilityLabel("Weight in pounds")
-                        .onAppear { draft = Logic.trimNumber(value) }
-                        .onChange(of: value) { _, newValue in
-                            if !focused { draft = Logic.trimNumber(newValue) }
-                        }
-                        .onChange(of: focused) { _, isFocused in
-                            if isFocused { draft = Logic.trimNumber(value) } else { commit() }
-                        }
-                } else {
-                    Text(Logic.trimNumber(value)).font(.system(size: 16, weight: .bold)).foregroundStyle(theme.ink)
-                }
+                typedField
                 Text(unit).font(.system(size: 10)).foregroundStyle(theme.faint)
             }
-            .frame(minWidth: 40)
-            Button { onChange(value + step) } label: { Image(systemName: "plus").frame(width: 26, height: 30) }.buttonStyle(.plain)
+            .frame(minWidth: kind.allowsDecimal ? 36 : 28)
+            stepperButton(systemName: "plus", label: "Increase \(unit)") { nudge(step) }
         }
         .foregroundStyle(theme.accent2)
-        .padding(.horizontal, 4)
         .background(RoundedRectangle(cornerRadius: 12).fill(theme.bgDeep))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(theme.line))
     }
 
-    private func commit() {
-        if let parsed = Logic.parseWeight(draft) {
-            onChange(parsed)
-            draft = Logic.trimNumber(parsed)
+    @ViewBuilder private var typedField: some View {
+        let field = TextField(Logic.trimNumber(value), text: $draft)
+            .multilineTextAlignment(.center)
+            .font(.system(size: 16, weight: .bold))
+            .foregroundStyle(theme.ink)
+            .focused($focused)
+            .frame(minWidth: kind.allowsDecimal ? 36 : 28)
+            .accessibilityLabel(kind.fieldLabel)
+            .onAppear { draft = display(value) }
+            .onChange(of: value) { _, newValue in
+                if !focused { draft = display(newValue) }
+            }
+            .onChange(of: focused) { _, isFocused in
+                if isFocused {
+                    draft = Logic.draftOnFocus(display(value))
+                } else {
+                    commit()
+                }
+            }
+            .onChange(of: draft) { _, newDraft in
+                guard focused else { return }
+                let sanitized = sanitize(newDraft)
+                if sanitized != newDraft { draft = sanitized }
+            }
+        if kind.allowsDecimal {
+            field.keyboardType(.decimalPad)
         } else {
-            draft = Logic.trimNumber(value)
+            field.keyboardType(.numberPad)
         }
+    }
+
+    private func stepperButton(systemName: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 15, weight: .bold))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    private func sanitize(_ text: String) -> String {
+        if kind.allowsDecimal {
+            return Logic.sanitizeWeightDraft(text)
+        }
+        return Logic.sanitizeRepsDraft(text)
+    }
+
+    private func display(_ value: Double) -> String {
+        if kind.allowsDecimal {
+            return Logic.trimNumber(value)
+        }
+        return String(Int(value.rounded()))
+    }
+
+    private func committedValue() -> Double {
+        if kind.allowsDecimal {
+            return Logic.committedWeight(draft: draft, fallback: value)
+        }
+        return Double(Logic.committedReps(draft: draft, fallback: Int(value.rounded())))
+    }
+
+    private func commit() {
+        let parsed = committedValue()
+        onChange(parsed)
+        draft = display(parsed)
+    }
+
+    private func nudge(_ delta: Double) {
+        let base = focused ? committedValue() : value
+        let next = max(0, base + delta)
+        draft = display(next)
+        onChange(next)
+        focused = false
     }
 }
 

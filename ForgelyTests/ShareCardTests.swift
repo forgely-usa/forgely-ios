@@ -149,4 +149,66 @@ final class ShareCardTests: XCTestCase {
         XCTAssertEqual(ShareCards.exportWidth, 1080)
         XCTAssertEqual(ShareCards.exportHeight, 1920)
     }
+
+    func testWorkoutLaunchWithoutPRShowsWorkoutOnly() {
+        let launch = ShareCardLaunch(kind: .workout, sessionKey: "ember:1:0", source: .finishedWorkout)
+        XCTAssertEqual(ShareCards.availableKinds(for: launch, state: AppState()), [.workout])
+    }
+
+    func testWorkoutLaunchWithPRShowsWorkoutAndPR() {
+        let launch = ShareCardLaunch(kind: .pr, prId: "pr1", sessionKey: "ember:1:0", prDeltaLb: 10, source: .finishedWorkout)
+        XCTAssertEqual(ShareCards.availableKinds(for: launch, state: AppState()), [.workout, .pr])
+        let fromWorkoutButton = ShareCardLaunch(kind: .workout, prId: "pr1", sessionKey: "ember:1:0", prDeltaLb: 10, source: .finishedWorkout)
+        XCTAssertEqual(ShareCards.availableKinds(for: fromWorkoutButton, state: AppState()), [.workout, .pr])
+    }
+
+    func testMealLaunchShowsMealPrepOnly() {
+        let launch = ShareCardLaunch(kind: .mealPrep, source: .mealPrep)
+        XCTAssertEqual(ShareCards.availableKinds(for: launch, state: AppState()), [.mealPrep])
+    }
+
+    func testProgramLaunchShowsRecapOnly() {
+        let launch = ShareCardLaunch(kind: .recap, source: .programRecap)
+        XCTAssertEqual(ShareCards.availableKinds(for: launch, state: AppState()), [.recap])
+    }
+
+    func testProfileStatsShowsPRAndWorkoutWhenLogged() {
+        var state = AppState()
+        let launch = ShareCardLaunch(kind: .pr, prId: "pr1", source: .profileStats)
+        XCTAssertEqual(ShareCards.availableKinds(for: launch, state: state), [.pr])
+
+        state.logs["ember:1:0"] = SessionLog(sets: [:], completed: true, startedAt: 1, finishedAt: 2)
+        XCTAssertEqual(ShareCards.availableKinds(for: launch, state: state), [.pr, .workout])
+        XCTAssertFalse(ShareCards.availableKinds(for: launch, state: state).contains(.mealPrep))
+        XCTAssertFalse(ShareCards.availableKinds(for: launch, state: state).contains(.recap))
+    }
+
+    func testLaunchSourceIsInferredFromKindAndSession() {
+        XCTAssertEqual(ShareCardLaunch(kind: .workout).source, .finishedWorkout)
+        XCTAssertEqual(ShareCardLaunch(kind: .pr, prId: "pr1", sessionKey: "ember:1:0").source, .finishedWorkout)
+        XCTAssertEqual(ShareCardLaunch(kind: .pr, prId: "pr1").source, .profileStats)
+        XCTAssertEqual(ShareCardLaunch(kind: .mealPrep).source, .mealPrep)
+        XCTAssertEqual(ShareCardLaunch(kind: .recap).source, .programRecap)
+    }
+
+    func testSharePayloadWritesNamedPNGFile() throws {
+        let png = Data(ShareCards.pngSignature + [0x00, 0x01, 0x02, 0x03])
+        XCTAssertTrue(ShareCards.isPNG(png))
+        XCTAssertFalse(ShareCards.isPNG(Data([0x00, 0x01])))
+        XCTAssertEqual(ShareCards.exportFilename(for: .workout), "Forgely-Workout.png")
+        XCTAssertEqual(ShareCards.exportFilename(for: .pr), "Forgely-New-PR.png")
+        XCTAssertEqual(ShareCards.exportFilename(for: .mealPrep), "Forgely-Meal-Prep.png")
+        XCTAssertEqual(ShareCards.exportFilename(for: .recap), "Forgely-Recap.png")
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("share-card-tests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let payload = try ShareCards.makeSharePayload(png: png, kind: .workout, directory: folder)
+        XCTAssertEqual(payload.filename, "Forgely-Workout.png")
+        XCTAssertEqual(payload.fileURL.lastPathComponent, "Forgely-Workout.png")
+        XCTAssertEqual(payload.kind, .workout)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: payload.fileURL.path))
+        XCTAssertEqual(try Data(contentsOf: payload.fileURL), png)
+
+        XCTAssertThrowsError(try ShareCards.makeSharePayload(png: Data("not-a-png".utf8), kind: .workout, directory: folder))
+    }
 }

@@ -32,12 +32,56 @@ enum ShareCardStyle: String, CaseIterable, Identifiable, Hashable {
     }
 }
 
+enum ShareCardSource: String, Hashable {
+    case finishedWorkout
+    case profileStats
+    case mealPrep
+    case programRecap
+
+    static func inferred(kind: ShareCardKind, sessionKey: String?) -> ShareCardSource {
+        switch kind {
+        case .workout:
+            return .finishedWorkout
+        case .pr:
+            return (sessionKey?.isEmpty == false) ? .finishedWorkout : .profileStats
+        case .mealPrep:
+            return .mealPrep
+        case .recap:
+            return .programRecap
+        }
+    }
+}
+
 struct ShareCardLaunch: Identifiable, Hashable {
     var id = UUID()
     var kind: ShareCardKind
     var prId: String? = nil
     var sessionKey: String? = nil
     var prDeltaLb: Double? = nil
+    var source: ShareCardSource
+
+    init(
+        kind: ShareCardKind,
+        prId: String? = nil,
+        sessionKey: String? = nil,
+        prDeltaLb: Double? = nil,
+        source: ShareCardSource? = nil,
+        id: UUID = UUID()
+    ) {
+        self.id = id
+        self.kind = kind
+        self.prId = prId
+        self.sessionKey = sessionKey
+        self.prDeltaLb = prDeltaLb
+        self.source = source ?? ShareCardSource.inferred(kind: kind, sessionKey: sessionKey)
+    }
+}
+
+struct SharePayload: Identifiable, Equatable {
+    var id = UUID()
+    var fileURL: URL
+    var filename: String
+    var kind: ShareCardKind
 }
 
 struct PRShareCard: Equatable {
@@ -88,6 +132,62 @@ enum ShareCards {
     static let canvasHeight = 640.0
     static let exportWidth = 1080
     static let exportHeight = 1920
+    static let pngSignature: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
+
+    static func availableKinds(for launch: ShareCardLaunch, state: AppState) -> [ShareCardKind] {
+        switch launch.source {
+        case .finishedWorkout:
+            return launchHasNewPR(launch) ? [.workout, .pr] : [.workout]
+        case .profileStats:
+            var kinds: [ShareCardKind] = [.pr]
+            if hasLoggedWorkout(state) { kinds.append(.workout) }
+            return kinds
+        case .mealPrep:
+            return [.mealPrep]
+        case .programRecap:
+            return [.recap]
+        }
+    }
+
+    static func launchHasNewPR(_ launch: ShareCardLaunch) -> Bool {
+        guard let prId = launch.prId?.trimmingCharacters(in: .whitespacesAndNewlines), !prId.isEmpty else { return false }
+        return true
+    }
+
+    static func hasLoggedWorkout(_ state: AppState) -> Bool {
+        Logic.loggedSessions(state.logs) > 0
+    }
+
+    static func exportFilename(for kind: ShareCardKind) -> String {
+        switch kind {
+        case .pr: "Forgely-New-PR.png"
+        case .workout: "Forgely-Workout.png"
+        case .mealPrep: "Forgely-Meal-Prep.png"
+        case .recap: "Forgely-Recap.png"
+        }
+    }
+
+    static func isPNG(_ data: Data) -> Bool {
+        data.count >= pngSignature.count && Array(data.prefix(pngSignature.count)) == pngSignature
+    }
+
+    static func makeSharePayload(
+        png: Data,
+        kind: ShareCardKind,
+        directory: URL? = nil
+    ) throws -> SharePayload {
+        guard isPNG(png) else {
+            throw ShareCardExportError.invalidPNG
+        }
+        let filename = exportFilename(for: kind)
+        let folder = directory ?? FileManager.default.temporaryDirectory
+            .appendingPathComponent("ForgelyShare", isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let fileURL = folder.appendingPathComponent(filename)
+        try png.write(to: fileURL, options: .atomic)
+        return SharePayload(fileURL: fileURL, filename: filename, kind: kind)
+    }
 
     static func formatPRDelta(_ deltaLb: Double) -> String {
         if deltaLb > 0 { return "+\(Logic.trimNumber(deltaLb)) lb PR" }
@@ -271,6 +371,10 @@ enum ShareCards {
         let program = Logic.getProgram(state, programId) ?? Logic.getProgram(state, state.activeProgramId)
         let day = program.flatMap { $0.days.indices.contains(dayIndex) ? $0.days[dayIndex] : nil }
         return (key, log, week, day)
+    }
+
+    enum ShareCardExportError: Error, Equatable {
+        case invalidPNG
     }
 
     private static func liftId(for exercise: String) -> LiftId? {

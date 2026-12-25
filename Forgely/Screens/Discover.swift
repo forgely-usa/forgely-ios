@@ -172,7 +172,7 @@ struct ProgramDetailView: View {
                 .card(padding: 14)
                 if active {
                     Button("Open today") { router.reset(to: .today) }.buttonStyle(.primaryFull)
-                    Button("Share Recap") { shareLaunch = ShareCardLaunch(kind: .recap) }
+                    Button("Share Recap") { shareLaunch = ShareCardLaunch(kind: .recap, source: .programRecap) }
                         .buttonStyle(.ghostFull)
                         .accessibilityIdentifier("shareProgramRecapDetail")
                 } else if owned {
@@ -186,7 +186,7 @@ struct ProgramDetailView: View {
                     .buttonStyle(.primaryFull)
                     .accessibilityIdentifier("startProgram")
                     if loggedHere {
-                        Button("Share Recap") { shareLaunch = ShareCardLaunch(kind: .recap) }
+                        Button("Share Recap") { shareLaunch = ShareCardLaunch(kind: .recap, source: .programRecap) }
                             .buttonStyle(.ghostFull)
                             .accessibilityIdentifier("shareCompletedProgramRecap")
                     }

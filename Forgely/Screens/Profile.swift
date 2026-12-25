@@ -246,7 +246,7 @@ struct ProfileOwnStatsTab: View {
         }
         .card(padding: 14)
         Button("Share Program Recap") {
-            shareLaunch = ShareCardLaunch(kind: .recap)
+            shareLaunch = ShareCardLaunch(kind: .recap, source: .programRecap)
         }
         .buttonStyle(.primaryFull)
         .accessibilityIdentifier("shareProgramRecap")
@@ -264,7 +264,7 @@ struct ProfileOwnStatsTab: View {
                         Spacer()
                         Text(Logic.loadLine(pr.weight, pr.reps)).font(.system(size: 15, weight: .bold)).foregroundStyle(theme.accent2)
                         Button {
-                            shareLaunch = ShareCardLaunch(kind: .pr, prId: pr.id)
+                            shareLaunch = ShareCardLaunch(kind: .pr, prId: pr.id, source: .profileStats)
                         } label: {
                             Image(systemName: "square.and.arrow.up")
                                 .font(.system(size: 15, weight: .semibold))

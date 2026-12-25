@@ -92,7 +92,7 @@ struct TodayView: View {
         if !day.meals.isEmpty {
             SectionHead("Today’s meals", trailing: "\(Logic.plannedProtein(program, state.profile, slot))g protein planned")
             MealList(program: program, dayIndex: slot)
-            Button("Share Meal Prep") { shareLaunch = ShareCardLaunch(kind: .mealPrep) }
+            Button("Share Meal Prep") { shareLaunch = ShareCardLaunch(kind: .mealPrep, source: .mealPrep) }
                 .buttonStyle(.ghostFull)
                 .accessibilityIdentifier("shareMealPrep")
         }
@@ -386,7 +386,7 @@ struct DayView: View {
                 if !day.meals.isEmpty {
                     SectionHead("Meals", trailing: "\(Logic.plannedProtein(program, state.profile, slot))g protein")
                     MealList(program: program, dayIndex: slot)
-                    Button("Share Meal Prep") { shareLaunch = ShareCardLaunch(kind: .mealPrep) }
+                    Button("Share Meal Prep") { shareLaunch = ShareCardLaunch(kind: .mealPrep, source: .mealPrep) }
                         .buttonStyle(.ghostFull)
                         .accessibilityIdentifier("shareMealPrepDay")
                 }

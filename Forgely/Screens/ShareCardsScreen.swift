@@ -16,9 +16,6 @@ struct ShareCardSheet: View {
     @State private var style: ShareCardStyle
     @State private var photoData: Data?
     @State private var exportError: String?
-    @State private var showMoreShare = false
-    @State private var renderedPNG: Data?
-    @State private var shareText = ""
     #if canImport(PhotosUI)
     @State private var photoItem: PhotosPickerItem?
     #endif
@@ -27,6 +24,10 @@ struct ShareCardSheet: View {
         self.launch = launch
         _kind = State(initialValue: launch.kind)
         _style = State(initialValue: ShareCards.defaultStyle(for: launch.kind))
+    }
+
+    private var availableKinds: [ShareCardKind] {
+        ShareCards.availableKinds(for: launch, state: store.state)
     }
 
     var body: some View {
@@ -54,19 +55,13 @@ struct ShareCardSheet: View {
             }
         }
         .presentationDetents([.large])
+        .onAppear { clampKindToLaunchContext() }
         #if canImport(PhotosUI)
         .onChange(of: photoItem) { _, picked in
             guard let picked else { return }
             Task {
                 let data = await PhotoImport.data(from: picked)
                 await MainActor.run { photoData = data }
-            }
-        }
-        #endif
-        #if canImport(UIKit)
-        .sheet(isPresented: $showMoreShare) {
-            if let renderedPNG, let image = UIImage(data: renderedPNG) {
-                ActivityShareSheet(items: [image, shareText])
             }
         }
         #endif
@@ -84,26 +79,28 @@ struct ShareCardSheet: View {
             .accessibilityIdentifier("shareCardPreview")
     }
 
-    private var kindSwitcher: some View {
-        HStack(spacing: 8) {
-            ForEach(ShareCardKind.allCases) { item in
-                Button {
-                    kind = item
-                    if item == .mealPrep { style = .overlay }
-                } label: {
-                    Text(item.title)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(kind == item ? theme.btnInk : theme.ink)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
-                        .background(Capsule().fill(kind == item ? theme.accent : theme.card))
-                        .overlay(Capsule().stroke(theme.line, lineWidth: kind == item ? 0 : 1))
+    @ViewBuilder private var kindSwitcher: some View {
+        if availableKinds.count > 1 {
+            HStack(spacing: 8) {
+                ForEach(availableKinds) { item in
+                    Button {
+                        kind = item
+                        if item == .mealPrep { style = .overlay }
+                    } label: {
+                        Text(item.title)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(kind == item ? theme.btnInk : theme.ink)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 8)
+                            .background(Capsule().fill(kind == item ? theme.accent : theme.card))
+                            .overlay(Capsule().stroke(theme.line, lineWidth: kind == item ? 0 : 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(kind == item ? .isSelected : [])
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(kind == item ? .isSelected : [])
             }
+            .accessibilityIdentifier("shareCardKinds")
         }
-        .accessibilityIdentifier("shareCardKinds")
     }
 
     private var styleToggle: some View {
@@ -162,13 +159,11 @@ struct ShareCardSheet: View {
             exportError = "Could not render the share card."
             return
         }
-        renderedPNG = png
-        shareText = ShareCards.shareText(kind: kind, state: store.state, launch: launch)
         if InstagramStoriesShare.open(png: png, style: style, hasPhoto: photoData != nil) {
             exportError = nil
             return
         }
-        showMoreShare = true
+        presentNativeShare(png: png)
         #else
         exportError = "Sharing needs the iPhone app."
         #endif
@@ -180,12 +175,17 @@ struct ShareCardSheet: View {
             exportError = "Could not render the share card."
             return
         }
-        renderedPNG = png
-        shareText = ShareCards.shareText(kind: kind, state: store.state, launch: launch)
-        showMoreShare = true
+        presentNativeShare(png: png)
         #else
         exportError = "Sharing needs the iPhone app."
         #endif
+    }
+
+    private func clampKindToLaunchContext() {
+        let kinds = availableKinds
+        guard !kinds.contains(kind), let first = kinds.first else { return }
+        kind = first
+        style = ShareCards.defaultStyle(for: first)
     }
 
     #if canImport(UIKit)
@@ -196,7 +196,21 @@ struct ShareCardSheet: View {
         let renderer = ImageRenderer(content: canvas)
         renderer.scale = CGFloat(ShareCards.exportWidth) / CGFloat(ShareCards.canvasWidth)
         renderer.isOpaque = !(style == .overlay && photoData == nil)
-        return renderer.uiImage?.pngData()
+        guard let data = renderer.uiImage?.pngData(), ShareCards.isPNG(data) else { return nil }
+        return data
+    }
+
+    @MainActor
+    private func presentNativeShare(png: Data) {
+        do {
+            let payload = try ShareCards.makeSharePayload(png: png, kind: kind)
+            exportError = nil
+            if !ShareSheetPresenter.present(fileURL: payload.fileURL) {
+                exportError = "Could not open the share sheet."
+            }
+        } catch {
+            exportError = "Could not prepare the share file."
+        }
     }
     #endif
 }
@@ -425,14 +439,44 @@ enum InstagramStoriesShare {
     }
 }
 
-struct ActivityShareSheet: UIViewControllerRepresentable {
-    var items: [Any]
-
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: items, applicationActivities: nil)
+enum ShareSheetPresenter {
+    @MainActor
+    @discardableResult
+    static func present(fileURL: URL) -> Bool {
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return false }
+        guard let presenter = topViewController() else { return false }
+        let controller = UIActivityViewController(activityItems: [fileURL], applicationActivities: nil)
+        if let popover = controller.popoverPresentationController {
+            popover.sourceView = presenter.view
+            popover.sourceRect = CGRect(
+                x: presenter.view.bounds.midX,
+                y: presenter.view.bounds.midY,
+                width: 1,
+                height: 1
+            )
+            popover.permittedArrowDirections = []
+        }
+        presenter.present(controller, animated: true)
+        return true
     }
 
-    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+    @MainActor
+    static func topViewController() -> UIViewController? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let window = scenes.flatMap(\.windows).first(where: \.isKeyWindow)
+            ?? scenes.flatMap(\.windows).first
+        var top = window?.rootViewController
+        while let presented = top?.presentedViewController {
+            top = presented
+        }
+        if let nav = top as? UINavigationController {
+            top = nav.visibleViewController ?? top
+        }
+        if let tab = top as? UITabBarController {
+            top = tab.selectedViewController ?? top
+        }
+        return top
+    }
 }
 #endif
 

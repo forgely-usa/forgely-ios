@@ -601,13 +601,25 @@ struct CelebrationView: View {
             }
             .buttonStyle(.primaryFull)
             Button("Share Workout") {
-                shareLaunch = ShareCardLaunch(kind: .workout, sessionKey: celebration.sessionKey.isEmpty ? nil : celebration.sessionKey)
+                shareLaunch = ShareCardLaunch(
+                    kind: .workout,
+                    prId: celebration.tone == .pr ? celebration.prId : nil,
+                    sessionKey: celebration.sessionKey.isEmpty ? nil : celebration.sessionKey,
+                    prDeltaLb: celebration.tone == .pr ? celebration.prDeltaLb : nil,
+                    source: .finishedWorkout
+                )
             }
             .buttonStyle(.ghostFull)
             .accessibilityIdentifier("shareWorkout")
             if celebration.tone == .pr {
                 Button("Share PR") {
-                    shareLaunch = ShareCardLaunch(kind: .pr, prId: celebration.prId, sessionKey: celebration.sessionKey.isEmpty ? nil : celebration.sessionKey, prDeltaLb: celebration.prDeltaLb)
+                    shareLaunch = ShareCardLaunch(
+                        kind: .pr,
+                        prId: celebration.prId,
+                        sessionKey: celebration.sessionKey.isEmpty ? nil : celebration.sessionKey,
+                        prDeltaLb: celebration.prDeltaLb,
+                        source: .finishedWorkout
+                    )
                 }
                 .buttonStyle(.ghostFull)
                 .accessibilityIdentifier("sharePR")

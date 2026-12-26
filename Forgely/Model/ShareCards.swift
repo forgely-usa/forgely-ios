@@ -75,6 +75,18 @@ struct ShareCardLaunch: Identifiable, Hashable {
         self.prDeltaLb = prDeltaLb
         self.source = source ?? ShareCardSource.inferred(kind: kind, sessionKey: sessionKey)
     }
+
+    static func profileRecap() -> ShareCardLaunch {
+        ShareCardLaunch(kind: .recap, source: .programRecap)
+    }
+
+    static func profilePR(id: String) -> ShareCardLaunch {
+        ShareCardLaunch(kind: .pr, prId: id, source: .profileStats)
+    }
+
+    static func profileWorkout(sessionKey: String) -> ShareCardLaunch {
+        ShareCardLaunch(kind: .workout, sessionKey: sessionKey, source: .finishedWorkout)
+    }
 }
 
 struct SharePayload: Identifiable, Equatable {

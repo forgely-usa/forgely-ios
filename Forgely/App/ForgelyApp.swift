@@ -135,8 +135,13 @@ struct RootView: View {
         .environment(\.theme, theme)
         .tint(theme.accent)
         .preferredColorScheme(store.state.appearance == .system ? nil : resolvedScheme)
-        .sheet(item: Binding(get: { store.celebration }, set: { store.celebration = $0 })) { celebration in
-            CelebrationView(celebration: celebration).environment(\.theme, theme)
+        .sheet(item: presentedRootSheet) { sheet in
+            switch sheet {
+            case .celebration(let celebration):
+                CelebrationView(celebration: celebration).environment(\.theme, theme)
+            case .auth:
+                AuthSheet().environment(\.theme, theme)
+            }
         }
         .onAppear {
             DailyReminders.syncIfAuthorized(store.state)
@@ -148,8 +153,41 @@ struct RootView: View {
                 account.onForeground()
             }
         }
-        .sheet(isPresented: Binding(get: { account.showAuthSheet }, set: { account.showAuthSheet = $0 })) {
-            AuthSheet().environment(\.theme, theme)
+    }
+
+    private var presentedRootSheet: Binding<RootSheet?> {
+        Binding(
+            get: {
+                if let celebration = store.celebration { return .celebration(celebration) }
+                if account.showAuthSheet { return .auth }
+                return nil
+            },
+            set: { sheet in
+                switch sheet {
+                case .celebration(let celebration):
+                    store.celebration = celebration
+                case .auth:
+                    account.showAuthSheet = true
+                case nil:
+                    if store.celebration != nil {
+                        store.celebration = nil
+                    } else {
+                        account.showAuthSheet = false
+                    }
+                }
+            }
+        )
+    }
+}
+
+private enum RootSheet: Identifiable {
+    case celebration(Celebration)
+    case auth
+
+    var id: String {
+        switch self {
+        case .celebration(let celebration): "celebration-\(celebration.id.uuidString)"
+        case .auth: "auth"
         }
     }
 }

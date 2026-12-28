@@ -34,6 +34,7 @@ struct UsernameField: View {
         switch account.usernameStatus {
         case .available: return theme.accent
         case .taken, .invalid: return Color(hex: 0xff8a7a)
+        case .current: return theme.muted
         default: return theme.muted
         }
     }

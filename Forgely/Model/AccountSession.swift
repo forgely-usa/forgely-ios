@@ -12,6 +12,8 @@ final class AccountSession {
     var showAuthSheet = false
     var pendingAction: GatedAction?
     var usernameStatus: UsernameStatus = .idle
+    var usernameEditStatus: UsernameStatus = .idle
+    var usernameEditError: String?
     var socialFeed: [FeedPost] = []
     var socialAuthors: [String: PublicProfile] = [:]
     var socialReady = false
@@ -38,6 +40,7 @@ final class AccountSession {
     @ObservationIgnored let social: SocialClient?
     @ObservationIgnored let storage: SupabaseStorageClient?
     @ObservationIgnored private var usernameCheckTask: Task<Void, Never>?
+    @ObservationIgnored private var usernameEditCheckTask: Task<Void, Never>?
     @ObservationIgnored private var followWrites = 0
     @ObservationIgnored private var debounceTask: Task<Void, Never>?
     @ObservationIgnored private var syncInFlight = false
@@ -187,6 +190,8 @@ final class AccountSession {
         notifications = []
         notificationsReady = false
         usernameStatus = .idle
+        usernameEditStatus = .idle
+        usernameEditError = nil
     }
 
     func deleteAccount() async {
@@ -387,11 +392,22 @@ final class AccountSession {
         await refreshDiscoverPrograms()
     }
 
+    func currentUsername() -> String {
+        UsernameEdit.currentHandle(
+            profileHandle: store.state.profile.handle,
+            creatorHandle: store.state.creator.handle
+        )
+    }
+
     func scheduleUsernameCheck(_ raw: String) {
         usernameCheckTask?.cancel()
         let normalized = Username.normalize(raw)
         if normalized.isEmpty {
             usernameStatus = .idle
+            return
+        }
+        if Username.matches(normalized, current: currentUsername()) {
+            usernameStatus = .available
             return
         }
         if !Username.isValid(normalized) {
@@ -412,6 +428,10 @@ final class AccountSession {
 
     func runUsernameCheck(_ raw: String) async {
         let normalized = Username.normalize(raw)
+        if Username.matches(normalized, current: currentUsername()) {
+            usernameStatus = .available
+            return
+        }
         guard Username.isValid(normalized) else {
             usernameStatus = .invalid
             return
@@ -431,8 +451,143 @@ final class AccountSession {
 
     func usernameCanSave(_ raw: String) -> Bool {
         guard Username.isValid(raw) else { return false }
+        if Username.matches(raw, current: currentUsername()) { return true }
         if demoMode || !backendConfigured { return true }
         return usernameStatus == .available || usernameStatus == .offline
+    }
+
+    func scheduleUsernameEditCheck(_ raw: String) {
+        usernameEditCheckTask?.cancel()
+        usernameEditError = nil
+        let current = currentUsername()
+        let normalized = Username.normalize(raw)
+        if normalized.isEmpty {
+            usernameEditStatus = .idle
+            return
+        }
+        if Username.matches(normalized, current: current) {
+            usernameEditStatus = .current
+            return
+        }
+        if !Username.isValid(normalized) {
+            usernameEditStatus = .invalid
+            return
+        }
+        if demoMode || !backendConfigured {
+            usernameEditStatus = .available
+            return
+        }
+        usernameEditStatus = .checking
+        usernameEditCheckTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            guard !Task.isCancelled else { return }
+            await self?.runUsernameEditCheck(normalized)
+        }
+    }
+
+    func runUsernameEditCheck(_ raw: String) async {
+        let current = currentUsername()
+        let normalized = Username.normalize(raw)
+        if Username.matches(normalized, current: current) {
+            usernameEditStatus = .current
+            return
+        }
+        guard Username.isValid(normalized) else {
+            usernameEditStatus = .invalid
+            return
+        }
+        guard let social else {
+            usernameEditStatus = .available
+            return
+        }
+        usernameEditStatus = .checking
+        do {
+            let available = try await social.isUsernameAvailable(normalized)
+            if Username.matches(normalized, current: currentUsername()) {
+                usernameEditStatus = .current
+            } else {
+                usernameEditStatus = available ? .available : .taken
+            }
+        } catch {
+            usernameEditStatus = .offline
+        }
+    }
+
+    func usernameEditCanSave(_ raw: String) -> Bool {
+        UsernameEdit.canSave(
+            raw: raw,
+            current: currentUsername(),
+            status: usernameEditStatus,
+            backendConfigured: backendConfigured,
+            demoMode: demoMode
+        )
+    }
+
+    /// Persist a new username locally and on `public.profiles`. Returns an error
+    /// message when the server rejects the change; local state is left unchanged.
+    func saveUsername(_ raw: String) async -> String? {
+        let normalized = Username.normalize(raw)
+        let previous = currentUsername()
+        usernameEditError = nil
+        guard Username.isValid(normalized) else {
+            let message = Username.formatMessage(raw) ?? UsernameStatus.invalid.label
+            usernameEditError = message
+            return message
+        }
+        if Username.matches(normalized, current: previous) {
+            usernameEditStatus = .current
+            let message = UsernameStatus.current.label
+            usernameEditError = message
+            return message
+        }
+        if backendConfigured && !demoMode {
+            await runUsernameEditCheck(normalized)
+            if usernameEditStatus == .taken {
+                let message = UsernameStatus.taken.label
+                usernameEditError = message
+                return message
+            }
+            if usernameEditStatus == .invalid {
+                let message = Username.formatMessage(raw) ?? UsernameStatus.invalid.label
+                usernameEditError = message
+                return message
+            }
+            if usernameEditStatus == .checking {
+                let message = UsernameStatus.checking.label
+                usernameEditError = message
+                return message
+            }
+        }
+        if let social, let userId = session?.userId, backendConfigured, !demoMode {
+            do {
+                try await social.updateOwnHandle(normalized, userId: userId)
+            } catch {
+                let message = Self.usernameSaveError(error)
+                usernameEditError = message
+                if CloudSyncEngine.isHandleConflict(message) || CloudSyncEngine.isHandleConflict((error as? LocalizedError)?.errorDescription ?? error.localizedDescription) {
+                    usernameEditStatus = .taken
+                }
+                return message
+            }
+        }
+        store.patchProfile { $0.handle = normalized }
+        store.state.creator.handle = Username.display(normalized)
+        usernameEditStatus = .idle
+        return nil
+    }
+
+    static func usernameSaveError(_ error: Error) -> String {
+        let text = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        if CloudSyncEngine.isHandleConflict(text) {
+            return UsernameStatus.taken.label
+        }
+        if let rest = error as? RESTError, rest.isNetwork {
+            return rest.errorDescription ?? "Could not reach the server. Your data is still saved on this phone."
+        }
+        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return "Could not update username."
+        }
+        return text
     }
 
     func searchUsers(_ query: String) async -> [PublicProfile] {

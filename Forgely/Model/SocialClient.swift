@@ -143,6 +143,15 @@ final class SocialClient: @unchecked Sendable {
         self.rest = rest
     }
 
+    func updateOwnHandle(_ raw: String, userId: String) async throws {
+        let handle = Username.normalize(raw)
+        try await rest.update(
+            table: "profiles",
+            query: ["id": "eq.\(SocialID.normalize(userId))"],
+            values: ["handle": handle]
+        )
+    }
+
     func isUsernameAvailable(_ raw: String) async throws -> Bool {
         let candidate = Username.normalize(raw)
         guard Username.isValid(candidate) else { return false }

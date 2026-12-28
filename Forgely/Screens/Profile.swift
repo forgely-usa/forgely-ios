@@ -474,36 +474,131 @@ struct EditNameSheet: View {
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
-    @State private var handle = ""
     @State private var bio = ""
+    @State private var editingUsername = false
+
+    private var shownHandle: String {
+        let shown = Username.display(account.currentUsername())
+        return shown.isEmpty ? "Add a username" : shown
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Edit name and bio").font(Fonts.display(22)).foregroundStyle(theme.ink)
             LabeledField(label: "Name", placeholder: "Your name", text: $name)
-            UsernameField(handle: $handle)
+            VStack(alignment: .leading, spacing: 8) {
+                Kicker("Username")
+                Text(shownHandle)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(theme.accent2)
+                    .accessibilityIdentifier("editProfileHandle")
+                Button("Edit username") { editingUsername = true }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(theme.accent2)
+                    .accessibilityIdentifier("editUsername")
+            }
             LabeledField(label: "Bio", placeholder: "A line about your training", text: $bio, axis: .vertical)
+                .accessibilityIdentifier("editProfileBio")
             Button("Save") {
                 store.patchProfile {
                     $0.name = name.trimmingCharacters(in: .whitespaces)
-                    $0.handle = Username.normalize(handle)
                     $0.bio = bio.trimmingCharacters(in: .whitespacesAndNewlines)
                 }
-                store.state.creator.handle = Username.display(handle)
                 store.notify("Profile saved.")
                 dismiss()
             }
             .buttonStyle(.primaryFull)
-            .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || !account.usernameCanSave(handle))
+            .disabled(!UsernameEdit.nameBioCanSave(name: name))
+            .accessibilityIdentifier("saveNameBio")
             Spacer()
         }
         .padding(24)
         .background(theme.bg.ignoresSafeArea())
         .onAppear {
             name = store.state.profile.name
-            handle = Username.normalize(store.state.profile.handle.isEmpty ? store.state.creator.handle : store.state.profile.handle)
             bio = store.state.profile.bio
         }
         .presentationDetents([.medium, .large])
+        .sheet(isPresented: $editingUsername) {
+            EditUsernameSheet()
+        }
+    }
+}
+
+struct EditUsernameSheet: View {
+    @Environment(AccountSession.self) private var account
+    @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
+    @State private var handle = ""
+    @State private var saving = false
+
+    private var current: String { account.currentUsername() }
+    private var status: UsernameStatus {
+        UsernameEdit.status(for: handle, current: current, remote: account.usernameEditStatus)
+    }
+    private var statusLabel: String {
+        if let error = account.usernameEditError, !error.isEmpty { return error }
+        return UsernameEdit.label(for: handle, current: current, status: account.usernameEditStatus)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Edit username").font(Fonts.display(22)).foregroundStyle(theme.ink)
+            LabeledField(label: "Username", placeholder: "yourname", text: $handle)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .accessibilityIdentifier("usernameEditField")
+                .onChange(of: handle) { _, value in
+                    let normalized = Username.normalize(value)
+                    if value != normalized && !value.hasPrefix("@") {
+                        handle = normalized
+                    }
+                    account.scheduleUsernameEditCheck(handle)
+                }
+            Fine(Username.rules)
+            if !statusLabel.isEmpty {
+                Text(statusLabel)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(statusColor)
+                    .accessibilityIdentifier("usernameEditStatus")
+            }
+            Button(saving ? "Saving…" : "Save") {
+                Task { await save() }
+            }
+            .buttonStyle(.primaryFull)
+            .disabled(saving || !account.usernameEditCanSave(handle))
+            .accessibilityIdentifier("saveUsername")
+            Button("Cancel") { dismiss() }
+                .buttonStyle(.ghostFull)
+            Spacer()
+        }
+        .padding(24)
+        .background(theme.bg.ignoresSafeArea())
+        .onAppear {
+            handle = current
+            account.scheduleUsernameEditCheck(handle)
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private var statusColor: Color {
+        if account.usernameEditError != nil { return Color(hex: 0xff8a7a) }
+        switch status {
+        case .available: return theme.accent
+        case .taken, .invalid: return Color(hex: 0xff8a7a)
+        default: return theme.muted
+        }
+    }
+
+    private func save() async {
+        saving = true
+        defer { saving = false }
+        if let error = await account.saveUsername(handle) {
+            account.usernameEditError = error
+            return
+        }
+        dismiss()
     }
 }
 

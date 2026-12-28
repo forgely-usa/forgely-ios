@@ -382,7 +382,7 @@ struct LabeledField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if !label.isEmpty { Kicker(label) }
-            HStack {
+            HStack(alignment: axis == .vertical ? .top : .center) {
                 TextField(placeholder, text: $text, axis: axis)
                     .keyboardType(keyboard)
                     .font(.system(size: 18))
@@ -391,7 +391,8 @@ struct LabeledField: View {
                 if let suffix { Text(suffix).font(.system(size: 15)).foregroundStyle(theme.faint) }
             }
             .padding(.horizontal, 16)
-            .frame(minHeight: 54)
+            .padding(.vertical, axis == .vertical ? 14 : 0)
+            .frame(minHeight: axis == .vertical ? 108 : 54, alignment: axis == .vertical ? .topLeading : .center)
             .background(RoundedRectangle(cornerRadius: 16).fill(theme.bgDeep))
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(theme.line, lineWidth: 1))
         }

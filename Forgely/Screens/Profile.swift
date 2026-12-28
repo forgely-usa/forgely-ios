@@ -6,8 +6,8 @@ struct ProfileView: View {
     @Environment(Router.self) private var router
     @Environment(AccountSession.self) private var account
     @Environment(\.theme) private var theme
-    @State private var editing = false
     @State private var tab: ProfileTab = .posts
+    @State private var presentedSheet: ProfileSheet?
 
     var body: some View {
         let state = store.state
@@ -49,7 +49,7 @@ struct ProfileView: View {
                         Text(p.bio).foregroundStyle(theme.muted).multilineTextAlignment(.center)
                     }
                     FollowCountsRow(followers: account.ownFollowerCount, following: account.ownFollowingCount)
-                    Button("Edit profile") { editing = true }
+                    Button("Edit profile") { presentedSheet = .edit }
                         .buttonStyle(.ghostFull)
                 }
                 .frame(maxWidth: .infinity)
@@ -58,7 +58,7 @@ struct ProfileView: View {
                 case .posts:
                     ProfilePostsTab(posts: ProfileContent.ownPosts(state, social: account.socialFeed))
                 case .stats:
-                    ProfileOwnStatsTab()
+                    ProfileOwnStatsTab { launch in presentedSheet = .share(launch) }
                 case .programs:
                     OwnProfileProgramsTab()
                 }
@@ -74,7 +74,14 @@ struct ProfileView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .numberPadDone()
-        .sheet(isPresented: $editing) { EditNameSheet() }
+        .sheet(item: $presentedSheet) { sheet in
+            switch sheet {
+            case .edit:
+                EditNameSheet()
+            case .share(let launch):
+                ShareCardSheet(launch: launch)
+            }
+        }
         .task {
             if account.isSignedIn {
                 await account.refreshSocialGraph()
@@ -231,10 +238,22 @@ struct OwnProfileProgramsTab: View {
     }
 }
 
+private enum ProfileSheet: Identifiable {
+    case edit
+    case share(ShareCardLaunch)
+
+    var id: String {
+        switch self {
+        case .edit: "edit-profile"
+        case .share(let launch): "share-\(launch.id.uuidString)"
+        }
+    }
+}
+
 struct ProfileOwnStatsTab: View {
     @Environment(AppStore.self) private var store
     @Environment(\.theme) private var theme
-    @State private var shareLaunch: ShareCardLaunch?
+    var onShare: (ShareCardLaunch) -> Void
 
     var body: some View {
         let state = store.state
@@ -246,7 +265,7 @@ struct ProfileOwnStatsTab: View {
         }
         .card(padding: 14)
         Button("Share Program Recap") {
-            shareLaunch = ShareCardLaunch(kind: .recap, source: .programRecap)
+            onShare(.profileRecap())
         }
         .buttonStyle(.primaryFull)
         .accessibilityIdentifier("shareProgramRecap")
@@ -264,7 +283,7 @@ struct ProfileOwnStatsTab: View {
                         Spacer()
                         Text(Logic.loadLine(pr.weight, pr.reps)).font(.system(size: 15, weight: .bold)).foregroundStyle(theme.accent2)
                         Button {
-                            shareLaunch = ShareCardLaunch(kind: .pr, prId: pr.id, source: .profileStats)
+                            onShare(.profilePR(id: pr.id))
                         } label: {
                             Image(systemName: "square.and.arrow.up")
                                 .font(.system(size: 15, weight: .semibold))
@@ -273,6 +292,7 @@ struct ProfileOwnStatsTab: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Share \(pr.exercise) PR")
+                        .accessibilityIdentifier("shareProfilePR")
                     }
                     .padding(.vertical, 10)
                     .overlay(alignment: .bottom) { Rectangle().fill(theme.line).frame(height: 1) }
@@ -287,20 +307,30 @@ struct ProfileOwnStatsTab: View {
             Fine("Finish a session or log cardio to fill this list.")
         }
         ForEach(workouts, id: \.key) { item in
+            let sessionName = ShareCards.workoutCard(from: state, sessionKey: item.key).sessionName
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Session").font(.system(size: 16, weight: .semibold)).foregroundStyle(theme.ink)
+                    Text(sessionName).font(.system(size: 16, weight: .semibold)).foregroundStyle(theme.ink)
                     Text(item.key).font(.system(size: 13)).foregroundStyle(theme.muted)
                 }
                 Spacer()
                 Text("Done").font(.system(size: 13, weight: .semibold)).foregroundStyle(theme.accent2)
+                Button {
+                    onShare(.profileWorkout(sessionKey: item.key))
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(theme.accent2)
+                        .frame(width: 32, height: 32)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Share \(sessionName)")
+                .accessibilityIdentifier("shareProfileWorkout")
             }
             .card(padding: 12)
         }
         CardioHistorySection()
         StatsSections()
-        EmptyView()
-            .shareCardSheet($shareLaunch)
     }
 }
 

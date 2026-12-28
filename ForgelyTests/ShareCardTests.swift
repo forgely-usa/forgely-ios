@@ -191,6 +191,41 @@ final class ShareCardTests: XCTestCase {
         XCTAssertEqual(ShareCardLaunch(kind: .recap).source, .programRecap)
     }
 
+    func testProfileShareLaunchesOpenTheMatchingCard() {
+        var state = AppState()
+        state.activeProgramId = "ember"
+        state.prs = [PR(id: "pr-bench", exercise: "Bench press", weight: 225, reps: 5, detail: "Week 2")]
+        state.logs["ember:1:0"] = SessionLog(sets: [:], completed: true, startedAt: 1, finishedAt: 2)
+
+        let recap = ShareCardLaunch.profileRecap()
+        XCTAssertEqual(recap.kind, .recap)
+        XCTAssertEqual(recap.source, .programRecap)
+        XCTAssertEqual(ShareCards.availableKinds(for: recap, state: state), [.recap])
+        XCTAssertFalse(ShareCards.availableKinds(for: recap, state: state).isEmpty)
+
+        let pr = ShareCardLaunch.profilePR(id: "pr-bench")
+        XCTAssertEqual(pr.kind, .pr)
+        XCTAssertEqual(pr.prId, "pr-bench")
+        XCTAssertEqual(pr.source, .profileStats)
+        XCTAssertEqual(ShareCards.availableKinds(for: pr, state: state), [.pr, .workout])
+        XCTAssertEqual(ShareCards.prCard(from: state, prId: pr.prId).liftName, "Bench press")
+
+        let workout = ShareCardLaunch.profileWorkout(sessionKey: "ember:1:0")
+        XCTAssertEqual(workout.kind, .workout)
+        XCTAssertEqual(workout.sessionKey, "ember:1:0")
+        XCTAssertEqual(workout.source, .finishedWorkout)
+        XCTAssertEqual(ShareCards.availableKinds(for: workout, state: state), [.workout])
+        XCTAssertEqual(ShareCards.workoutCard(from: state, sessionKey: workout.sessionKey).week, 1)
+    }
+
+    func testProfileShareLaunchesStayScopedWhenStatsAreEmpty() {
+        let empty = AppState()
+        XCTAssertEqual(ShareCards.availableKinds(for: .profileRecap(), state: empty), [.recap])
+        XCTAssertEqual(ShareCards.availableKinds(for: .profilePR(id: "missing"), state: empty), [.pr])
+        XCTAssertEqual(ShareCards.availableKinds(for: .profileWorkout(sessionKey: "ember:1:0"), state: empty), [.workout])
+        XCTAssertEqual(ShareCards.prCard(from: empty, prId: "missing").liftName, "No PR yet")
+    }
+
     func testSharePayloadWritesNamedPNGFile() throws {
         let png = Data(ShareCards.pngSignature + [0x00, 0x01, 0x02, 0x03])
         XCTAssertTrue(ShareCards.isPNG(png))

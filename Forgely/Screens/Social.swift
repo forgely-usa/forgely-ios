@@ -207,6 +207,28 @@ struct PublicLifterView: View {
         }
         .navigationTitle(live?.shownName ?? "Lifter")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button("Report") {
+                        account.presentReport(.user(id: userId, name: live?.shownName ?? "this lifter"))
+                    }
+                    if SafetyFilter.isBlocked(userId, blocked: store.state.blockedAuthorIds) {
+                        Button("Unblock") {
+                            Task { await account.unblockSocialUser(userId) }
+                        }
+                    } else {
+                        Button("Block", role: .destructive) {
+                            Task { await account.blockSocialUser(userId) }
+                            store.notify("\((live?.shownName ?? "This lifter")) is blocked.")
+                        }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                }
+                .accessibilityLabel("Profile actions")
+            }
+        }
         .task { await load() }
         .onChange(of: account.socialAuthors[userId]?.followerCount) { _, _ in
             if let live = account.socialAuthors[userId] { profile = live }

@@ -23,8 +23,9 @@ Do **not** copy the `service_role` or `sb_secret_...` key into the iOS app or Co
 5. Open a new query, paste [`migrations/20261224000002_feed_photos_profile.sql`](migrations/20261224000002_feed_photos_profile.sql), and run it. That adds feed photo storage, `posts.image_path`, `profiles.share_stats`, and `public_profile_stats`. It is also idempotent.
 6. Open a new query, paste [`migrations/20261224000003_follow_profile.sql`](migrations/20261224000003_follow_profile.sql), and run it. That lets Follow create the signed-in user's `profiles` row before inserting into `follows`, so the first follow works even if a full cloud sync has not finished. It is also idempotent.
 7. Open a new query, paste [`migrations/20261224000003_notifications.sql`](migrations/20261224000003_notifications.sql), and run it. That adds `public.notifications`, row-level security so each person only sees their own inbox, and triggers that create a row when someone likes or comments on your post, follows you, or (if you follow them) publishes a post. It is also idempotent. Until this script is applied, the iOS notifications feed stays empty instead of showing an error.
+8. Open a new query, paste [`migrations/20261230000000_phase5_safety_moderation.sql`](migrations/20261230000000_phase5_safety_moderation.sql), and run it. That adds reports, blocks, hidden posts, Community Guidelines acceptance, and replaces the `public_profiles` view with a real table kept in sync by a trigger. It is also idempotent. Until this script is applied, hide and block stay on the phone and reporting shows a clear error instead of crashing.
 
-You should see tables: `profiles`, `programs`, `workout_logs`, `cardio_logs`, `exercise_orders`, `body_metrics`, `entitlements`, `follows`, `posts`, `post_likes`, `post_comments`, `notifications`. You should also see the `public_profiles` view, the `post-photos` Storage bucket, and the `is_username_available` / `search_users` / `public_profile_stats` functions.
+You should see tables: `profiles`, `programs`, `workout_logs`, `cardio_logs`, `exercise_orders`, `body_metrics`, `entitlements`, `follows`, `posts`, `post_likes`, `post_comments`, `notifications`, `reports`, `blocks`, `hidden_posts`, `public_profiles`. You should also see the `post-photos` Storage bucket, and the `is_username_available` / `search_users` / `public_profile_stats` functions.
 
 ### 3. Enable Apple, Google, and Email
 
@@ -72,7 +73,10 @@ To hit your project from a Mac build, set the same two values in `Forgely/Info.p
 | `programs` | owner, or anyone if `is_public` | owner |
 | `workout_logs`, `cardio_logs`, `exercise_orders`, `body_metrics` | owner | owner |
 | `entitlements` | owner (read) | nobody from the app (Phase 2 server writes) |
-| `public_profiles` | anyone (public fields only: id, handle, display_name, bio, is_creator) | nobody (view) |
+| `public_profiles` | anyone (public fields only: id, handle, display_name, bio, is_creator) | nobody (table kept in sync from `profiles` by a trigger) |
+| `reports` | the reporter | the reporter can insert their own rows |
+| `blocks` | the blocker | the blocker can insert/delete their own rows |
+| `hidden_posts` | the owner | the owner can insert/delete their own rows |
 | `follows` | signed-in users | follower can insert/delete their own follows |
 | `posts`, `post_likes`, `post_comments` | signed-in users | author / liker / commenter for their own rows |
 | `notifications` | the recipient | recipient can set `read_at`; inserts come from triggers |

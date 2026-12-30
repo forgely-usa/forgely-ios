@@ -574,6 +574,8 @@ struct AppState: Codable, Hashable {
     var cardioLogs: [CardioLog] = []
     /// Cloud user ids this account follows. Kept locally so a background sync cannot snap follows back.
     var followingIds: [String] = []
+    /// When the lifter accepted Community Guidelines before their first post or comment.
+    var communityGuidelinesAcceptedAt: Date? = nil
     /// Per-record last-write timestamps (milliseconds). Keys look like `profile`, `log:ember:1:0`.
     var syncStamps: [String: Double] = [:]
     var syncTombstones: [SyncTombstone] = []
@@ -620,6 +622,7 @@ struct AppState: Codable, Hashable {
         weekAnchor = c.value(.weekAnchor, d.weekAnchor)
         cardioLogs = c.value(.cardioLogs, d.cardioLogs)
         followingIds = c.value(.followingIds, d.followingIds)
+        communityGuidelinesAcceptedAt = c.value(.communityGuidelinesAcceptedAt, d.communityGuidelinesAcceptedAt)
         syncStamps = c.value(.syncStamps, d.syncStamps)
         syncTombstones = c.value(.syncTombstones, d.syncTombstones)
         AppState.reconcileIdentity(&profile, &creator)

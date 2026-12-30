@@ -999,7 +999,7 @@ enum Logic {
         let draft = draftById(state, programId)
         let sample = draft?.published == true ? creatorSamplePosts(programId, draft!.title, draft) : []
         let merged = state.userPosts.filter { $0.programId == programId } + sample + Catalog.posts.filter { $0.programId == programId }
-        let visible = merged.filter { !state.hiddenPostIds.contains($0.id) && !state.blockedAuthorIds.contains($0.authorId) }
+        let visible = merged.filter { !state.hiddenPostIds.contains($0.id) && !SafetyFilter.isBlocked($0.authorId, blocked: state.blockedAuthorIds) }
         // Stable sort: pinned first, original order otherwise.
         return visible.enumerated().sorted { a, b in
             let pa = a.element.pinned == true, pb = b.element.pinned == true

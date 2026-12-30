@@ -354,10 +354,26 @@ struct ProfileSettingsView: View {
             VStack(spacing: 0) {
                 LinkRow(title: "Appearance") { router.push(.appearance) }
                 LinkRow(title: "Notifications") { router.push(.notifications) }
+                LinkRow(title: "Blocked users") { router.push(.blockedUsers) }
                 LinkRow(title: "Edit setup") {
                     router.onboardingStartStep = 0
                     router.flow = .lifter
                 }
+                LinkRow(title: "Privacy Policy") { router.push(.privacyPolicy) }
+                Link(destination: SupportContact.mailtoURL) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Support").font(.system(size: 17)).foregroundStyle(theme.ink)
+                            Text(SupportContact.email).font(.system(size: 13)).foregroundStyle(theme.muted)
+                        }
+                        Spacer()
+                        Image(systemName: "envelope").font(.system(size: 14, weight: .semibold)).foregroundStyle(theme.muted)
+                    }
+                    .padding(.vertical, 16)
+                    .overlay(alignment: .bottom) { Rectangle().fill(theme.line).frame(height: 1) }
+                    .contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("supportEmail")
                 LinkRow(title: "Reset this phone", chevron: false) { confirmReset = true }
             }
             .accessibilityIdentifier("profileLinks")

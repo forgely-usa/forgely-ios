@@ -34,14 +34,14 @@ struct ActivityNotificationsView: View {
                     actionTitle: "Sign in"
                 ) { account.showAuthSheet = true }
                 .card()
-            } else if account.notifications.isEmpty {
+            } else if account.visibleNotifications.isEmpty {
                 EmptyStateView(
                     title: "You're all caught up",
                     message: "When someone likes, comments, follows, or posts, it shows up here."
                 )
                 .card()
             } else {
-                ForEach(account.notifications) { item in
+                ForEach(account.visibleNotifications) { item in
                     NotificationRow(item: item) {
                         Task { await open(item) }
                     }

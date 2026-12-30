@@ -57,6 +57,8 @@ enum Route: Hashable {
     case findCommunities
     case findLifters
     case lifter(String)
+    case blockedUsers
+    case privacyPolicy
 }
 
 enum FlowStage: Hashable { case splash, lifter, creatorSetup }
@@ -143,6 +145,12 @@ struct RootView: View {
                 AuthSheet().environment(\.theme, theme)
             }
         }
+        .sheet(item: reportSheet) { target in
+            ReportSheet(target: target).environment(\.theme, theme)
+        }
+        .sheet(isPresented: guidelinesSheet) {
+            CommunityGuidelinesSheet().environment(\.theme, theme)
+        }
         .onAppear {
             DailyReminders.syncIfAuthorized(store.state)
             account.onForeground()
@@ -153,6 +161,22 @@ struct RootView: View {
                 account.onForeground()
             }
         }
+    }
+
+    private var reportSheet: Binding<ReportTarget?> {
+        Binding(
+            get: { account.reportTarget },
+            set: { account.reportTarget = $0 }
+        )
+    }
+
+    private var guidelinesSheet: Binding<Bool> {
+        Binding(
+            get: { account.showCommunityGuidelines },
+            set: { presented in
+                if !presented { account.cancelCommunityGuidelines() }
+            }
+        )
     }
 
     private var presentedRootSheet: Binding<RootSheet?> {
@@ -217,6 +241,8 @@ struct RouteView: View {
         case .findCommunities: FindCommunitiesView()
         case .findLifters: FindLiftersView()
         case let .lifter(id): PublicLifterView(userId: id)
+        case .blockedUsers: BlockedUsersView()
+        case .privacyPolicy: PrivacyPolicyView()
         }
     }
 }

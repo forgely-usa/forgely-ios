@@ -219,10 +219,14 @@ struct CommunityView: View {
                                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(theme.line))
                                         .accessibilityIdentifier("replyField")
                                     Button("Send") {
-                                        store.addComment(post.id, reply, replyTo: comment.id)
-                                        reply = ""
-                                        replyingTo = nil
-                                        store.notify("Reply posted.")
+                                        let text = reply
+                                        Task {
+                                            guard await account.prepareToPublish(text) else { return }
+                                            store.addComment(post.id, text, replyTo: comment.id)
+                                            reply = ""
+                                            replyingTo = nil
+                                            store.notify("Reply posted.")
+                                        }
                                     }
                                     .buttonStyle(.primarySmall)
                                     .disabled(reply.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -245,11 +249,14 @@ struct CommunityView: View {
         .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $composer) {
             ComposeSheet(title: "Post to your program", button: "Post as creator", allowPin: true) { text, pinned, image in
-                let post = FeedPost(id: Logic.uid("post"), programId: current, authorId: "me", kind: "note", pinned: pinned ? true : nil, time: "Just now", text: text, kudos: 0, stats: nil, image: image, comments: [])
-                store.addPost(post)
-                store.notify("Announcement posted.")
-                Task { await account.publishSocialPost(post) }
                 composer = false
+                Task {
+                    guard await account.prepareToPublish(text) else { return }
+                    let post = FeedPost(id: Logic.uid("post"), programId: current, authorId: "me", kind: "note", pinned: pinned ? true : nil, time: "Just now", text: text, kudos: 0, stats: nil, image: image, comments: [])
+                    store.addPost(post)
+                    store.notify("Announcement posted.")
+                    await account.publishSocialPost(post)
+                }
             }
         }
     }

@@ -156,6 +156,12 @@ final class CloudSyncEngine: @unchecked Sendable {
         if let role = (extra["role"] as? String).flatMap(Role.init(rawValue:)) { state.profile.role = role }
         if let body = extra["bodyStatsSet"] as? Bool { state.profile.bodyStatsSet = body || state.profile.bodyStatsSet }
         if let share = extra["shareStats"] as? Bool { state.profile.shareStats = share }
+        if let accepted = extra["communityGuidelinesAcceptedAt"] as? Double, accepted > 0 {
+            let date = Date(timeIntervalSince1970: accepted / 1000)
+            if state.communityGuidelinesAcceptedAt == nil {
+                state.communityGuidelinesAcceptedAt = date
+            }
+        }
         AppState.reconcileIdentity(&state.profile, &state.creator)
     }
 
@@ -169,7 +175,15 @@ final class CloudSyncEngine: @unchecked Sendable {
             if case .server(let message) = error, PostPhotos.missingSchema(message), row["share_stats"] != nil {
                 var retry = row
                 retry.removeValue(forKey: "share_stats")
-                try await rest.upsert(table: "profiles", rows: [retry], onConflict: "id")
+                try await upsertProfile(retry)
+                return
+            }
+            if case .server(let message) = error,
+               SafetyFilter.missingColumn(message, column: "community_guidelines_accepted_at"),
+               row["community_guidelines_accepted_at"] != nil {
+                var retry = row
+                retry.removeValue(forKey: "community_guidelines_accepted_at")
+                try await upsertProfile(retry)
                 return
             }
             guard case .server(let message) = error, Self.isHandleConflict(message), let handle, !handle.isEmpty else {

@@ -534,4 +534,107 @@ final class SocialClient: @unchecked Sendable {
             throw error
         }
     }
+
+    func submitReport(_ payload: ReportPayload) async throws {
+        try await ensureOwnProfile(userId: payload.reporterId)
+        do {
+            try await rest.insert(table: "reports", rows: [payload.json()])
+        } catch {
+            guard SocialClient.isMissingProfileFK(error) else { throw error }
+            try await ensureOwnProfile(userId: payload.reporterId)
+            try await rest.insert(table: "reports", rows: [payload.json()])
+        }
+    }
+
+    func fetchBlockedIds(blockerId: String) async throws -> [String] {
+        do {
+            let rows = try await rest.select(
+                table: "blocks",
+                query: [
+                    "blocker_id": "eq.\(SocialID.normalize(blockerId))",
+                    "select": "blocked_id"
+                ]
+            )
+            return SafetyFilter.normalizeIds(rows.compactMap { JSONValue.string($0["blocked_id"]) })
+        } catch {
+            throw error
+        }
+    }
+
+    func blockUser(blockerId: String, blockedId: String) async throws {
+        let blocker = SocialID.normalize(blockerId)
+        let blocked = SocialID.normalize(blockedId)
+        guard blocker != blocked else { return }
+        try await ensureOwnProfile(userId: blocker)
+        do {
+            try await rest.insert(table: "blocks", rows: [["blocker_id": blocker, "blocked_id": blocked]])
+        } catch {
+            if Self.isDuplicateFollow(error) { return }
+            guard Self.isMissingProfileFK(error) else { throw error }
+            try await ensureOwnProfile(userId: blocker)
+            do {
+                try await rest.insert(table: "blocks", rows: [["blocker_id": blocker, "blocked_id": blocked]])
+            } catch {
+                if Self.isDuplicateFollow(error) { return }
+                throw error
+            }
+        }
+        try? await unfollow(followerId: blocker, followingId: blocked)
+        try? await unfollow(followerId: blocked, followingId: blocker)
+    }
+
+    func unblockUser(blockerId: String, blockedId: String) async throws {
+        try await rest.delete(table: "blocks", query: [
+            "blocker_id": "eq.\(SocialID.normalize(blockerId))",
+            "blocked_id": "eq.\(SocialID.normalize(blockedId))"
+        ])
+    }
+
+    func fetchHiddenPostIds(userId: String) async throws -> [String] {
+        do {
+            let rows = try await rest.select(
+                table: "hidden_posts",
+                query: [
+                    "user_id": "eq.\(SocialID.normalize(userId))",
+                    "select": "post_id"
+                ]
+            )
+            return rows.compactMap { JSONValue.string($0["post_id"]) }.filter { !$0.isEmpty }
+        } catch {
+            throw error
+        }
+    }
+
+    func hidePost(userId: String, postId: String) async throws {
+        let uid = SocialID.normalize(userId)
+        try await ensureOwnProfile(userId: uid)
+        do {
+            try await rest.insert(table: "hidden_posts", rows: [["user_id": uid, "post_id": postId]])
+        } catch {
+            if Self.isDuplicateFollow(error) { return }
+            guard Self.isMissingProfileFK(error) else { throw error }
+            try await ensureOwnProfile(userId: uid)
+            do {
+                try await rest.insert(table: "hidden_posts", rows: [["user_id": uid, "post_id": postId]])
+            } catch {
+                if Self.isDuplicateFollow(error) { return }
+                throw error
+            }
+        }
+    }
+
+    func saveCommunityGuidelinesAccepted(userId: String, at date: Date) async throws {
+        do {
+            try await rest.update(
+                table: "profiles",
+                query: ["id": "eq.\(SocialID.normalize(userId))"],
+                values: ["community_guidelines_accepted_at": ISO8601Stamp.string(fromMs: date.timeIntervalSince1970 * 1000)]
+            )
+        } catch let error as RESTError {
+            if case .server(let message) = error, SafetyFilter.missingColumn(message, column: "community_guidelines_accepted_at") {
+                return
+            }
+            throw error
+        }
+    }
 }

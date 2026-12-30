@@ -22,21 +22,24 @@ struct FeedView: View {
         .sheet(isPresented: $composing) {
             ComposeSheet(title: "Post to the feed", button: "Post", allowPin: false) { text, _, image in
                 let programId = store.state.activeProgramId ?? ""
-                if account.isSignedIn || !programId.isEmpty {
-                    let post = FeedPost(id: Logic.uid("post"), programId: programId, authorId: "me", kind: "note", pinned: nil, time: "Just now", text: text, kudos: 0, stats: nil, image: image, comments: [])
-                    store.addPost(post)
-                    store.notify("Posted to the feed.")
-                    Task { await account.publishSocialPost(post) }
-                    if account.isSignedIn {
-                        account.socialFeed = PostPhotos.mergedFeed(
-                            social: account.socialFeed,
-                            local: store.state.userPosts,
-                            hidden: store.state.hiddenPostIds,
-                            blocked: store.state.blockedAuthorIds
-                        )
+                composing = false
+                Task {
+                    guard await account.prepareToPublish(text) else { return }
+                    if account.isSignedIn || !programId.isEmpty {
+                        let post = FeedPost(id: Logic.uid("post"), programId: programId, authorId: "me", kind: "note", pinned: nil, time: "Just now", text: text, kudos: 0, stats: nil, image: image, comments: [])
+                        store.addPost(post)
+                        store.notify("Posted to the feed.")
+                        await account.publishSocialPost(post)
+                        if account.isSignedIn {
+                            account.socialFeed = PostPhotos.mergedFeed(
+                                social: account.socialFeed,
+                                local: store.state.userPosts,
+                                hidden: store.state.hiddenPostIds,
+                                blocked: store.state.blockedAuthorIds
+                            )
+                        }
                     }
                 }
-                composing = false
             }
         }
         .task {
@@ -232,8 +235,17 @@ struct PostCard: View {
                 if post.pinned == true { RowTag(text: "Pinned") }
                 if post.authorId != "me" {
                     Menu {
-                        Button("Hide this post") { store.hidePost(post.id); store.notify("Post hidden.") }
-                        Button("Block \(author.name)", role: .destructive) { store.blockAuthor(post.authorId); store.notify("\(author.name) is blocked.") }
+                        Button("Hide this post") {
+                            Task { await account.hideSocialPost(post.id) }
+                            store.notify("Post hidden.")
+                        }
+                        Button("Report post") {
+                            account.presentReport(.post(post, authorName: author.name))
+                        }
+                        Button("Block \(author.name)", role: .destructive) {
+                            Task { await account.blockSocialUser(post.authorId) }
+                            store.notify("\(author.name) is blocked.")
+                        }
                     } label: { Image(systemName: "ellipsis").foregroundStyle(theme.muted).frame(width: 30, height: 30) }
                 } else if state.userPosts.contains(where: { $0.id == post.id }) {
                     Menu {
@@ -318,7 +330,7 @@ struct PostDetailView: View {
             if let post = resolvedPost(state) {
                 PostCard(post: post)
                 SectionHead("Comments")
-                let comments = Logic.allComments(post, state).filter { !state.blockedAuthorIds.contains($0.authorId) }
+                let comments = SafetyFilter.visibleComments(Logic.allComments(post, state), blocked: state.blockedAuthorIds)
                 ForEach(comments) { comment in
                     CommentRow(comment: comment) { replyTo = comment }
                 }
@@ -340,13 +352,17 @@ struct PostDetailView: View {
                         text = ""
                         replyTo = nil
                         sending = true
-                        if account.isSignedIn && account.backendConfigured {
-                            Task {
-                                await account.addSocialComment(postId: post.id, text: body, replyTo: reply)
+                        Task {
+                            guard await account.prepareToPublish(body) else {
                                 sending = false
+                                text = body
+                                return
                             }
-                        } else {
-                            store.addComment(post.id, body, replyTo: reply)
+                            if account.isSignedIn && account.backendConfigured {
+                                await account.addSocialComment(postId: post.id, text: body, replyTo: reply)
+                            } else {
+                                store.addComment(post.id, body, replyTo: reply)
+                            }
                             sending = false
                         }
                     }
@@ -395,6 +411,20 @@ struct CommentRow: View {
                 if let onReply, comment.authorId != "me" { TextLink("Reply", action: onReply) }
             }
             Spacer(minLength: 0)
+            if comment.authorId != "me" {
+                Menu {
+                    Button("Report comment") {
+                        account.presentReport(.comment(comment, authorName: author.name))
+                    }
+                    Button("Block \(author.name)", role: .destructive) {
+                        Task { await account.blockSocialUser(comment.authorId) }
+                        store.notify("\(author.name) is blocked.")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis").foregroundStyle(theme.muted).frame(width: 28, height: 28)
+                }
+                .accessibilityLabel("Comment actions")
+            }
         }
         .padding(.leading, comment.replyTo != nil ? 28 : 0)
     }

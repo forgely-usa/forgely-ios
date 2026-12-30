@@ -324,6 +324,14 @@ enum CloudSync {
         if let units = row.units.flatMap(Units.init(rawValue:)) { state.profile.units = units }
         state.profile.photosPrivate = row.photosPrivate
         state.profile.shareStats = row.shareStats
+        if let accepted = row.communityGuidelinesAcceptedAt, accepted > 0 {
+            let date = Date(timeIntervalSince1970: accepted / 1000)
+            if let local = state.communityGuidelinesAcceptedAt {
+                state.communityGuidelinesAcceptedAt = min(local, date)
+            } else {
+                state.communityGuidelinesAcceptedAt = date
+            }
+        }
         state.onboarded = row.onboarded || state.onboarded
         row.applyExtra(to: &state)
         if !row.handle.isEmpty {
@@ -345,7 +353,9 @@ enum CloudSync {
             "\(state.profile.heightCm)", "\(state.profile.weightKg)", "\(state.profile.isCreator)",
             state.accent.rawValue, state.appearance.rawValue, state.activeProgramId ?? "", "\(state.week)",
             state.weekAnchor, "\(state.onboarded)", state.profile.diet.rawValue, state.profile.units.rawValue,
-            "\(state.profile.photosPrivate)", "\(state.profile.shareStats)", state.profile.weekSchedule.normalized().slots.map(String.init).joined(separator: ","),
+            "\(state.profile.photosPrivate)", "\(state.profile.shareStats)",
+            state.communityGuidelinesAcceptedAt.map { String($0.timeIntervalSince1970) } ?? "",
+            state.profile.weekSchedule.normalized().slots.map(String.init).joined(separator: ","),
             state.creator.handle, String(data: extraData, encoding: .utf8) ?? ""
         ].joined(separator: "|")
     }
@@ -464,6 +474,7 @@ struct ProfileRow: Equatable {
     var units: String?
     var photosPrivate: Bool
     var shareStats: Bool
+    var communityGuidelinesAcceptedAt: Double?
     var onboarded: Bool
     var extra: [String: String]
     var updatedAt: Double
@@ -492,6 +503,7 @@ struct ProfileRow: Equatable {
             units: state.profile.units.rawValue,
             photosPrivate: state.profile.photosPrivate,
             shareStats: state.profile.shareStats,
+            communityGuidelinesAcceptedAt: state.communityGuidelinesAcceptedAt.map { $0.timeIntervalSince1970 * 1000 },
             onboarded: state.onboarded,
             extra: [:],
             updatedAt: updatedAt
@@ -527,6 +539,7 @@ struct ProfileRow: Equatable {
             "units": units ?? NSNull(),
             "photos_private": photosPrivate,
             "share_stats": shareStats,
+            "community_guidelines_accepted_at": communityGuidelinesAcceptedAt.map { ISO8601Stamp.string(fromMs: $0) } ?? NSNull(),
             "onboarded": onboarded,
             "updated_at": ISO8601Stamp.string(fromMs: updatedAt)
         ]
@@ -562,7 +575,8 @@ struct ProfileRow: Equatable {
             "allergies": state.profile.allergies,
             "role": state.profile.role.rawValue,
             "bodyStatsSet": state.profile.bodyStatsSet,
-            "shareStats": state.profile.shareStats
+            "shareStats": state.profile.shareStats,
+            "communityGuidelinesAcceptedAt": state.communityGuidelinesAcceptedAt.map { $0.timeIntervalSince1970 * 1000 } ?? NSNull()
         ]
     }
 
@@ -595,6 +609,10 @@ struct ProfileRow: Equatable {
             units: JSONValue.string(row["units"]),
             photosPrivate: JSONValue.bool(row["photos_private"]) ?? true,
             shareStats: JSONValue.bool(row["share_stats"]) ?? true,
+            communityGuidelinesAcceptedAt: {
+                let ms = ISO8601Stamp.ms(from: row["community_guidelines_accepted_at"])
+                return ms > 0 ? ms : nil
+            }(),
             onboarded: JSONValue.bool(row["onboarded"]) ?? false,
             extra: [:],
             updatedAt: ISO8601Stamp.ms(from: row["updated_at"])

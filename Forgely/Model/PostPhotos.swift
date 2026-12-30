@@ -80,7 +80,7 @@ enum PostPhotos {
         blocked: [String] = []
     ) -> [FeedPost] {
         let hiddenSet = Set(hidden)
-        let blockedSet = Set(blocked)
+        let blockedSet = Set(blocked.map(SocialID.normalize))
         let localById = Dictionary(uniqueKeysWithValues: local.map { ($0.id, $0) })
         var seen = Set<String>()
         var result: [FeedPost] = []
@@ -93,7 +93,7 @@ enum PostPhotos {
         }
 
         for post in social {
-            if hiddenSet.contains(post.id) || blockedSet.contains(post.authorId) { continue }
+            if hiddenSet.contains(post.id) || blockedSet.contains(SocialID.normalize(post.authorId)) { continue }
             if seen.contains(post.id) { continue }
             result.append(resolved(post, local: localById[post.id]))
             seen.insert(post.id)

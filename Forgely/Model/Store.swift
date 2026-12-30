@@ -312,12 +312,15 @@ final class AppStore {
     func addComment(_ postId: String, _ text: String, replyTo: String? = nil, id: String? = nil) -> Comment? {
         let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !body.isEmpty else { return nil }
+        if ContentFilter.violation(in: body) != nil { return nil }
         let comment = Comment(id: id ?? Logic.uid("c"), authorId: "me", text: body, time: "Just now", replyTo: replyTo)
         state.extraComments[postId, default: []].append(comment)
         return comment
     }
 
     func hidePost(_ postId: String) { if !state.hiddenPostIds.contains(postId) { state.hiddenPostIds.append(postId) } }
+
+    func unhidePost(_ postId: String) { state.hiddenPostIds.removeAll { $0 == postId } }
 
     func hideProgram(_ programId: String) {
         if !state.hiddenProgramIds.contains(programId) { state.hiddenProgramIds.append(programId) }
@@ -328,8 +331,20 @@ final class AppStore {
     }
 
     func blockAuthor(_ authorId: String) {
-        guard authorId != "me", !state.blockedAuthorIds.contains(authorId) else { return }
-        state.blockedAuthorIds.append(authorId)
+        let id = SocialID.normalize(authorId)
+        guard id != "me", !id.isEmpty, !SafetyFilter.isBlocked(id, blocked: state.blockedAuthorIds) else { return }
+        state.blockedAuthorIds.append(id)
+        state.followingIds.removeAll { SocialID.matches($0, id) }
+    }
+
+    func unblockAuthor(_ authorId: String) {
+        state.blockedAuthorIds.removeAll { SocialID.matches($0, authorId) }
+    }
+
+    func acceptCommunityGuidelines(at date: Date = Date()) {
+        if state.communityGuidelinesAcceptedAt == nil {
+            state.communityGuidelinesAcceptedAt = date
+        }
     }
 
     func addPost(_ post: FeedPost) {

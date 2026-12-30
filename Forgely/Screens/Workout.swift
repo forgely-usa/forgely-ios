@@ -593,11 +593,17 @@ struct CelebrationView: View {
                 shared = true
                 var post = celebration.post
                 post.image = photoName
-                store.addPost(post)
-                store.notify("Shared to the program feed.")
-                Task { await account.publishSocialPost(post) }
-                store.celebration = nil
-                router.go(.feed)
+                Task {
+                    store.celebration = nil
+                    guard await account.prepareToPublish(post.text) else {
+                        shared = false
+                        return
+                    }
+                    store.addPost(post)
+                    store.notify("Shared to the program feed.")
+                    await account.publishSocialPost(post)
+                    router.go(.feed)
+                }
             }
             .buttonStyle(.primaryFull)
             Button("Share Workout") {

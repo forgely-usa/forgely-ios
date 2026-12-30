@@ -23,7 +23,18 @@ final class AccountSession {
     var ownFollowingCount = 0
     var notifications: [AppNotification] = []
     var notificationsReady = false
-    var unreadNotificationCount: Int { NotificationInbox.unreadCount(notifications) }
+    var unreadNotificationCount: Int {
+        NotificationInbox.unreadCount(SafetyFilter.visibleNotifications(notifications, blocked: store.state.blockedAuthorIds))
+    }
+    var visibleNotifications: [AppNotification] {
+        SafetyFilter.visibleNotifications(notifications, blocked: store.state.blockedAuthorIds)
+    }
+    /// Report sheet hosted at the app root so ScrollView never drops it.
+    var reportTarget: ReportTarget?
+    var showCommunityGuidelines = false
+    @ObservationIgnored var guidelinesContinuation: CheckedContinuation<Bool, Never>?
+    /// Cached public profiles for the Blocked users list.
+    var blockedProfiles: [String: PublicProfile] = [:]
     var cachedPrograms: [String: Program] = [:]
     /// Live published public programs from other people, newest first.
     var communityPrograms: [Program] = []
@@ -241,6 +252,7 @@ final class AccountSession {
             try? await social?.ensureOwnProfile(userId: userId)
         }
         await runSync(pushFirst: true)
+        await refreshSafetyLists()
         await refreshSocialGraph()
         await refreshNotifications()
         await refreshDiscoverPrograms()
@@ -254,6 +266,7 @@ final class AccountSession {
         pendingAction = nil
         applyProviderNameIfNeeded()
         await runSync(pushFirst: true)
+        await refreshSafetyLists()
         await refreshSocialGraph()
     }
 
@@ -595,12 +608,12 @@ final class AccountSession {
         do {
             var results = try await social.searchUsers(query: query)
             let mine = session?.userId
-            let following = Set(store.state.followingIds)
+            let following = Set(store.state.followingIds.map(SocialID.normalize))
             for index in results.indices {
-                results[index].isFollowing = following.contains(results[index].id)
+                results[index].isFollowing = following.contains(SocialID.normalize(results[index].id))
                 socialAuthors[results[index].id] = results[index]
             }
-            return results.filter { $0.id != mine }
+            return SafetyFilter.visibleProfiles(results, blocked: store.state.blockedAuthorIds, excluding: mine)
         } catch {
             socialError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             return []
@@ -723,6 +736,7 @@ final class AccountSession {
             return
         }
         do {
+            await refreshSafetyLists()
             let remote = try await social.followingIds(userId: userId).map(SocialID.normalize)
             var next = store.state
             // Cloud is source of truth unless a follow/unfollow write is still in flight.
@@ -750,7 +764,7 @@ final class AccountSession {
         }
         do {
             let rows = try await social.fetchNotifications(recipientId: userId)
-            notifications = rows
+            notifications = SafetyFilter.visibleNotifications(rows, blocked: store.state.blockedAuthorIds)
             for item in rows where socialAuthors[item.actorId] == nil && !item.actorHandle.isEmpty {
                 socialAuthors[item.actorId] = PublicProfile(
                     id: item.actorId,
@@ -900,6 +914,10 @@ final class AccountSession {
     }
 
     func publishSocialPost(_ post: FeedPost) async {
+        if let message = ContentFilter.violation(in: post.text) {
+            store.notify(message)
+            return
+        }
         await publishSocialPost(post, refresh: true)
     }
 
@@ -1144,6 +1162,11 @@ final class AccountSession {
     func addSocialComment(postId: String, text: String, replyTo: String?) async {
         let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !body.isEmpty else { return }
+        if let message = ContentFilter.violation(in: body) {
+            store.notify(message)
+            socialError = message
+            return
+        }
         guard beginCommentSubmit() else { return }
         defer { endCommentSubmit() }
         guard let comment = store.addComment(postId, body, replyTo: replyTo) else { return }
@@ -1184,5 +1207,226 @@ final class AccountSession {
             )
         }
         return Logic.getPerson(store.state.profile, authorId)
+    }
+
+    func presentReport(_ target: ReportTarget) {
+        if backendConfigured && !isSignedIn {
+            pendingAction = .openFeed
+            showAuthSheet = true
+            return
+        }
+        reportTarget = target
+    }
+
+    func hideSocialPost(_ postId: String) async {
+        store.hidePost(postId)
+        socialFeed.removeAll { $0.id == postId }
+        guard let social, let userId = session?.userId else { return }
+        do {
+            try await social.hidePost(userId: userId, postId: postId)
+        } catch let error as RESTError {
+            if case .server(let message) = error, SafetyFilter.missingSchema(message, table: "hidden_posts") {
+                return
+            }
+            if error.isNetwork { return }
+            socialError = error.errorDescription
+        } catch {
+            socialError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    func blockSocialUser(_ userId: String) async {
+        let target = SocialID.normalize(userId)
+        guard target != "me", let me = session?.userId, !SocialID.matches(target, me) else {
+            store.blockAuthor(userId)
+            return
+        }
+        store.blockAuthor(target)
+        socialFeed.removeAll { SafetyFilter.isBlocked($0.authorId, blocked: [target]) }
+        notifications.removeAll { SocialID.matches($0.actorId, target) }
+        if var profile = socialAuthors[target] {
+            profile.isFollowing = false
+            socialAuthors[target] = profile
+        }
+        guard let social else { return }
+        do {
+            try await social.blockUser(blockerId: me, blockedId: target)
+            await refreshSocialGraph()
+        } catch let error as RESTError {
+            if case .server(let message) = error, SafetyFilter.missingSchema(message, table: "blocks") {
+                try? await social.unfollow(followerId: me, followingId: target)
+                return
+            }
+            socialError = error.errorDescription
+        } catch {
+            socialError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    func unblockSocialUser(_ userId: String) async {
+        let target = SocialID.normalize(userId)
+        store.unblockAuthor(target)
+        blockedProfiles[target] = nil
+        guard let social, let me = session?.userId else { return }
+        do {
+            try await social.unblockUser(blockerId: me, blockedId: target)
+            await refreshSocialFeed()
+        } catch let error as RESTError {
+            if case .server(let message) = error, SafetyFilter.missingSchema(message, table: "blocks") {
+                return
+            }
+            store.blockAuthor(target)
+            socialError = error.errorDescription
+        } catch {
+            store.blockAuthor(target)
+            socialError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    func submitReport(reason: ReportReason, details: String) async -> String? {
+        guard let target = reportTarget else { return "Nothing to report." }
+        if backendConfigured && !isSignedIn {
+            showAuthSheet = true
+            return "Sign in to send a report."
+        }
+        guard let reporter = session?.userId else {
+            return backendConfigured ? "Sign in to send a report." : "Cloud accounts are not configured on this build."
+        }
+        guard let payload = ReportPayload.make(
+            reporterId: reporter,
+            targetType: target.type,
+            targetId: target.id,
+            reason: reason.rawValue,
+            details: details
+        ) else {
+            return "Choose a reason to send this report."
+        }
+        guard let social else { return "Cloud accounts are not configured on this build." }
+        do {
+            try await social.submitReport(payload)
+            return nil
+        } catch let error as RESTError {
+            if error.isNetwork {
+                return error.errorDescription ?? "Could not reach the server. Your data is still saved on this phone."
+            }
+            if case .server(let message) = error, SafetyFilter.missingSchema(message, table: "reports") {
+                return "Reporting is not available until the latest Forgely database update is applied."
+            }
+            return error.errorDescription
+        } catch {
+            return (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    func prepareToPublish(_ text: String) async -> Bool {
+        if let message = ContentFilter.violation(in: text) {
+            store.notify(message)
+            return false
+        }
+        return await ensureCommunityGuidelinesAccepted()
+    }
+
+    func refreshSafetyLists() async {
+        guard let social, let userId = session?.userId else { return }
+        do {
+            let remoteBlocked = try await social.fetchBlockedIds(blockerId: userId)
+            let remoteHidden = try await social.fetchHiddenPostIds(userId: userId)
+            let localBlocked = SafetyFilter.normalizeIds(store.state.blockedAuthorIds)
+            let localHidden = store.state.hiddenPostIds
+            for id in localBlocked where !remoteBlocked.contains(where: { SocialID.matches($0, id) }) {
+                try? await social.blockUser(blockerId: userId, blockedId: id)
+            }
+            for postId in localHidden where !remoteHidden.contains(postId) {
+                try? await social.hidePost(userId: userId, postId: postId)
+            }
+            let blocked = SafetyFilter.normalizeIds(remoteBlocked + localBlocked)
+            var hidden = remoteHidden
+            for postId in localHidden where !hidden.contains(postId) { hidden.append(postId) }
+            var next = store.state
+            next.blockedAuthorIds = blocked
+            next.hiddenPostIds = hidden
+            next.followingIds.removeAll { SafetyFilter.isBlocked($0, blocked: blocked) }
+            if next != store.state { store.applyRemote(next) }
+            if !blocked.isEmpty, let profiles = try? await social.publicProfiles(ids: blocked) {
+                for profile in profiles {
+                    blockedProfiles[profile.id] = profile
+                    socialAuthors[profile.id] = profile
+                }
+            }
+        } catch {
+            // Missing tables or offline: keep the local hide/block lists.
+        }
+        await refreshCommunityGuidelines()
+    }
+
+    func refreshCommunityGuidelines() async {
+        guard let social, let userId = session?.userId else { return }
+        if store.state.communityGuidelinesAcceptedAt != nil { return }
+        do {
+            let rows = try await social.rest.select(
+                table: "profiles",
+                query: ["id": "eq.\(SocialID.normalize(userId))", "select": "community_guidelines_accepted_at"]
+            )
+            let ms = ISO8601Stamp.ms(from: rows.first?["community_guidelines_accepted_at"])
+            if ms > 0 {
+                store.acceptCommunityGuidelines(at: Date(timeIntervalSince1970: ms / 1000))
+            }
+        } catch {
+            // Column may not exist until the Phase 5 migration is applied.
+        }
+    }
+
+    /// Returns true when posting can continue. Otherwise presents the guidelines sheet.
+    func ensureCommunityGuidelinesAccepted() async -> Bool {
+        if !CommunityGuidelines.needsAcceptance(store.state.communityGuidelinesAcceptedAt) {
+            return true
+        }
+        if guidelinesContinuation != nil {
+            return false
+        }
+        return await withCheckedContinuation { continuation in
+            guidelinesContinuation = continuation
+            showCommunityGuidelines = true
+        }
+    }
+
+    func acceptCommunityGuidelines() async {
+        let now = Date()
+        store.acceptCommunityGuidelines(at: now)
+        showCommunityGuidelines = false
+        if let social, let userId = session?.userId {
+            try? await social.ensureOwnProfile(userId: userId)
+            try? await social.saveCommunityGuidelinesAccepted(userId: userId, at: now)
+        }
+        let waiter = guidelinesContinuation
+        guidelinesContinuation = nil
+        waiter?.resume(returning: true)
+    }
+
+    func cancelCommunityGuidelines() {
+        showCommunityGuidelines = false
+        let waiter = guidelinesContinuation
+        guidelinesContinuation = nil
+        waiter?.resume(returning: false)
+    }
+}
+
+/// What the Report sheet is filing against.
+struct ReportTarget: Equatable, Identifiable {
+    var type: ReportTargetType
+    var id: String
+    var authorId: String
+    var title: String
+
+    static func post(_ post: FeedPost, authorName: String) -> ReportTarget {
+        ReportTarget(type: .post, id: post.id, authorId: post.authorId, title: authorName)
+    }
+
+    static func comment(_ comment: Comment, authorName: String) -> ReportTarget {
+        ReportTarget(type: .comment, id: comment.id, authorId: comment.authorId, title: authorName)
+    }
+
+    static func user(id: String, name: String) -> ReportTarget {
+        ReportTarget(type: .user, id: SocialID.normalize(id), authorId: SocialID.normalize(id), title: name)
     }
 }
